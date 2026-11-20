@@ -114,8 +114,12 @@ for v in d["videos"]:
 failed, rep = [], []
 for v in d["videos"]:
     if v["youtube_id"] in info:
-        v["duration"], desc, v["yt_title"] = info[v["youtube_id"]]
+        dur, desc, v["yt_title"] = info[v["youtube_id"]]
+        # Keep hand-corrected durations (manual videos, e.g. the radio plays a longer cut than YouTube lists)
+        if not (v.get("manual") and v.get("duration")): v["duration"] = dur
         if len(v["tracks"]) == 1: v["tracks"][0]["start"] = 0; continue
+        # Never overwrite track starts that are already filled in (they may be hand-corrected)
+        if all(t.get("start") is not None for t in v["tracks"]): continue
         dl = ts_lines(desc)
         if assign(v, dl): continue
         cl = comment_lines(v["youtube_id"])
@@ -123,7 +127,8 @@ for v in d["videos"]:
         failed.append(v)
         rep.append(f"=== id={v['id']} {v['title']}\n曲目: {[t['name'] for t in v['tracks']]}\n說明欄時間戳: {dl}\n置頂留言時間戳: {cl}\n")
 open("timestamps_report.txt", "w", encoding="utf-8").write("\n".join(rep))
-d["loop"] = LOOP_SECONDS
+# Only set the loop length if missing; never overwrite a value calibrated in the web app.
+d.setdefault("loop", LOOP_SECONDS)
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 tot = sum(v["duration"] or 0 for v in d["videos"])
 print(f"\n已取得時長 {sum(1 for v in d['videos'] if v['duration'])}/{len(d['videos'])} 支，目前加總 {tot//3600}h{tot%3600//60:02d}m{tot%60:02d}s (預期約 11h40m)")

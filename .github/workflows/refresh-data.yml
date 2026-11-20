@@ -17,6 +17,17 @@ jobs:
         env:
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
         run: python fetch_durations.py --nosearch
+      - name: 安全檢查（時長加總需接近一輪總長，否則不 commit）
+        run: |
+          python - <<'PY'
+          import json, sys
+          d = json.load(open("data.json", encoding="utf-8"))
+          total = sum(v["duration"] or 0 for v in d["videos"])
+          missing = [v["id"] for v in d["videos"] if not v["duration"]]
+          print("sum", total, "loop", d.get("loop"), "missing", missing)
+          if missing or abs(total - d["loop"]) > 30:
+              sys.exit("Durations look wrong (sum differs from loop by >30 s or missing); not committing.")
+          PY
       - name: 有變動就 commit
         run: |
           git config user.name "github-actions"
