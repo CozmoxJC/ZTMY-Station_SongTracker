@@ -1,9 +1,9 @@
 {
  "anchor": {
-  "video_id": 1,
-  "start": "2026-11-15T16:31:23.000Z"
+  "video_id": 24,
+  "start": "2026-11-19T18:16:11.000Z"
  },
- "loop": 42239,
+ "loop": 42242,
  "videos": [
   {
    "id": 1,
@@ -25,7 +25,7 @@
    "title": "【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」",
    "group": null,
    "youtube_id": "xGs7efZUu1k",
-   "duration": 5493,
+   "duration": 5492,
    "tracks": [
     {
      "name": "OPENING",
@@ -154,7 +154,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -428,7 +428,7 @@
    "title": "『猫リセット』MV (ZUTOMAYO – Neko Reset)",
    "group": "傳雷歌單",
    "youtube_id": "ZMk6yILqtcY",
-   "duration": 34,
+   "duration": 257,
    "tracks": [
     {
      "name": "猫リセット",
@@ -490,7 +490,7 @@
    "title": "『ミラーチューン』MV (ZUTOMAYO - MIRROR TUNE)",
    "group": "傳雷歌單",
    "youtube_id": "5A27ckaEAfM",
-   "duration": 39,
+   "duration": 254,
    "tracks": [
     {
      "name": "ミラーチューン",
@@ -611,7 +611,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": "傳雷歌單",
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -808,7 +808,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -898,7 +898,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1014,7 +1014,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1213,7 +1213,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1330,7 +1330,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1482,7 +1482,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1555,7 +1555,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1606,7 +1606,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 212,
+   "duration": 211,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1691,11 +1691,6 @@
   "ultra魂",
   "あかねさす頃"
  ],
- "effAnchor": {
-  "video_id": 24,
-  "start": "2026-11-19T18:16:11.768Z",
-  "press": 1795112171768.5
- },
  "short_warn_sec": 60,
  "fetched_at": "2026-11-19T11:56:03+00:00"
 }
