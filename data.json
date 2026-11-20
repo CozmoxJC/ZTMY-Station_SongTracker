@@ -3,7 +3,7 @@
   "video_id": 1,
   "start": "2026-11-15T16:31:23.000Z"
  },
- "loop": 42242,
+ "loop": 42239,
  "videos": [
   {
    "id": 1,
@@ -17,14 +17,15 @@
      "song": "秒針を噛む",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu)"
   },
   {
    "id": 2,
    "title": "【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」",
    "group": null,
    "youtube_id": "xGs7efZUu1k",
-   "duration": 5492,
+   "duration": 5493,
    "tracks": [
     {
      "name": "OPENING",
@@ -145,14 +146,15 @@
      "start": 5365
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "【full】ずっと真夜中でいいのに。EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」"
   },
   {
    "id": 3,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -160,7 +162,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 4,
@@ -252,7 +255,8 @@
      "song": "lowmotion algae",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出 [2026.2.28 - 6.18]"
   },
   {
    "id": 6,
@@ -296,7 +300,8 @@
      "song": "ハゼ馳せる果てるまで",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『ハゼ馳せる果てるまで』MV"
   },
   {
    "id": 9,
@@ -310,7 +315,8 @@
      "song": "秒針を噛む",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『秒針を噛む』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Byoushinwo Kamu"
   },
   {
    "id": 10,
@@ -324,7 +330,8 @@
      "song": "TAIDADA",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『TAIDADA』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - TAIDADA)"
   },
   {
    "id": 11,
@@ -338,7 +345,8 @@
      "song": "不死身の訓練",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『不死身の訓練』 (ZUTOMAYO - Learning How Not to Break)（Audio Track）"
   },
   {
    "id": 12,
@@ -367,7 +375,8 @@
      "song": "機械油",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『機械油』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」) ZUTOMAYO - Engine Oil"
   },
   {
    "id": 14,
@@ -381,7 +390,8 @@
      "song": "正しくなれない",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『正しくなれない』MV（ZUTOMAYO – Can’t Be Right）"
   },
   {
    "id": 15,
@@ -395,7 +405,8 @@
      "song": "サターン",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『サターン (ろんりー)』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – SATURN"
   },
   {
    "id": 16,
@@ -409,14 +420,15 @@
      "song": "MILABO",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『MILABO』MV (ZUTOMAYO – MILABO)"
   },
   {
    "id": 17,
    "title": "『猫リセット』MV (ZUTOMAYO – Neko Reset)",
    "group": "傳雷歌單",
    "youtube_id": "ZMk6yILqtcY",
-   "duration": 257,
+   "duration": 34,
    "tracks": [
     {
      "name": "猫リセット",
@@ -455,7 +467,8 @@
      "song": "ultra魂",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)"
   },
   {
    "id": 20,
@@ -469,14 +482,15 @@
      "song": "ultra魂",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)"
   },
   {
    "id": 21,
    "title": "『ミラーチューン』MV (ZUTOMAYO - MIRROR TUNE)",
    "group": "傳雷歌單",
    "youtube_id": "5A27ckaEAfM",
-   "duration": 254,
+   "duration": 39,
    "tracks": [
     {
      "name": "ミラーチューン",
@@ -499,7 +513,8 @@
      "song": "イチジク煙",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『イチジク煙』MV (ZUTOMAYO - Fig Smoke)"
   },
   {
    "id": 23,
@@ -513,7 +528,8 @@
      "song": "夏枯れ",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『夏枯れ』Special Movie (ZUTOMAYO - Summer Slack)"
   },
   {
    "id": 24,
@@ -527,7 +543,8 @@
      "song": "綺羅キラー",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』(from ROAD GAME『テクノプア』~叢雲のつるぎ~)ZUTOMAYO – Kira Killer"
   },
   {
    "id": 25,
@@ -541,7 +558,8 @@
      "song": "メディアノーチェ",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『メディアノーチェ(百鬼夜行)』(from「坐・ZOMBIE CRAB LABO」) (ZUTOMAYO - Medianoche(Santa Compaña)"
   },
   {
    "id": 26,
@@ -555,7 +573,8 @@
      "song": "あいつら全員同窓会",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『あいつら全員同窓会』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – Inside Joke"
   },
   {
    "id": 27,
@@ -569,7 +588,8 @@
      "song": "暗く黒く",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『暗く黒く（強）』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Darken (Strong) )"
   },
   {
    "id": 28,
@@ -583,14 +603,15 @@
      "song": "lowmotion algae",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『lowmotion algae』 (ZUTOMAYO - lowmotion algae)（Audio Track）"
   },
   {
    "id": 29,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": "傳雷歌單",
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -598,7 +619,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 30,
@@ -688,7 +710,8 @@
      "song": "上辺の私自身なんだよ",
      "start": 523
     }
-   ]
+   ],
+   "yt_title": "ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation)"
   },
   {
    "id": 32,
@@ -702,7 +725,8 @@
      "song": "お勉強しといてよ",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『お勉強しといてよ』MV (ZUTOMAYO – STUDY ME)"
   },
   {
    "id": 33,
@@ -716,7 +740,8 @@
      "song": "お勉強しといてよ",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『お勉強しといてよ』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」)  ZUTOMAYO - STUDY ME"
   },
   {
    "id": 34,
@@ -730,7 +755,8 @@
      "song": "残機",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『残機』MV (ZUTOMAYO - Time Left)"
   },
   {
    "id": 35,
@@ -744,7 +770,8 @@
      "song": "残機",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『残機』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Time Left"
   },
   {
    "id": 36,
@@ -758,7 +785,8 @@
      "song": "正義",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『正義』MV"
   },
   {
    "id": 37,
@@ -772,14 +800,15 @@
      "song": "正義",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29) ZUTOMAYO - Seigi"
   },
   {
    "id": 38,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -787,7 +816,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 39,
@@ -868,7 +898,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -876,7 +906,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 41,
@@ -983,7 +1014,7 @@
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -991,7 +1022,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 43,
@@ -1037,7 +1069,8 @@
      "song": "暗く黒く",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『暗く黒く』MV（ZUTOMAYO – DARKEN）"
   },
   {
    "id": 45,
@@ -1051,7 +1084,8 @@
      "song": "メディアノーチェ",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『メディアノーチェ』MV (ZUTOMAYO - Medianoche)"
   },
   {
    "id": 46,
@@ -1065,7 +1099,8 @@
      "song": "TAIDADA",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『TAIDADA』MV (ZUTOMAYO - TAIDADA)【ダンダダン MAD】"
   },
   {
    "id": 47,
@@ -1079,7 +1114,8 @@
      "song": "あいつら全員同窓会",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『あいつら全員同窓会』MV (ZUTOMAYO - Inside Joke)"
   },
   {
    "id": 48,
@@ -1093,7 +1129,8 @@
      "song": "綺羅キラー",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』MV (ZUTOMAYO – Kira Killer)"
   },
   {
    "id": 49,
@@ -1107,7 +1144,8 @@
      "song": "海馬成長痛",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『海馬成長痛』MV (ZUTOMAYO – Hippocampal Pain)"
   },
   {
    "id": 50,
@@ -1121,7 +1159,8 @@
      "song": "クズリ念",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『クズリ念(肯定)』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KUZURI)"
   },
   {
    "id": 51,
@@ -1135,7 +1174,8 @@
      "song": "JK BOMBER",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『JK BOMBER』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – JK BOMBER"
   },
   {
    "id": 52,
@@ -1149,7 +1189,8 @@
      "song": "マイノリティ脈絡",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『マイノリティ脈絡』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Minority Myakuraku)"
   },
   {
    "id": 53,
@@ -1164,14 +1205,15 @@
      "start": 0
     }
    ],
-   "note": "非單曲影片/標題無『』，曲目暫以影片標題代替"
+   "note": "非單曲影片/標題無『』，曲目暫以影片標題代替",
+   "yt_title": "ZTMY TV「Blues in the Closet」About Songwriting (Blues in the Closet) SUB/字幕"
   },
   {
    "id": 54,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1179,7 +1221,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 55,
@@ -1279,14 +1322,15 @@
      "song": "叢雲終幕",
      "start": 4739
     }
-   ]
+   ],
+   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣(EDIT ver.)"
   },
   {
    "id": 56,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1294,7 +1338,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 57,
@@ -1308,7 +1353,8 @@
      "song": "よもすがら",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『よもすがら』MV (ZUTOMAYO - yomosugara)"
   },
   {
    "id": 58,
@@ -1322,7 +1368,8 @@
      "song": "形",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『形』MV (ZUTOMAYO - Pain Give Form)"
   },
   {
    "id": 59,
@@ -1336,7 +1383,8 @@
      "song": "クリームで会いにいけますか",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『クリームで会いにいけますか』MV (ZUTOMAYO - CREAM)"
   },
   {
    "id": 60,
@@ -1350,7 +1398,8 @@
      "song": "微熱魔",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『微熱魔』MV (ZUTOMAYO - Warmthaholic)"
   },
   {
    "id": 61,
@@ -1364,7 +1413,8 @@
      "song": "シェードの埃は延長",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『シェードの埃は延長』MV (ZUTOMAYO - SHADE)"
   },
   {
    "id": 62,
@@ -1379,7 +1429,8 @@
      "start": 0
     }
    ],
-   "note": "非單曲影片/標題無『』，曲目暫以影片標題代替"
+   "note": "非單曲影片/標題無『』，曲目暫以影片標題代替",
+   "yt_title": "ZTMY TV「海馬成長痛」About Songwriting (Hippocampal Pain) SUB/字幕"
   },
   {
    "id": 63,
@@ -1393,7 +1444,8 @@
      "song": "クズリ念",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『クズリ念』MV (ZUTOMAYO – KUZURI)"
   },
   {
    "id": 64,
@@ -1407,7 +1459,8 @@
      "song": "嘘じゃない",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『嘘じゃない』MV (ZUTOMAYO – Truth In Lies)"
   },
   {
    "id": 65,
@@ -1421,14 +1474,15 @@
      "song": "サターン",
      "start": 0
     }
-   ]
+   ],
+   "yt_title": "ずっと真夜中でいいのに。『サターン(Acoustic ver.)』Lyric Video"
   },
   {
    "id": 66,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1436,7 +1490,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 67,
@@ -1466,40 +1521,41 @@
    "duration": 1078,
    "tracks": [
     {
-     "name": "序 - Introduction",
+     "name": "序",
      "song": null,
-     "kind": "other",
-     "start": 0
+     "start": 0,
+     "kind": "other"
     },
     {
-     "name": "ミラーチューン - Go Stream Live ver.",
-     "song": "ミラーチューン - Go Stream Live ver.",
+     "name": "ミラーチューン",
+     "song": "ミラーチューン",
      "start": 66
     },
     {
-     "name": "彷徨い酔い温度 - Go Stream Live ver.",
-     "song": "彷徨い酔い温度 - Go Stream Live ver.",
+     "name": "彷徨い酔い温度",
+     "song": "彷徨い酔い温度",
      "start": 323
     },
     {
-     "name": "あいつら全員同窓会 - Go Stream Live ver.",
-     "song": "あいつら全員同窓会 - Go Stream Live ver.",
+     "name": "あいつら全員同窓会",
+     "song": "あいつら全員同窓会",
      "start": 748
     },
     {
-     "name": "終 - End",
+     "name": "終",
      "song": null,
-     "kind": "other",
-     "start": 1015
+     "start": 1015,
+     "kind": "other"
     }
-   ]
+   ],
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live)"
   },
   {
    "id": 69,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1507,7 +1563,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   },
   {
    "id": 70,
@@ -1541,14 +1598,15 @@
      "song": "眩しいDNAだけ",
      "start": 1145
     }
-   ]
+   ],
+   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』｣(EDIT ver.)"
   },
   {
    "id": 71,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "duration": 212,
    "tracks": [
     {
      "name": "あかねさす頃",
@@ -1556,7 +1614,8 @@
      "start": 0
     }
    ],
-   "manual": true
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
   }
  ],
  "known_songs": [
