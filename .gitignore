@@ -5,6 +5,6 @@ __pycache__/
 *.zip
 timestamps_report.txt
 .DS_Store
-History/
-data.backup.json
-ztmy-records.json
+
+# Private notes, never upload
+DEV-NOTES.md
