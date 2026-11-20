@@ -2,7 +2,7 @@
 name: 更新 YouTube 資料
 on:
   schedule:
-    - cron: "0 3 * * 1"      # 每週一 03:00 (UTC)
+    - cron: "0 3 * * 1"      # every Monday 03:00 UTC (11:00 Taiwan time)
   workflow_dispatch:          # 也可以在 Actions 頁面手動按「Run workflow」
 permissions:
   contents: write             # 允許把更新後的 data.json 存回 repo
@@ -28,10 +28,21 @@ jobs:
           if missing or abs(total - d["loop"]) > 30:
               sys.exit("Durations look wrong (sum differs from loop by >30 s or missing); not committing.")
           PY
-      - name: 有變動就 commit
+      - name: Commit only on real changes (or when fetched_at is older than 14 days)
         run: |
-          git config user.name "github-actions"
-          git config user.email "actions@users.noreply.github.com"
-          git add data.json
-          git diff --cached --quiet || git commit -m "自動更新 YouTube 資料 $(date -u +%F)"
-          git push
+          python - <<'PY' > /tmp/decision
+          import json, subprocess, datetime as dt
+          new = json.load(open("data.json", encoding="utf-8"))
+          old = json.loads(subprocess.check_output(["git", "show", "HEAD:data.json"]).decode("utf-8"))
+          t = lambda d: dt.datetime.fromisoformat(d.get("fetched_at") or "1970-01-01T00:00:00+00:00")
+          strip = lambda d: {k: v for k, v in d.items() if k != "fetched_at"}
+          print("commit" if strip(new) != strip(old) or (t(new) - t(old)).days >= 14 else "skip")
+          PY
+          echo "decision: $(cat /tmp/decision)"
+          if [ "$(cat /tmp/decision)" = "commit" ]; then
+            git config user.name "github-actions"
+            git config user.email "actions@users.noreply.github.com"
+            git add data.json
+            git commit -m "Auto-refresh YouTube data $(date -u +%F)"
+            git push
+          fi
