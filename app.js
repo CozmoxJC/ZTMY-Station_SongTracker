@@ -1,21 +1,21 @@
-// 版本：v28 (若這行不是 v28，代表你用的是舊檔)
+// Version: v28 (if this line is not v28 you are running an old file)
 /*
- * ZTMY TV 電台時刻表 — 程式邏輯 (app.js)
+ * ZTMY TV Radio Schedule — app logic (app.js)
  *
- * 讀這個檔案的建議順序：
- *   1. 「核心」(檔案中標有 CORE 與 ENDCORE 的區塊)：不碰畫面的純計算。build / locate / nextAt 負責「某個時間在播哪支影片」。
- *   2. solveObs / applyPatch：用你記錄的時間，反推缺少的影片時長。
- *   3. render開頭的函式：把資料畫到各分頁。
- *   4. init：把 data.json + 你的紀錄 + 校準 組合起來；main：網頁一開始做的事。
- * 資料來源：data.json(影片、曲目、時長)。你的紀錄存在瀏覽器 localStorage：ztmy_patch(紀錄)、ztmy_anchor(校準)、ztmy_undo(復原)。
- * 概念：電台是固定順序循環。位置 = (現在時間 − 基準時間) 對「一輪總長」取餘數，再用各影片累積時長查出是哪一支。
+ * Suggested reading order:
+ *   1. The CORE block (between the CORE and ENDCORE markers): pure calculation, no UI. build / locate / nextAt answer "which video is playing at a given time".
+ *   2. solveObs / applyPatch: derive missing video durations from the times you recorded.
+ *   3. Functions starting with render: draw the data into each tab.
+ *   4. init combines data.json + your records + calibration; main is what the page does on load.
+ * Data: data.json (videos, tracks, durations). Your records live in the browser's localStorage: ztmy_patch (records), ztmy_anchor (calibration), ztmy_undo (undo history).
+ * Idea: the radio loops in a fixed order. position = (now − reference time) mod loop length, then the cumulative video durations tell which video that is.
  */
-/* ===== core（純函式，可單獨測試）===== */
+/* ===== core (pure functions, testable on their own) ===== */
 //CORE
-let D, TOTAL = 0, ANCH = null, NUDGE_S = 0;   // NUDGE_S：使用者按「校正 ±N 秒」累積的微調(只存在這個瀏覽器)
+let D, TOTAL = 0, ANCH = null, NUDGE_S = 0;   // NUDGE_S: manual fine-tuning (seconds) accumulated by the "Adjust ±N s" buttons (stored only in this browser)
 const parseHMS = x => { x = String(x).trim(); if (!/^\d+(:\d{1,2}){0,2}$/.test(x)) return null; return x.split(":").reduce((a, n) => a * 60 + +n, 0); };
-// 由「基準點 + 你記錄的影片開始時間 + 一輪總長」列出聯立方程式，解出缺少時長的影片。
-// 只要某支影片的時長被唯一決定，就先算出來(不必等全部湊齊)。
+// Builds simultaneous equations from the reference point + the video start times you recorded + the loop length, and solves for the videos with missing durations.
+// As soon as a video's duration is uniquely determined it is solved (no need to wait until everything is known).
 function solveObs(vs, anchor, obs, Lest, loop) {
   const U = vs.filter(v => !(v.duration > 0)), n = U.length; if (!n) return null;
   const K = vs.reduce((a, v) => a + (v.duration > 0 ? v.duration : 0), 0);
@@ -42,32 +42,32 @@ function solveObs(vs, anchor, obs, Lest, loop) {
     for (let r = 0; r < n; r++) if (r !== rank) { const f = M[r][col] / M[rank][col]; for (let c = col; c <= n; c++) M[r][c] -= f * M[rank][c]; }
     pcols.push(col); rank++;
   }
-  // 只要某支影片的時長被紀錄「唯一決定」就先算出來（不必等所有未知都湊齊）
+  // As soon as a video's duration is uniquely determined by the records it is solved (no need to wait until every unknown is known)
   const free = [...Array(n).keys()].filter(c => !pcols.includes(c)), sol = {};
   pcols.forEach((c, r) => { if (free.every(f => Math.abs(M[r][f]) < 1e-6)) sol[U[c].id] = Math.round(M[r][n] / M[r][c]); });
   return { rank, n, sol };
 }
-// 把你的補充資料(手動時長、曲目起點、曲目順序、記錄)套到 data.json 的複本上；算不出來的時長用估計值。
+// Applies your extra data (manual durations, track starts, track order, records) to a copy of data.json; durations that cannot be derived get an estimate.
 function applyPatch(raw, p, anchor) {
   const D2 = JSON.parse(JSON.stringify(raw)); p = p || {};
   D2.videos.forEach(v => {
     if (p.tr && p.tr[v.id]) v.tracks = JSON.parse(JSON.stringify(p.tr[v.id]));
     if (p.d && p.d[v.id] > 0) { v.duration = p.d[v.id]; v.manual = true; }
-    else if (p.d && p.d[v.id] === -1) { v.duration = null; v.manual = false; }   // 使用者把時長留白＝設為未知
+    else if (p.d && p.d[v.id] === -1) { v.duration = null; v.manual = false; }   // The user left the duration blank = treat it as unknown
     v.tracks.forEach((t, k) => { const s = p.t && p.t[v.id + "." + k]; if (s != null) t.start = s; });
   });
   const loop = p.loop || raw.loop || 0; D2.loopUsed = loop;
   const r = solveObs(D2.videos, anchor || raw.anchor, p.o || [], raw.loop_est, loop);
   D2.solveInfo = r ? { rank: r.rank, n: r.n, solved: 0 } : null;
   if (r) D2.videos.forEach(v => { const x = r.sol[v.id]; if (x > 0 && x < 86400) { v.duration = x; v.solved = true; D2.solveInfo.solved++; } });
-  // 還算不出來的影片：把「一輪總長 − 已知時長」依曲目數(多首的影片通常較長)分配，當作估計值
+  // Videos that still cannot be derived: split "loop length − known durations" by track count (multi-track videos are usually longer) and use that as the estimate
   const unk = D2.videos.filter(v => !(v.duration > 0)), ks = D2.videos.reduce((a, v) => a + (v.duration > 0 ? v.duration : 0), 0);
   const wt = v => Math.max(1, v.tracks.length), W = unk.reduce((a, v) => a + wt(v), 0);
   unk.forEach(v => { v.est = true; v.duration = v.duration_est || (loop && loop > ks ? Math.round((loop - ks) * wt(v) / W) : 600 * wt(v)); });
   return D2;
 }
 const mod = (a, n) => ((a % n) + n) % n;
-// 計算每支影片在一輪中的起點(off)與總長(TOTAL)，並設定基準點(ANCH)。
+// Computes each video's start within the loop (off) and the loop length (TOTAL), and sets the reference point (ANCH).
 function build(data, override) {
   D = data; let t = 0;
   D.videos.forEach(v => { v.off = t; t += v.duration || 0; });
@@ -77,20 +77,20 @@ function build(data, override) {
 }
 const ready = () => D.videos.every(v => v.duration > 0);
 function pos(ms) { return mod((ms - ANCH.ms) / 1000 + ANCH.off, TOTAL); }
-// 給一個時間，回傳正在播哪支影片、播到第幾秒、哪一首曲子。
+// Given a time, returns which video is playing, how many seconds in, and which track.
 function locate(ms) {
   const p = pos(ms); let i = D.videos.length - 1;
   while (D.videos[i].off > p) i--;
   const v = D.videos[i], within = p - v.off, r = pickTrack(v, within);
   return { i, v, within, k: r.k, track: r.k >= 0 ? v.tracks[r.k] : null, fuzzy: r.fuzzy };
 }
-// 在影片裡挑出「現在是哪一首」。只用起點已知的曲子；若它後面還有起點未知的片段，標記 fuzzy(可能是其後的片段)。
+// Picks "which track is playing now" inside a video. Only tracks with a known start are used; if an unknown-start segment follows, the result is flagged fuzzy (it may be a later segment).
 function pickTrack(v, w) {
   if (v.tracks.length === 1) return { k: 0, fuzzy: false };
   const known = []; v.tracks.forEach((t, i) => { if (t.start != null) known.push(i); });
   if (!known.length) return { k: -1, fuzzy: false };
   let best = -1; known.forEach(i => { if (v.tracks[i].start <= w) best = i; });
-  if (best < 0) return { k: 0, fuzzy: known[0] > 0 };        // 還沒到第一個已知起點
+  if (best < 0) return { k: 0, fuzzy: known[0] > 0 };        // Before the first known start
   const nxt = known.find(i => i > best), end = nxt == null ? v.tracks.length : nxt;
   return { k: best, fuzzy: end - best > 1 };
 }
@@ -103,10 +103,10 @@ function parseInTZ(s, tz) { const g = Date.parse(s.length === 16 ? s + ":00Z" : 
 function toInput(ms, tz) { return new Date(ms + tzOffset(ms, tz)).toISOString().slice(0, 19); }
 //ENDCORE
 /* ===== UI ===== */
-/* ===== 自動校時：向公開時間伺服器取得標準時間，補正電腦時鐘誤差 ===== */
-let clockOff = 0;                       // 標準時間 − 電腦時間 (毫秒)
+/* ===== Automatic clock sync: get the standard time from public time servers to correct the device clock error ===== */
+let clockOff = 0;                       // standard time − device time (milliseconds)
 const now = () => Date.now() + clockOff;
-// 向公開時間伺服器要標準時間，扣掉網路來回延遲，估計電腦時鐘的誤差。
+// Asks public time servers for the standard time and subtracts the network round trip to estimate the device clock error.
 async function syncClock() {
   const srcs = [
     async () => Date.parse((await (await fetch("https://worldtimeapi.org/api/timezone/Etc/UTC", { cache: "no-store" })).json()).utc_datetime),
@@ -134,9 +134,9 @@ async function doSync() {
   SYNC = r; syncDone = true; showClk();
   tick();
 }
-/* ===== 編輯模式：本機(localhost)永遠開啟；公開網站預設隱藏「校準」「補資料」，網址加 #edit 可開啟、#view 關閉 ===== */
+/* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
 const VERSION = "v28";
-// ===== 多語言：key 是繁體中文原文；沒有翻譯的字串就顯示原文。歌名、影片標題不翻譯。要加語言，照 en / ja 的格式新增一組即可 =====
+// ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
     "ZTMY TV 電台時刻表": "ZTMY TV Radio Schedule", "接下來": "Up next", "全曲目": "All tracks", "找曲子": "Find a song", "校準": "Calibrate", "補資料": "Edit data", "即時": "Live now", "自動（依時區）": "Auto (by time zone)",
@@ -156,6 +156,7 @@ const I18N = {
     "影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。": "Video IDs and durations come from the YouTube Data API (last updated: {d}). By using this site you accept that it queries public time servers (worldtimeapi.org, timeapi.io, cloudflare.com) to correct your clock, and they can see your IP; fonts are from Google Fonts.",
     "未記錄": "not recorded", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆ / “Radio only” = played only on the radio and not public on the YouTube channel (durations and track starts can only come from recordings).",
     "請到「補資料」補上。": "Add them in the “Edit data” tab.", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "For public videos, re-run fetch_durations.py to fetch them automatically; add the rest in the “Edit data” tab.", "請重跑 fetch_durations.py 並重新上傳。": "Re-run fetch_durations.py and upload again.", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "Edit mode: your records are stored only in this browser and vanish if you clear browsing data. Please download a backup regularly.",
+    "請先選影片": "Please choose a video first", "✔ 已記錄：「{n}」在 {t} 開始": "✔ Recorded: \"{n}\" started at {t}", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "This track is counted from the start of the video: first record \"Whole video just started\" right when the video begins, then come back and record this track.", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ Synced: \"{n}\" starts now (realigned using it)", "✔ 已記錄：「{n}」起點 {t}": "✔ Recorded: \"{n}\" starts at {t}", "沒有可復原的動作": "Nothing to undo", "↩ 已復原上一步": "↩ Last step undone", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ Recorded: #{id} ended at {t} (#{nx} started)", "；時長 {d}": "; duration {d}", "找不到正在播放的影片。": "The video playing now was not found.", "沒有電台限定影片可校正。": "There are no radio-only videos to recalibrate.", "目前的記錄還不足以校正，或已經很一致。": "There are not enough records to recalibrate yet, or they are already consistent.", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "{n} radio-only video durations will be adjusted (YouTube durations of public videos are not touched):", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ Some changes exceed 3 minutes; a record may be wrong, so please check first.", "之後可按「↩ 復原」。": "You can press \"↩ Undo\" afterwards.", "✔ 已校正 {n} 支電台限定影片的時長": "✔ Recalibrated the durations of {n} radio-only videos", "、": ", ", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json has no \"loop\" field, so the loop length cannot be applied (loop read = {v}).", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} videos are shorter than {s} seconds ({ids}). A shortened cut or trailer may have been fetched instead of the full version the radio plays, which would throw everything after it off. Check the fetch_durations.py report, or enter the correct duration in \"Edit data\".", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json has no fetched_at (API data refresh date). Run fetch_durations.py once to write it.", "✔ 已記錄：#{id} 在 {t} 開始": "✔ Recorded: #{id} started at {t}", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "Press \"This one just started\" right when this video begins, or wait until the page timeline matches this video.", "請先選時間": "Please choose a time first", "新增片段名稱（例如：開場走路、外送 Pizza）": "Name of the new segment (e.g. opening walk, pizza delivery)", "曲名／片段名稱": "Song / segment name", "刪除「{n}」？（可用「復原」救回）": "Delete \"{n}\"? (You can bring it back with Undo.)", "✔ 已更新曲目清單": "✔ Track list updated", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "Clear the extra data stored in this browser? (You can bring it back with Undo.)", "✔ 已還原備份": "✔ Backup restored", "備份檔格式不對": "The backup file has the wrong format", "時間格式：分:秒 或 時:分:秒（也可以留白）": "Time format: m:ss or h:mm:ss (or leave it blank)", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "Failed to load data.json: {m}. Open the page through a local server (python3 -m http.server) instead of double-clicking index.html.",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -175,14 +176,15 @@ const I18N = {
     "影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。": "動画IDと長さはYouTube Data APIから取得しています（最終更新：{d}）。本サイトは時計の補正のため公開時刻サーバー（worldtimeapi.org、timeapi.io、cloudflare.com）に問い合わせ、相手にIPアドレスが見えます。フォントはGoogle Fontsを使用しています。",
     "未記錄": "未記録", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆／「ラジオ限定」＝ラジオでのみ再生され、YouTubeチャンネルでは非公開の動画（長さや曲の開始位置は記録からしか得られません）。",
     "請到「補資料」補上。": "「データ補完」タブで追加してください。", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "公開動画は fetch_durations.py を再実行すると自動取得できます。それ以外は「データ補完」タブで追加してください。", "請重跑 fetch_durations.py 並重新上傳。": "fetch_durations.py を再実行して再アップロードしてください。", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "編集モード：記録はこのブラウザにのみ保存され、閲覧データを消去すると失われます。定期的に「バックアップ」でダウンロードしてください。",
+    "請先選影片": "先に動画を選んでください", "✔ 已記錄：「{n}」在 {t} 開始": "✔ 記録しました：「{n}」が {t} に開始", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "この曲は動画の先頭から数えます。まず動画が始まった瞬間に「動画全体が開始」を選んで記録し、そのあとでこの曲を記録してください。", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 同期しました：いま「{n}」が始まりました（これで位置を補正）", "✔ 已記錄：「{n}」起點 {t}": "✔ 記録しました：「{n}」の開始位置 {t}", "沒有可復原的動作": "元に戻せる操作がありません", "↩ 已復原上一步": "↩ 直前の操作を元に戻しました", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 記録しました：#{id} が {t} に終了（#{nx} 開始）", "；時長 {d}": "；長さ {d}", "找不到正在播放的影片。": "再生中の動画が見つかりません。", "沒有電台限定影片可校正。": "補正できるラジオ限定動画がありません。", "目前的記錄還不足以校正，或已經很一致。": "記録がまだ足りないか、すでに十分一致しています。", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "ラジオ限定動画 {n} 本の長さを調整します（公開動画の YouTube の長さは変更しません）：", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 3分を超える調整があります。記録の誤りかもしれないので、先に確認してください。", "之後可按「↩ 復原」。": "あとで「↩ 元に戻す」を押せます。", "✔ 已校正 {n} 支電台限定影片的時長": "✔ ラジオ限定動画 {n} 本の長さを補正しました", "、": "、", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json に \"loop\" がないため、1周の長さを適用できません（読み取った loop = {v}）。", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} 本の動画が {s} 秒未満です（{ids}）。ラジオで流れる完全版ではなく短縮版や予告を取得した可能性があり、以降がすべてずれます。fetch_durations.py のレポートを確認するか、「データ補完」で正しい長さを入力してください。", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json に fetched_at（API データの更新日）がありません。fetch_durations.py を一度実行すると書き込まれます。", "✔ 已記錄：#{id} 在 {t} 開始": "✔ 記録しました：#{id} が {t} に開始", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "この動画が始まった瞬間に「この動画が開始」を押すか、ページの時間軸がこの動画に合ってから押してください。", "請先選時間": "先に時刻を選んでください", "新增片段名稱（例如：開場走路、外送 Pizza）": "追加するパートの名前（例：オープニングの入場、ピザの出前）", "曲名／片段名稱": "曲名／パート名", "刪除「{n}」？（可用「復原」救回）": "「{n}」を削除しますか？（「元に戻す」で復元できます）", "✔ 已更新曲目清單": "✔ 曲リストを更新しました", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "このブラウザに保存した補足データを消去しますか？（「元に戻す」で復元できます）", "✔ 已還原備份": "✔ バックアップを復元しました", "備份檔格式不對": "バックアップファイルの形式が正しくありません", "時間格式：分:秒 或 時:分:秒（也可以留白）": "時間の形式：分:秒 または 時:分:秒（空欄も可）", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "data.json の読み込みに失敗しました：{m}。index.html を直接ダブルクリックせず、ローカルサーバー（python3 -m http.server）で開いてください。",
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
 const T = (k, v) => { let r = (I18N[LANG] && I18N[LANG][k]) || k; if (v) for (const x in v) r = r.split("{" + x + "}").join(v[x]); return r; };
-// 依時區自動挑語言：日本→日文；台灣／香港／澳門→繁中；其餘→英文
+// Pick the language from the time zone: Japan → Japanese; Taiwan / Hong Kong / Macau → Traditional Chinese; otherwise English
 const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en";
 
-// 「全曲目」正在播放的底色。寫在 app.js 裡，就算 style.css 沒更新也看得到。
+// Background colour for the playing item in "All tracks". Kept in app.js so it still shows even if style.css was not updated.
 (function () {
   const st = document.createElement("style");
   st.textContent = `#list > ul > li.playing{background:rgba(127,224,200,.24)!important;border-left:5px solid #7fe0c8;padding-left:10px;border-radius:6px}
@@ -207,23 +209,23 @@ let fixRecsOpen = false;
 let fixSel = { v: "", k: "-1" }, fixMsg = "";
 let RAW, tz = Intl.DateTimeFormat().resolvedOptions().timeZone, tab = "next", isLive = true, qms = 0, selSong = null;
 const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(ms);
-// 電台限定＝只有電台播放、YouTube 頻道沒有公開的影片(沒有 youtube_id；或在 data.json 手動加 "station_only": true)
+// Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or set "station_only": true by hand in data.json)
 const isOnly = v => !v.youtube_id || v.station_only === true;
 const onlyTag = v => isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
-const onlyMark = v => isOnly(v) ? "【電台限定】" : "";   // 下拉選單等只能放純文字的地方用
+const onlyMark = v => isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
-const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // 重新記錄後，舊的微調就不需要了
+const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
 const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.youtube_id}" target="_blank" rel="noopener">▶</a>` : "";
 
-// 「現在播什麼」分頁
-// 「接下來」分頁：接下來的影片(含多曲影片的每首曲子與預計時間)；支數可選，最多「全部」
+// "Now playing" tab
+// "Up next" tab: upcoming videos (with each track of multi-track videos and the expected time); the count is selectable, up to "All"
 function renderNext() {
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
   if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
   const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL].join("|"), box = $("nextlist");
-  if (box.dataset.key === key) return;   // 沒變就不重畫(全部顯示時內容很多)
+  if (box.dataset.key === key) return;   // Do not redraw when nothing changed (the full list is large)
   box.dataset.key = key;
   const v = L.v, curStart = qms - L.within * 1000, N = getNextN() === "all" ? D.videos.length - 1 : +getNextN();
   const trs = (arr, base) => arr.map(t => `<li class="${t.kind === "other" ? "mute" : ""}">${t.start != null ? `<span class="num mute">${tfmt(base + t.start * 1000)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${t.kind === "other" ? T("（片段）") : ""}</li>`).join("");
@@ -233,7 +235,7 @@ function renderNext() {
   for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>#${w.id} ${esc(w.title)}${onlyTag(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
   box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
 }
-// 置頂的「現在播放」列(「現在播什麼」與「補資料」分頁本身已有，所以那兩頁不顯示)；含「校正 ±秒」微調
+// Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
 function renderStick() {
   const st = $("stick"); if (!st) return;
   if (!ready()) { st.hidden = true; return; }
@@ -247,7 +249,7 @@ function renderStick() {
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
     ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${T("{a} / {b}　（一輪 {L}，輪內位置 {p}）", { a: hms(L.within), b: hms(v.duration), L: hms(TOTAL), p: hms(pos(qms)) })}</div>`;
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S);
-  document.documentElement.style.setProperty("--stick-h", st.offsetHeight + "px");   // 讓補資料的固定列接在它下面
+  document.documentElement.style.setProperty("--stick-h", st.offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
 }
 const openV = new Set();
 function myRecords() {
@@ -259,7 +261,7 @@ function myRecords() {
   return out;
 }
 const recLine = (r, withTitle) => `<li>${r.ms ? `<span class="num mute">${fmt(r.ms)}</span> ` : ""}${withTitle ? `<b>#${r.vid} ${esc(((D.videos.find(v => v.id === r.vid) || {}).title) || "id " + r.vid)}</b><br>` : ""}${r.txt} <button data-a="${r.a}" ${r.attr}>註銷</button></li>`;
-// 「全曲目」分頁：所有影片 + 我記錄的時間(可註銷)
+// "All tracks" tab: every video + my recorded times (cancellable)
 function renderList() {
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
   const vids = "<ul>" + D.videos.map(v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
@@ -274,7 +276,7 @@ function renderList() {
   ${consistencyHtml()}</details>`);
   markPlaying();
 }
-// 用不同底色標出「現在正在播的影片／曲子」；全曲目分頁每秒更新一次
+// Highlights the video / track playing now with a background colour; the "All tracks" tab updates once per second
 function markPlaying() {
   document.querySelectorAll("#list .playing").forEach(e => e.classList.remove("playing"));
   document.querySelectorAll("#list .nowtag").forEach(e => e.textContent = "");
@@ -285,8 +287,8 @@ function markPlaying() {
   if (t) t.classList.add("playing");
   li.querySelector(".nowtag").textContent = T("▶ 正在播放") + (L.k >= 0 && L.track ? T("：第 {k} 首 {n}", { k: L.k + 1, n: L.track.name || T("（未知）") }) + (L.fuzzy ? T("（或其後片段）") : "") : "");
 }
-// 比較「相鄰兩筆影片開始記錄的間隔」與「目前時長加總」，差距大代表這段之間有影片時長不準(或某筆記錄記錯)
-const TOL = 30;   // 相鄰兩筆記錄的間隔與時長加總相差在這個秒數內，視為正常(手按與播放延遲造成)
+// Compares the interval between two consecutive recorded video starts with the sum of the current durations; a large gap means a duration in between is inaccurate (or one record is wrong)
+const TOL = 30;   // If the interval between two consecutive records and the duration sum differ by no more than this many seconds, it is treated as normal (hand-press and playback latency)
 function consistency() {
   if (!ready() || D.videos.some(v => v.est)) return null;
   const P = getP(), N = D.videos.length, out = [];
@@ -311,13 +313,13 @@ function consistencyHtml() {
 }
 function delObs(P, i) {
   const o = (P.o || [])[i]; if (!o) return;
-  if (P.s && P.s[o.v] && Math.abs(P.s[o.v] - o.ms) < 5000) delete P.s[o.v];   // 一併清掉對應的開始計時
+  if (P.s && P.s[o.v] && Math.abs(P.s[o.v] - o.ms) < 5000) delete P.s[o.v];   // Also clears the matching start timer
   P.o.splice(i, 1);
 }
-const nS = x => String(x || "").normalize("NFKC").toLowerCase().replace(/[\s『』「」()（）\[\]【】・\-–—_.,，。:：]/g, "");   // 比對用：全形轉半形、轉小寫、去掉空白與標點
-const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク)|aboutsongwriting|^(序|終)$/;   // 比對 nS(曲名)；也可在 data.json 的曲目加 "kind": "other"
+const nS = x => String(x || "").normalize("NFKC").toLowerCase().replace(/[\s『』「」()（）\[\]【】・\-–—_.,，。:：]/g, "");   // For matching: full-width to half-width, lower case, strip spaces and punctuation
+const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク)|aboutsongwriting|^(序|終)$/;   // Matched against nS(name); you can also add "kind": "other" to a track in data.json
 let songFilter = "all", showOther = false, songQ = "";
-// 曲名索引：名稱「包含」某首已知曲目名稱(如「秒針を噛む-Byoushinwo Kamu」)就歸到那首；其餘依原名
+// Song index: a name that contains a known song name (e.g. "秒針を噛む-Byoushinwo Kamu") is grouped under that song; the rest keep their original name
 function songIndex() {
   const hasCJK = k => /[^\x00-\x7f]/.test(k), kn = D.known_songs.map(x => [x, nS(x)]).filter(([x, k]) => hasCJK(k) ? k.length >= 2 : k.length >= 5).sort((p, q) => q[1].length - p[1].length);
   const canon = name => { const n = nS(name), hit = kn.find(([x, k]) => n === k || n.includes(k)); return hit ? hit[0] : name; };
@@ -325,7 +327,7 @@ function songIndex() {
   D.videos.forEach(v => v.tracks.forEach((t, k) => { const raw = t.song || t.name; if (!raw) return; const key = canon(raw); if (!m.has(key)) m.set(key, []); m.get(key).push({ v, t, k }); }));
   return m;
 }
-// 「找曲子」分頁：輸入欄只建立一次(之後只更新下方結果)，否則輸入法組字、游標位置會被打斷
+// "Find a song" tab: the input is created only once (only the results below are updated afterwards), otherwise IME composition and the cursor position get interrupted
 function renderSongs() {
   if (!$("q")) {
     $("songs").innerHTML = '<input id="q" style="width:100%" autocomplete="off"><div id="songres"></div>';
@@ -341,7 +343,7 @@ function renderSongs() {
 function updateSongs() {
   $("q").placeholder = T("搜尋曲名／影片名");
   const idx = songIndex(), known = new Set(D.known_songs), qn = nS(songQ);
-  const hit = r => !qn || nS(r.n).includes(qn) || r.occ.some(o => nS(o.t.name).includes(qn) || nS(o.v.title).includes(qn));   // 曲名或出處影片標題包含輸入內容就顯示
+  const hit = r => !qn || nS(r.n).includes(qn) || r.occ.some(o => nS(o.t.name).includes(qn) || nS(o.v.title).includes(qn));   // Show it when the song name or the source video title contains the input
   const all = [...idx.entries()].map(([n, occ]) => ({ n, occ, known: known.has(n), radio: occ.length > 0, other: NON_SONG.test(nS(n)) || occ.some(o => o.t.kind === "other" || NON_SONG.test(nS(o.t.name))) }))
     .filter(r => (showOther || !r.other) && hit(r));
   const cats = { all: [T("全部"), () => true], both: [T("兩邊都有"), r => r.known && r.radio], radio: [T("只有電台有（不在已知清單）"), r => r.radio && !r.known], known: [T("只有已知清單有（電台沒播）"), r => r.known && !r.radio] };
@@ -353,7 +355,7 @@ function updateSongs() {
   <div class="mute">${T("虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。", { n: unk })}</div>
   ${selSong ? `<h3>${esc(selSong)}</h3><div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>` + (occ.length ? "<ul>" + occ.map(o => { const off = o.v.off + (o.t.start ?? 0); return `<li><b>#${o.v.id} ${esc(o.v.title)}</b>${onlyTag(o.v)}${ytLink(o.v)}<br><span class="mute">${o.v.group ? esc(o.v.group) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</span><br>` + (ready() ? `<span class="num">${T("輪內 {p}{u}　下次：{t}", { p: hms(off), u: o.t.start == null && o.v.tracks.length > 1 ? T("（影片開頭起算，曲目起點未知）") : "", t: fmt(nextAt(qms, off)) })}</span>` : "") + "</li>"; }).join("") + "</ul>" : `<p class="mute">${T("電台目前沒有收錄這首。")}</p>`) : ""}`;
 }
-// 「校準」分頁：重設基準點(哪支影片在什麼時間開始)
+// "Calibrate" tab: reset the reference point (which video started at what time)
 function renderCal() {
   $("cal").innerHTML = `<p>在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：${esc(tz)}）。</p>
   <div class="bar"><select id="cv">${D.videos.map(v => `<option value="${v.id}" ${v.id === ANCHOR0.video_id ? "selected" : ""}>${onlyMark(v)}#${v.id} ${esc(v.title)}</option>`).join("")}</select>
@@ -363,23 +365,23 @@ function renderCal() {
   $("cs").onclick = () => { localStorage.setItem("ztmy_anchor", JSON.stringify({ video_id: +$("cv").value, start: new Date(parseInTZ($("ct").value, tz)).toISOString() })); init(); };
   $("cr").onclick = () => { localStorage.removeItem("ztmy_anchor"); init(); };
 }
-function recordAt(ms, idArg, kArg) {   // 記錄「某支影片(或某首曲子)在 ms 開始」；快速記錄按鈕會直接帶入 idArg
-  const id = idArg != null ? String(idArg) : $("ov").value; if (!id) return alert("請先選影片");
+function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started at ms"; the quick-record button passes idArg directly
+  const id = idArg != null ? String(idArg) : $("ov").value; if (!id) return alert(T("請先選影片"));
   const k = kArg != null ? kArg : +($("otk").value || -1), vv = D.videos.find(x => String(x.id) === id), P = getP();
   if (k < 0) {
     P.o = P.o || []; if (!P.o.some(o => o.v === +id && Math.abs(o.ms - ms) < 5000)) P.o.push({ v: +id, ms });
     (P.s = P.s || {})[id] = ms;
-    fixMsg = `✔ 已記錄：「${vv.title.slice(0, 30)}」在 ${fmt(ms)} 開始`;
+    fixMsg = T("✔ 已記錄：「{n}」在 {t} 開始", { n: vv.title.slice(0, 30), t: fmt(ms) });
   } else {
     const sw = P.s && P.s[id]; let w = null;
     if (vv.tracks[k].start != null) w = vv.tracks[k].start;
     else if (sw && (ms - sw) / 1000 >= 0 && (ms - sw) / 1000 <= vv.duration + 30) w = (ms - sw) / 1000;
     else { const L = locate(ms); if (String(L.v.id) === id) w = L.within; }
-    if (w == null) return alert("這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。");
+    if (w == null) return alert(T("這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。"));
     const known = vv.tracks[k].start != null;
     if (!known) (P.t = P.t || {})[id + "." + k] = Math.round(w);
-    (P.y = P.y || []).push({ v: +id, k, ms });   // 同步點：「這首在 ms 開始」→ 重新對齊現在播的位置
-    fixMsg = known ? `✔ 已同步：現在是「${vv.tracks[k].name || "（未知）"}」開始（已用它重新對齊）` : `✔ 已記錄：「${vv.tracks[k].name || "（未知）"}」起點 ${hms(w)}`;
+    (P.y = P.y || []).push({ v: +id, k, ms });   // Sync point: "this track started at ms" → realign the current position
+    fixMsg = known ? T("✔ 已同步：現在是「{n}」開始（已用它重新對齊）", { n: vv.tracks[k].name || T("（未知）") }) : T("✔ 已記錄：「{n}」起點 {t}", { n: vv.tracks[k].name || T("（未知）"), t: hms(w) });
   }
   toast(fixMsg); resetNudge(); setP(P); init();
 }
@@ -390,22 +392,22 @@ const setP = p => {
   if (prev !== next) localStorage.setItem("ztmy_undo", JSON.stringify([...getH(), prev].slice(-30)));
   localStorage.setItem("ztmy_patch", next);
 };
-// 復原上一步(最多 30 步)
+// Undo the last step (up to 30 steps)
 function undo() {
-  const h = getH(); if (!h.length) return alert("沒有可復原的動作");
-  localStorage.setItem("ztmy_patch", h.pop()); localStorage.setItem("ztmy_undo", JSON.stringify(h)); fixMsg = "↩ 已復原上一步"; init();
+  const h = getH(); if (!h.length) return alert(T("沒有可復原的動作"));
+  localStorage.setItem("ztmy_patch", h.pop()); localStorage.setItem("ztmy_undo", JSON.stringify(h)); fixMsg = T("↩ 已復原上一步"); init();
 }
-// 記錄的「空窗」：離最近一筆記錄很遠的區段，推算誤差會累積，建議在那附近補記一筆
+// Record "gaps": spans far from the nearest record accumulate error, so a record near the middle is suggested
 function coverageGaps() {
-  // 只有「中間夾著時長不確定的影片（電台限定／仍是估計值）」的區段才算空窗；
-  // 全是公開影片(YouTube 時長可信)的區段，長度是固定的，不會累積誤差，不列入。
+  // A span only counts as a gap if it contains videos with uncertain durations (radio-only or still estimated);
+  // spans made only of public videos (YouTube durations are reliable) have a fixed length, accumulate no error, and are not listed.
   if (!ready()) return [];
   const P = getP(), ix = id => D.videos.findIndex(v => v.id === id), N = D.videos.length;
   const pts = [...new Set([ix(ANCHOR0.video_id), ...(P.o || []).map(o => ix(o.v))])].filter(i => i >= 0).sort((a, b) => D.videos[a].off - D.videos[b].off), out = [];
   pts.forEach((i, k) => {
     const j = pts[(k + 1) % pts.length], g = mod(D.videos[j].off - D.videos[i].off, TOTAL) || TOTAL;
     if (g <= 1800) return;
-    const unc = [];   // 區段內（不含起點、不含終點）時長不確定的影片
+    const unc = [];   // Videos with uncertain durations inside the span (excluding the start and the end)
     for (let x = (i + 1) % N; x !== j; x = (x + 1) % N) { const v = D.videos[x]; if (isOnly(v) || v.est) unc.push(v); }
     if (!unc.length) return;
     const mid = unc.reduce((best, v) => { const e = Math.abs(mod(v.off - D.videos[i].off, TOTAL) - g / 2); return e < best.e ? { v, e } : best; }, { v: unc[0], e: 1e12 }).v;
@@ -413,7 +415,7 @@ function coverageGaps() {
   });
   return out.sort((x, y) => y.len - x.len).slice(0, 5);
 }
-// 用跨多輪的記錄估算「一輪總長」：每筆記錄的(實際時間 − 影片在輪中的位置) = 起點 + 第幾輪 × 一輪總長，做直線擬合
+// Estimates the loop length from records spanning several loops: for each record, (actual time − the video's position in the loop) = start + loop number × loop length; fit a straight line
 function estimateLoop() {
   const P = getP(), a0 = D.videos.find(v => v.id === ANCHOR0.video_id), A0 = Date.parse(ANCHOR0.start);
   const pts = [{ t: A0, off: a0.off }, ...(P.o || []).filter(o => D.videos.some(v => v.id === o.v)).map(o => ({ t: o.ms, off: D.videos.find(v => v.id === o.v).off }))];
@@ -432,49 +434,49 @@ function todoCard(td) {
   ${gaps.length ? `<div class="mute" style="margin-top:6px">② 這些區段中間夾著時長不確定的影片（電台限定／估計值），又離最近一筆記錄很遠，誤差可能累積，建議在那附近記一筆：</div><ul>${gaps.map(g => `<li>#${g.a.id} → #${g.b.id} 之間約 ${Math.round(g.len / 60)} 分鐘沒有記錄，其中 ${g.n} 支時長不確定 → 記 ${item(g.mid)}</li>`).join("")}</ul>` : ""}
   <div class="mute" style="margin-top:6px">③ 一輪總長驗證：${lp ? `依你的記錄（${lp.n} 筆、跨 ${lp.loops} 輪）推估約 <b>${hms(lp.L)}</b>（± ${lp.se.toFixed(1)} 秒），目前使用 ${hms(TOTAL)}。${bad ? `<b class="unk">差 ${lp.L > TOTAL ? "+" : "−"}${Math.abs(lp.L - TOTAL).toFixed(1)} 秒，建議更新。</b> <button data-a="setloop" data-v="${Math.round(lp.L)}">套用 ${hms(Math.round(lp.L))} 並重新校正</button>` : "差異在誤差範圍內，不需要改。"}` : "記錄還不夠（需要跨 2 輪以上、至少 3 筆）。同一支影片隔幾輪再記一次最有幫助。"}</div></div>`;
 }
-function todoObs() {   // 還要記哪些影片的「開始」，缺時長的影片才算得出來：它自己 + 它的下一支
+function todoObs() {   // Which video "starts" still need recording so videos with missing durations can be derived: the video itself + the next one
   const P = getP(), seen = new Set([ANCHOR0.video_id, ...(P.o || []).map(o => o.v)]), need = new Set();
   D.videos.forEach((v, i) => { if (v.est) { need.add(v.id); need.add(D.videos[(i + 1) % D.videos.length].id); } });
   return [...need].filter(id => !seen.has(id));
 }
-// 「補資料」分頁：快速記錄、待辦、補時長、補曲目起點、備份還原
-// 畫面下方跳出的小提示(含復原按鈕)，讓你不用捲到頁首也知道有沒有記到
+// "Edit data" tab: quick record, to-do, fill durations, fill track starts, backup / restore
+// Small notice at the bottom of the screen (with an undo button) so you know a record was saved without scrolling to the top
 let toastTimer;
 function toast(msg) {
   let t = $("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); t.onclick = e => { if (e.target.dataset && e.target.dataset.a === "u") { undo(); t.hidden = true; } }; }
   t.innerHTML = `${esc(msg)} <button data-a="u">↩ 復原</button>`; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 6000);
 }
-// 「這支剛結束」＝「下一支剛開始」：記下下一支的開始時間；電台限定影片若按過「開始」，再用計時算出它的時長
+// "This one just ended" = "the next one just started": records the next video's start time; for radio-only videos whose "start" was pressed, the timer also gives their duration
 function endVideo(id) {
   const P = getP(), ms = now(), i = D.videos.findIndex(v => v.id === id), v = D.videos[i], nx = D.videos[(i + 1) % D.videos.length];
   P.o = P.o || []; if (!P.o.some(o => o.v === nx.id && Math.abs(o.ms - ms) < 5000)) P.o.push({ v: nx.id, ms });
-  let msg = `✔ 已記錄：#${id} 在 ${tfmt(ms)} 結束（#${nx.id} 開始）`;
+  let msg = T("✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）", { id, t: tfmt(ms), nx: nx.id });
   const sw = P.s && P.s[id];
-  if (sw && isOnly(v) && ms - sw > 5000) { (P.d = P.d || {})[id] = Math.round((ms - sw) / 1000); msg += `；時長 ${hms((ms - sw) / 1000)}`; }
+  if (sw && isOnly(v) && ms - sw > 5000) { (P.d = P.d || {})[id] = Math.round((ms - sw) / 1000); msg += T("；時長 {d}", { d: hms((ms - sw) / 1000) }); }
   if (P.s) delete P.s[id];
-  (P.s = P.s || {})[nx.id] = ms;   // 下一支同時開始計時
+  (P.s = P.s || {})[nx.id] = ms;   // Start the timer for the next video at the same time
   fixMsg = msg; toast(msg); resetNudge(); setP(P); init();
 }
-// 補資料分頁：跳到「現在正在播」的曲子(找不到就取消「只顯示缺資料的」再找)
+// "Edit data" tab: jump to the track playing now (if not found, uncheck "only show missing data" and look again)
 function jumpToPlaying() {
   const find = () => document.querySelector("#fix .tr.playing") || document.querySelector("#fix .vb.playing");
   let el = find();
   if (!el && $("only") && $("only").checked) { $("only").checked = false; renderFix(); el = find(); }
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); else alert("找不到正在播放的影片。");
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); else alert(T("找不到正在播放的影片。"));
 }
-// 用所有「影片開始」記錄，重新校正電台限定影片的時長(公開影片的 YouTube 時長視為正確)
+// Uses all "video start" records to recalibrate radio-only video durations (YouTube durations of public videos are treated as correct)
 function refit() {
   const P = getP(), vs = D.videos.map(v => ({ id: v.id, duration: isOnly(v) ? null : v.duration }));
   const r = solveObs(vs, ANCHOR0, P.o || [], D.loopUsed, D.loopUsed);
-  if (!r) return alert("沒有電台限定影片可校正。");
-  const ch = Object.entries(r.sol).map(([id, x]) => ({ id: +id, x, old: D.videos.find(v => v.id === +id).duration })).filter(c => c.x > 0 && c.x < 43200 && Math.abs(c.x - c.old) >= 1 && isOnly(D.videos.find(v => v.id === c.id)));   // 保險：公開影片(YouTube 時長)絕不調整
-  if (!ch.length) return alert("目前的記錄還不足以校正，或已經很一致。");
+  if (!r) return alert(T("沒有電台限定影片可校正。"));
+  const ch = Object.entries(r.sol).map(([id, x]) => ({ id: +id, x, old: D.videos.find(v => v.id === +id).duration })).filter(c => c.x > 0 && c.x < 43200 && Math.abs(c.x - c.old) >= 1 && isOnly(D.videos.find(v => v.id === c.id)));   // Safeguard: never adjust public videos (YouTube durations)
+  if (!ch.length) return alert(T("目前的記錄還不足以校正，或已經很一致。"));
   const big = ch.filter(c => Math.abs(c.x - c.old) > 180);
-  if (!confirm(`將調整 ${ch.length} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：\n` + ch.map(c => `#${c.id} ◆${(D.videos.find(v => v.id === c.id).title || "").slice(0, 16)}：${hms(c.old)} → ${hms(c.x)}（${c.x >= c.old ? "+" : "−"}${Math.round(Math.abs(c.x - c.old))} 秒）`).join("\n") + (big.length ? "\n\n⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。" : "") + "\n\n之後可按「↩ 復原」。")) return;
+  if (!confirm(T("將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：", { n: ch.length }) + "\n" + ch.map(c => `#${c.id} ◆${(D.videos.find(v => v.id === c.id).title || "").slice(0, 16)}: ${hms(c.old)} → ${hms(c.x)} (${c.x >= c.old ? "+" : "−"}${Math.round(Math.abs(c.x - c.old))} ${T("秒")})`).join("\n") + (big.length ? "\n\n" + T("⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。") : "") + "\n\n" + T("之後可按「↩ 復原」。"))) return;
   const P2 = getP(); P2.d = P2.d || {}; ch.forEach(c => { P2.d[c.id] = Math.round(c.x); });
-  fixMsg = `✔ 已校正 ${ch.length} 支電台限定影片的時長`; toast(fixMsg); setP(P2); init();
+  fixMsg = T("✔ 已校正 {n} 支電台限定影片的時長", { n: ch.length }); toast(fixMsg); setP(P2); init();
 }
-// 補資料分頁：把「現在正在播」的影片與曲子標上底色(每秒更新)
+// "Edit data" tab: highlight the video and track playing now (updated every second)
 function markPlayingFix() {
   document.querySelectorAll("#fix .playing").forEach(e => e.classList.remove("playing"));
   document.querySelectorAll("#fix .nowtag").forEach(e => e.remove());
@@ -486,7 +488,7 @@ function markPlayingFix() {
   const t = L.k >= 0 && b.querySelector(`.tr[data-vk="${L.v.id}.${L.k}"]`); if (t) t.classList.add("playing");
   const h = b.querySelector("b"); if (h) h.insertAdjacentHTML("afterend", ` <span class="nowtag">▶ 正在播放${L.k >= 0 && L.track && L.v.tracks.length > 1 ? `：第 ${L.k + 1} 首 ${esc(L.track.name || "（未知）")}` : ""}</span>`);
 }
-// 補資料分頁裡「一支影片」的區塊：每支影片的功能都一樣(開始／結束記錄、時長可留白、曲目底色)
+// The block for one video in "Edit data": every video has the same features (start / end record, optional duration, track highlight)
 function fixBlock(v, P) {
   const multi = v.tracks.length > 1, bt = (a, k, label, title) => `<button data-a="${a}" data-v="${v.id}" data-k="${k}"${title ? ` title="${title}"` : ""}>${label}</button>`;
   const rows = v.tracks.map((t, k) => multi
@@ -528,12 +530,12 @@ function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix })[tab](); renderStick();
 }
 function tick() { if (isLive) { qms = now(); $("dt").value = toInput(qms, tz); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } }
-// 重新組合所有資料並重畫；每次紀錄改變後都會呼叫
+// Recombines all data and redraws; called after every change to the records
 function init() {
   let ov = null; try { ov = JSON.parse(localStorage.getItem("ztmy_anchor")); } catch (e) {}
   const P = getP();
   D = applyPatch(RAW, P, ov); ANCHOR0 = ov || RAW.anchor;
-  // 滾動式校正：以「最近一次按下記錄」當新的基準點(影片開始記錄，或某首曲子的同步記錄)，每次記錄都會重新對齊現在播的位置
+  // Rolling re-anchor: the latest pressed record (a video start, or a track sync) becomes the new reference point, so every record realigns the current position
   const cands = (P.o || []).map(o => ({ press: o.ms, v: o.v, start: o.ms }));
   (P.y || []).forEach(y => { const vv = D.videos.find(x => x.id === y.v), t = vv && vv.tracks[y.k]; if (t && t.start != null) cands.push({ press: y.ms, v: y.v, start: y.ms - t.start * 1000 }); });
   const last = cands.filter(c => c.press <= now() + 2000 && D.videos.some(v => v.id === c.v)).sort((x, y) => y.press - x.press)[0];
@@ -544,18 +546,18 @@ function init() {
   renderBanner(); renderFoot();
   render();
 }
-/* ===== 提醒訊息(黃色框)與頁尾警語 ===== */
+/* ===== Notices (yellow box) and footer disclaimers ===== */
 function renderBanner() {
-  const ids = a => a.slice(0, 12).map(v => "#" + v.id).join("、") + (a.length > 12 ? `…(${a.length})` : ""), out = [];
+  const ids = a => a.slice(0, 12).map(v => "#" + v.id).join(T("、")) + (a.length > 12 ? `…(${a.length})` : ""), out = [];
   const est = D.videos.filter(v => v.est), noTs = D.videos.filter(v => v.tracks.length > 1 && v.tracks.some(t => t.start == null));
-  if (EDIT && !RAW.loop) out.push(`data.json 裡沒有 "loop" 欄位，一輪總長無法套用（讀到的 loop = ${RAW.loop}）。`);
+  if (EDIT && !RAW.loop) out.push(T("data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。", { v: RAW.loop }));
   if (est.length) out.push(T("有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。", { n: est.length, ids: ids(est) }) + (EDIT ? T("請到「補資料」補上。") : ""));
   if (noTs.length) out.push(T("有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。", { n: noTs.length, ids: ids(noTs) }) + (EDIT ? T("公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。") : ""));
   const shortV = D.videos.filter(v => !v.est && !v.manual && v.duration < (RAW.short_warn_sec ?? 60));
-  if (EDIT && shortV.length) out.push(`有 ${shortV.length} 支影片時長不到 ${RAW.short_warn_sec ?? 60} 秒（${ids(shortV)}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。`);
+  if (EDIT && shortV.length) out.push(T("有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。", { n: shortV.length, s: RAW.short_warn_sec ?? 60, ids: ids(shortV) }));
   const age = RAW.fetched_at ? (Date.now() - Date.parse(RAW.fetched_at)) / 864e5 : null;
   if (age != null && age > 30) out.push(T("YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。", { d: Math.floor(age) }) + (EDIT ? T("請重跑 fetch_durations.py 並重新上傳。") : ""));
-  if (EDIT && age == null) out.push("data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。");
+  if (EDIT && age == null) out.push(T("data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。"));
   $("banner").innerHTML = out.map(t => `<div class="banner">${t}</div>`).join("");
 }
 function renderFoot() {
@@ -566,15 +568,15 @@ function renderFoot() {
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")}</p>` : ""}`;
 }
 
-// 匯出目前結果成 data.json(時長、曲目起點、總長)，用來覆蓋專案裡的檔案
+// Exports the current result as data.json (durations, track starts, total length) to overwrite the file in the project
 function exportData() {
   const E = JSON.parse(JSON.stringify(D)); delete E.solveInfo; if (E.loopUsed) E.loop = E.loopUsed; delete E.loopUsed;
   E.videos.forEach(v => { if (v.est) v.duration = null; delete v.est; delete v.solved; delete v.off; });
   E.anchor = { video_id: ANCHOR0.video_id, start: new Date(Date.parse(ANCHOR0.start)).toISOString() };
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "application/json" })); a.download = "data.json"; a.click();
 }
-// 網頁一開始做的事：綁定按鈕、讀取 data.json、啟動每秒更新與校時
-// 依語言設定更新固定文字(分頁名稱、按鈕、標題)；時區改變且語言為「自動」時也會呼叫
+// What the page does on load: bind buttons, read data.json, start the per-second update and clock sync
+// Updates the fixed texts (tab names, buttons, title) for the chosen language; also called when the time zone changes and the language is "Auto"
 function applyLang() {
   const pref = localStorage.getItem("ztmy_lang") || "auto";
   LANG = pref === "auto" ? autoLang(tz) : pref; LOCALE = { "zh-TW": "zh-TW", en: "en-US", ja: "ja-JP" }[LANG] || "en-US";
@@ -587,9 +589,9 @@ function applyLang() {
   showClk();
 }
 async function main() {
-  // 「接下來」分頁與置頂「現在播放」列：由程式建立，不必修改 index.html
+  // The "Up next" tab and the pinned "Now playing" row: created by the script, no need to edit index.html
   NUDGE_S = +localStorage.getItem("ztmy_nudge") || 0;
-  const nb = document.createElement("button"); nb.dataset.t = "next"; nb.textContent = "接下來"; const oldNow = document.querySelector('nav button[data-t="now"]'); if (oldNow) oldNow.remove(); const oldSec = $("now"); if (oldSec) oldSec.remove();
+  const nb = document.createElement("button"); nb.dataset.t = "next"; nb.textContent = T("接下來"); const oldNow = document.querySelector('nav button[data-t="now"]'); if (oldNow) oldNow.remove(); const oldSec = $("now"); if (oldSec) oldSec.remove();
   document.querySelector('nav button[data-t="list"]').before(nb); nb.classList.add("on");
   const ns = document.createElement("section"); ns.id = "next"; ns.hidden = false; $("list").before(ns);
   const setNextN = n => { localStorage.setItem("ztmy_nextN", n); const bx = $("nextlist"); if (bx) delete bx.dataset.key; renderNext(); };
@@ -627,16 +629,16 @@ async function main() {
     else if (a === "u") undo(); };
   $("fix").onclick = e => {
     const b = e.target.closest("button"); if (!b) return; const P = getP(), id = b.dataset.v;
-    if (b.dataset.a === "s") { const t = now(); (P.s = P.s || {})[id] = t; P.o = P.o || []; if (!P.o.some(o => o.v === +id && Math.abs(o.ms - t) < 5000)) P.o.push({ v: +id, ms: t }); fixMsg = `✔ 已記錄：#${id} 在 ${tfmt(t)} 開始`; toast(fixMsg); resetNudge(); setP(P); init(); }
+    if (b.dataset.a === "s") { const t = now(); (P.s = P.s || {})[id] = t; P.o = P.o || []; if (!P.o.some(o => o.v === +id && Math.abs(o.ms - t) < 5000)) P.o.push({ v: +id, ms: t }); fixMsg = T("✔ 已記錄：#{id} 在 {t} 開始", { id, t: tfmt(t) }); toast(fixMsg); resetNudge(); setP(P); init(); }
     else if (b.dataset.a === "e") endVideo(+id);
     else if (b.dataset.a === "jump") jumpToPlaying();
     else if (b.dataset.a === "setloop") { P.loop = +b.dataset.v; setP(P); init(); refit(); }
     else if (b.dataset.a === "t") {
       const vv = D.videos.find(x => String(x.id) === id), sw = P.s && P.s[id], w0 = sw ? (now() - sw) / 1000 : null; let w;
       if (w0 != null && w0 >= 0 && w0 <= vv.duration + 30) w = w0;
-      else { const L = locate(now()); if (String(L.v.id) !== id) return alert("請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。"); w = L.within; }
+      else { const L = locate(now()); if (String(L.v.id) !== id) return alert(T("請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。")); w = L.within; }
       (P.t = P.t || {})[id + "." + b.dataset.k] = Math.round(w); setP(P); init(); }
-    else if (b.dataset.a === "o" || b.dataset.a === "om") { const ms = b.dataset.a === "o" ? now() : ($("ot").value ? parseInTZ($("ot").value, tz) : NaN); if (isNaN(ms)) return alert("請先選時間"); recordAt(ms); }
+    else if (b.dataset.a === "o" || b.dataset.a === "om") { const ms = b.dataset.a === "o" ? now() : ($("ot").value ? parseInTZ($("ot").value, tz) : NaN); if (isNaN(ms)) return alert(T("請先選時間")); recordAt(ms); }
     else if (b.dataset.a === "od") { delObs(P, +b.dataset.i); setP(P); init(); }
     else if (b.dataset.a === "mu" || b.dataset.a === "md" || b.dataset.a === "ms") {
       const vv = D.videos.find(x => String(x.id) === id), k = +b.dataset.k, tr = JSON.parse(JSON.stringify(vv.tracks));
@@ -647,30 +649,30 @@ async function main() {
     else if (b.dataset.a === "bk") { const o = { patch: getP(), anchor: localStorage.getItem("ztmy_anchor") }; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: "application/json" })); a.download = "ztmy-records.json"; a.click(); }
     else if (b.dataset.a === "rs") $("rsf").click();
     else if (b.dataset.a === "q") recordAt(now(), id, -1);
-    else if (["ti", "tn", "tx", "ta"].includes(b.dataset.a)) {   // 新增(在某首之前／最後)、改名、刪除 曲目或片段
+    else if (["ti", "tn", "tx", "ta"].includes(b.dataset.a)) {   // Add (before a track / at the end), rename, delete a track or segment
       const vv = D.videos.find(x => String(x.id) === id), k = +b.dataset.k, tr = JSON.parse(JSON.stringify(vv.tracks)), a = b.dataset.a;
       if (a === "ti" || a === "ta") {
-        const nv = prompt("新增片段名稱（例如：開場走路、外送 Pizza）"); if (!nv || !nv.trim()) return;
+        const nv = prompt(T("新增片段名稱（例如：開場走路、外送 Pizza）")); if (!nv || !nv.trim()) return;
         tr.splice(a === "ta" ? tr.length : k, 0, { name: nv.trim(), song: null, kind: "other", start: null });
       } else if (a === "tn") {
-        const old = tr[k].name, nv = prompt("曲名／片段名稱", old || ""); if (nv == null) return;
+        const old = tr[k].name, nv = prompt(T("曲名／片段名稱"), old || ""); if (nv == null) return;
         tr[k].name = nv.trim() || null; if (tr[k].song === old) tr[k].song = tr[k].name;
-      } else { if (!confirm(`刪除「${tr[k].name || "（未知）"}」？（可用「復原」救回）`)) return; tr.splice(k, 1); }
+      } else { if (!confirm(T("刪除「{n}」？（可用「復原」救回）", { n: tr[k].name || T("（未知）") }))) return; tr.splice(k, 1); }
       (P.tr = P.tr || {})[id] = tr; if (P.t) Object.keys(P.t).filter(x => x.startsWith(id + ".")).forEach(x => delete P.t[x]); if (P.y) P.y = P.y.filter(y => y.v !== +id);
-      fixMsg = "✔ 已更新曲目清單"; setP(P); init(); }
+      fixMsg = T("✔ 已更新曲目清單"); setP(P); init(); }
     else if (b.dataset.a === "x") exportData();
     else if (b.dataset.a === "u") undo();
-    else if (b.dataset.a === "c" && confirm("清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）")) { setP({}); init(); } };
+    else if (b.dataset.a === "c" && confirm(T("清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）"))) { setP({}); init(); } };
   $("fix").onchange = e => {
     const i = e.target;
-    if (i.id === "rsf") { const f = i.files[0]; if (!f) return; f.text().then(t => { try { const o = JSON.parse(t); setP(o.patch || o); if (o.anchor) localStorage.setItem("ztmy_anchor", o.anchor); fixMsg = "✔ 已還原備份"; init(); } catch (err) { alert("備份檔格式不對"); } }); return; }
+    if (i.id === "rsf") { const f = i.files[0]; if (!f) return; f.text().then(t => { try { const o = JSON.parse(t); setP(o.patch || o); if (o.anchor) localStorage.setItem("ztmy_anchor", o.anchor); fixMsg = T("✔ 已還原備份"); init(); } catch (err) { alert(T("備份檔格式不對")); } }); return; }
     if (i.id === "only") return renderFix(); if (i.id === "ov") { fixSel = { v: i.value, k: "-1" }; fixMsg = ""; return renderFix(); } if (i.id === "otk") { fixSel.k = i.value; return; } if (!i.dataset.v) return;
     const P = getP(), sec = i.value.trim() ? parseHMS(i.value) : null;
     if (i.dataset.v === "loop") { if (sec) P.loop = sec; else delete P.loop; }
     else if (i.dataset.k != null) { P.t = P.t || {}; const key = i.dataset.v + "." + i.dataset.k; if (sec != null) P.t[key] = sec; else delete P.t[key]; }
-    else {   // 時長：可留白(＝未知，交給記錄反推)
+    else {   // Duration: may be left blank (= unknown, derived from the records)
       P.d = P.d || {};
-      if (i.value.trim() && sec == null) { alert("時間格式：分:秒 或 時:分:秒（也可以留白）"); return renderFix(); }
+      if (i.value.trim() && sec == null) { alert(T("時間格式：分:秒 或 時:分:秒（也可以留白）")); return renderFix(); }
       if (sec) P.d[i.dataset.v] = sec;
       else { const vv = D.videos.find(x => String(x.id) === i.dataset.v); if (vv && !vv.est) P.d[i.dataset.v] = -1; else delete P.d[i.dataset.v]; }
     }
@@ -678,4 +680,4 @@ async function main() {
   init(); tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);
 }
-main().catch(e => $("banner").innerHTML = `<div class="banner">讀取 data.json 失敗：${esc(e.message)}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。</div>`);
+main().catch(e => $("banner").innerHTML = `<div class="banner">${T("讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。", { m: esc(e.message) })}</div>`);

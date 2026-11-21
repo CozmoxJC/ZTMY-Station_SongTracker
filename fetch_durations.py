@@ -1,19 +1,27 @@
-"""用 YouTube Data API v3 補上 data.json 裡每支影片的 youtube_id、時長、曲目起點。
-用法:  set YT_API_KEY=你的key  然後  python fetch_durations.py   (加 --nosearch 可跳過搜尋、省額度)
-只用標準函式庫。額度: 基本約 20~30 單位；搜尋每支未找到的影片約 100 單位 (每日免費 10,000)。
-找不到的影片: 在 overrides.json 填 {"影片id數字": "YouTube影片ID"} 後重跑。"""
+"""Fills in youtube_id, duration and track starts for every video in data.json using the YouTube Data API v3.
+Usage:  set YT_API_KEY=your_key  then  python fetch_durations.py   (add --nosearch to skip searching and save quota)
+Standard library only. Quota: about 20-30 units for the basics; about 100 units per unmatched video when searching (10,000 free per day).
+Videos that cannot be found: put {"video id number": "YouTube video ID"} in overrides.json and run again."""
 import os, re, json, sys, unicodedata, difflib, urllib.request, urllib.parse, urllib.error
-KEY = os.environ.get("YT_API_KEY") or sys.exit("請先設定環境變數 YT_API_KEY")
+# Message language: --lang=en (default) | --lang=zh-TW | --lang=ja, or set the ZTMY_LANG environment variable.
+LANG = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lang=")), os.environ.get("ZTMY_LANG", "en"))
+MSG = {
+    'en': {'need_key': 'Please set the YT_API_KEY environment variable', 'uploads': 'Public videos on the channel: {n}', 'search_fail': 'Search failed:', 'fix_applied': 'Applied track fix id={id}: {tracks}', 'known_added': 'Added to known songs:', 'report_item': '=== id={id} {title}\nTracks: {tracks}\nDescription timestamps: {dl}\nPinned-comment timestamps: {cl}\n', 'got': '\nDurations fetched: {n}/{m} videos, current sum {h}h{mi:02d}m{s:02d}s (expected about 11h40m)', 'fuzzy_h': '\n[Approximate matches - please check for wrong pairings]', 'fuzzy_row': '  id={id} ({how}) sheet:{a}\n       YT:{b}', 'contains': 'contains', 'similar': 'similar', 'unmatched_h': '\n[Still not found -> candidates from a channel search (video ID | title); confirm and put them in overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[Multi-track videos whose track starts are still missing]', 'failed_row': '  id={id}  {n} tracks  {title}  (see timestamps_report.txt)'},
+    'zh-TW': {'need_key': '請先設定環境變數 YT_API_KEY', 'uploads': '頻道公開影片 {n} 支', 'search_fail': '搜尋失敗:', 'fix_applied': '已套用曲目修正 id={id}: {tracks}', 'known_added': '已補進已知曲目:', 'report_item': '=== id={id} {title}\n曲目: {tracks}\n說明欄時間戳: {dl}\n置頂留言時間戳: {cl}\n', 'got': '\n已取得時長 {n}/{m} 支，目前加總 {h}h{mi:02d}m{s:02d}s (預期約 11h40m)', 'fuzzy_h': '\n[近似比對，請確認有沒有配錯]', 'fuzzy_row': '  id={id} ({how}) 表:{a}\n       YT:{b}', 'contains': '包含', 'similar': '相似', 'unmatched_h': '\n[仍找不到 -> 下列為頻道內搜尋的候選 (影片ID | 標題)，確認後填入 overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[多曲影片曲目起點仍未填]', 'failed_row': '  id={id}  曲目{n}首  {title}  (詳見 timestamps_report.txt)'},
+    'ja': {'need_key': '環境変数 YT_API_KEY を設定してください', 'uploads': 'チャンネルの公開動画：{n} 本', 'search_fail': '検索に失敗：', 'fix_applied': '曲リスト修正を適用 id={id}: {tracks}', 'known_added': '既知曲に追加：', 'report_item': '=== id={id} {title}\n曲: {tracks}\n概要欄のタイムスタンプ: {dl}\n固定コメントのタイムスタンプ: {cl}\n', 'got': '\n長さを取得 {n}/{m} 本、現在の合計 {h}h{mi:02d}m{s:02d}s（目安 約11h40m）', 'fuzzy_h': '\n[あいまい一致：組み合わせの誤りがないか確認してください]', 'fuzzy_row': '  id={id} ({how}) シート:{a}\n       YT:{b}', 'contains': '部分一致', 'similar': '類似', 'unmatched_h': '\n[見つからなかった動画 -> チャンネル内検索の候補（動画ID | タイトル）。確認して overrides.json に記入]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[曲の開始位置が未入力の複数曲動画]', 'failed_row': '  id={id}  {n}曲  {title}  (詳細は timestamps_report.txt)'},
+}
+def msg(key, **kw): return MSG.get(LANG, MSG["en"]).get(key, MSG["en"][key]).format(**kw)
+KEY = os.environ.get("YT_API_KEY") or sys.exit(msg("need_key"))
 STATION = "2zKW4oyYVZM"
-LOOP_SECONDS = 42239   # 一輪總長(秒)，實測 11:43:59；之後重新量測就改這個數字
-# 手動修正某支影片的曲目清單 {影片id: [曲名, ...]}，每次執行都會套用。
-# 曲名可寫成 {"name": "序", "kind": "other"}，表示這段不是歌曲(找曲子預設隱藏)。
+LOOP_SECONDS = 42239   # Loop length in seconds (measured 11:43:59); change this number if it is measured again. Only used when data.json has no "loop".
+# Hand-corrected track lists for some videos {video id: [track name, ...]}, applied on every run.
+# A track can be written as {"name": "序", "kind": "other"}, meaning the segment is not a song (hidden in "Find a song" by default).
 TRACKS_FIX = {
     68: [{"name": "序", "kind": "other"}, "ミラーチューン", "彷徨い酔い温度", "あいつら全員同窓会", {"name": "終", "kind": "other"}],
 }
-# 已知曲目清單漏登記的曲子 (會補進 known_songs，找曲子會歸在「兩邊都有」)
+# Songs missing from the known-song list (added to known_songs; "Find a song" groups them under "In both")
 KNOWN_ADD = ["あかねさす頃"]
-# 這些名稱不算歌曲 (kind: other)，找曲子預設隱藏
+# These names are not songs (kind: other) and are hidden in "Find a song" by default
 NON_SONG_NAMES = ["チャリで、来た"]
 def api(path, **p):
     p["key"] = KEY
@@ -32,7 +40,7 @@ while True:
     uploads += [(i["snippet"]["resourceId"]["videoId"], i["snippet"]["title"]) for i in r["items"]]
     tok = r.get("nextPageToken")
     if not tok: break
-print(f"頻道公開影片 {len(uploads)} 支")
+print(msg("uploads", n=len(uploads)))
 un = [(norm(t), vid, t) for vid, t in uploads]
 unmatched, fuzzy = [], []
 for v in d["videos"]:
@@ -42,10 +50,10 @@ for v in d["videos"]:
     hit = next((u for u in un if u[0] == k), None)
     if not hit:
         cont = [u for u in un if len(k) >= 4 and (k in u[0] or (len(u[0]) >= 6 and u[0] in k))]
-        if cont: hit, how = min(cont, key=lambda u: abs(len(u[0]) - len(k))), "包含"
+        if cont: hit, how = min(cont, key=lambda u: abs(len(u[0]) - len(k))), "contains"
         else:
             best = max(un, key=lambda u: ratio(k, u[0]))
-            if ratio(k, best[0]) >= 0.8: hit, how = best, "相似"
+            if ratio(k, best[0]) >= 0.8: hit, how = best, "similar"
     if hit:
         v["youtube_id"] = hit[1]
         if how: fuzzy.append((v, hit[2], how))
@@ -59,7 +67,7 @@ if "--nosearch" not in sys.argv:
             r = api("search", part="snippet", channelId=ch, q=q, type="video", maxResults=3)
             cands[v["id"]] = [(i["id"]["videoId"], i["snippet"]["title"]) for i in r["items"]]
         except urllib.error.HTTPError as e:
-            print("搜尋失敗:", e); break
+            print(msg("search_fail"), e); break
 
 ids = sorted({v["youtube_id"] for v in d["videos"] if v["youtube_id"]})
 info = {}
@@ -104,10 +112,10 @@ for v in d["videos"]:
         if it.get("kind") != "other" and not t.get("song"): t["song"] = known.get(it["name"].replace(" ", ""), it["name"])
         new.append(t)
     v["tracks"] = new
-    print(f"已套用曲目修正 id={v['id']}: {[t['name'] for t in new]}")
+    print(msg("fix_applied", id=v["id"], tracks=[x["name"] for x in new]))
 ks = d.setdefault("known_songs", [])
 for k in KNOWN_ADD:
-    if k.replace(" ", "") not in {x.replace(" ", "") for x in ks}: ks.append(k); print("已補進已知曲目:", k)
+    if k.replace(" ", "") not in {x.replace(" ", "") for x in ks}: ks.append(k); print(msg("known_added"), k)
 for v in d["videos"]:
     for t in v["tracks"]:
         if t.get("name") in NON_SONG_NAMES: t["kind"] = "other"
@@ -125,18 +133,18 @@ for v in d["videos"]:
         cl = comment_lines(v["youtube_id"])
         if cl and assign(v, cl): continue
         failed.append(v)
-        rep.append(f"=== id={v['id']} {v['title']}\n曲目: {[t['name'] for t in v['tracks']]}\n說明欄時間戳: {dl}\n置頂留言時間戳: {cl}\n")
+        rep.append(msg("report_item", id=v["id"], title=v["title"], tracks=[x["name"] for x in v["tracks"]], dl=dl, cl=cl))
 open("timestamps_report.txt", "w", encoding="utf-8").write("\n".join(rep))
 # Only set the loop length if missing; never overwrite a value calibrated in the web app.
 d.setdefault("loop", LOOP_SECONDS)
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 tot = sum(v["duration"] or 0 for v in d["videos"])
-print(f"\n已取得時長 {sum(1 for v in d['videos'] if v['duration'])}/{len(d['videos'])} 支，目前加總 {tot//3600}h{tot%3600//60:02d}m{tot%60:02d}s (預期約 11h40m)")
-print("\n[近似比對，請確認有沒有配錯]")
-for v, t, how in fuzzy: print(f"  id={v['id']} ({how}) 表:{v['title'][:30]}\n       YT:{t[:60]}")
-print("\n[仍找不到 -> 下列為頻道內搜尋的候選 (影片ID | 標題)，確認後填入 overrides.json]")
+print(msg("got", n=sum(1 for v in d["videos"] if v["duration"]), m=len(d["videos"]), h=tot // 3600, mi=tot % 3600 // 60, s=tot % 60))
+print(msg("fuzzy_h"))
+for v, yt, how in fuzzy: print(msg("fuzzy_row", id=v["id"], how=msg(how), a=v["title"][:30], b=yt[:60]))
+print(msg("unmatched_h"))
 for v in unmatched:
-    print(f"  id={v['id']}  {v['title'][:50]}")
-    for vid, t in cands.get(v["id"], []): print(f"      {vid} | {t[:60]}")
-print("\n[多曲影片曲目起點仍未填]")
-for v in failed: print(f"  id={v['id']}  曲目{len(v['tracks'])}首  {v['title'][:40]}  (詳見 timestamps_report.txt)")
+    print(msg("unmatched_row", id=v["id"], title=v["title"][:50]))
+    for vid, ytt in cands.get(v["id"], []): print(f"      {vid} | {ytt[:60]}")
+print(msg("failed_h"))
+for v in failed: print(msg("failed_row", id=v["id"], n=len(v["tracks"]), title=v["title"][:40]))

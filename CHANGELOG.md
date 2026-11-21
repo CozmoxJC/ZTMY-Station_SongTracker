@@ -9,6 +9,7 @@
 - `refresh-data.yml`: runs weekly and commits only on real changes (or when `fetched_at` is older than 14 days), keeping the history clean.
 - `data.json`: corrected durations, loop length 42242, reference time set to the latest record (#24).
 - "Recalibrate radio-only durations" now only adjusts radio-only videos; public videos (YouTube durations) are never touched, as a safeguard. The confirmation dialog lists each video with a ◆ and its title. Why: it was unclear from the dialog whether public videos were being changed.
+- Moved the finished experiment `probe_station.py` to `tools/`.
 - `README.md` rewritten for visitors; private setup notes moved to `DEV-NOTES.md` (git-ignored).
 
 ## v27
