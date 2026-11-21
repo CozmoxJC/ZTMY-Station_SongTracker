@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v37
+- With the player pinned, the embedded chat now opens below the pinned card instead of above it.
+
 ## v36
 - Group and segment names that were typed in Chinese (the group "傳雷歌單" and segments such as 開會式, 備菜, 烤肉(菜, 開吃) now default to Japanese names; the mapping is the `NAME_JA` table in app.js and also applies to names typed in the "Edit data" tab and to exports.
 - The embedded chat can sit to the right of the player (wide screens) or below it; a button switches between the two and the choice is remembered.

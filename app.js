@@ -1,4 +1,4 @@
-// Version: v36 (if this line is not v28 you are running an old file)
+// Version: v37 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -181,7 +181,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v36";
+const VERSION = "v37";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -907,6 +907,8 @@ function renderWatch() {
   // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
   if ($("wplayer").parentNode !== dest) dest.appendChild($("wplayer"));
+  // When the player is pinned, the chat goes below the pinned card (otherwise it would open above it); moving it reloads the chat once
+  const cdest = pinned ? x : w, ch = $("wchat"); if (ch.parentNode !== cdest) { if (pinned) x.insertBefore(ch, x.firstChild); else w.appendChild(ch); }
   pin.classList.toggle("hasp", pinned);
   w.classList.toggle("side", chatOpen && chatSide); w.classList.toggle("noplayer", !(watchOpen && !pinned));
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
