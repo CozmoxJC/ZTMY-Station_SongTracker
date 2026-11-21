@@ -5,6 +5,9 @@ It shows what is playing at any moment, lists every track in the loop, and tells
 
 > Not affiliated with ZUTOMAYO (ずっと真夜中でいいのに。), its related parties, or YouTube.
 
+**Live site:** https://cozmoxjc.github.io/ZTMY-Station_SongTracker/  
+**The radio itself (YouTube):** https://www.youtube.com/watch?v=2zKW4oyYVZM
+
 ## What it does
 
 - **Now playing / Up next**: the current video and track, plus what follows (adjustable count).
@@ -47,14 +50,14 @@ Then open http://localhost:8000. To refresh the data yourself, set a `YT_API_KEY
 
 ## Full track list
 
-Video numbers (`#`) match the numbers shown in the app. **Radio only** = played on the radio but not public on the channel. Titles and song names are kept in their original language.
+Video numbers (`#`) match the numbers shown in the app. **Radio only** = played on the radio but not public on the channel. Click "N tracks" to expand the tracks of a video. Titles and song names are kept in their original language.
 
 | # | Video | Tracks | Note |
-|--:|---|--:|---|
+|--:|---|---|---|
 | 1 | 『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu) | 1 |  |
-| 2 | 【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」 | 23 |  |
+| 2 | 【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」 | <details><summary>23 tracks</summary>1. OPENING<br>2. ナレーション① - Narration1<br>3. 眩しいDNAだけ - Mabusii DNA Dake<br>4. 秒針を噛む - Byoushinwo Kamu<br>5. 残機<br>6. 消えてしまいそうです<br>7. ミラーチューン<br>8. クリームで会いにいけますか<br>9. ナビゲーター②<br>10. 夏枯れ<br>11. クズリ念<br>12. 海馬成長痛<br>13. MILABO<br>14. シェードの埃は延長<br>15. お勉強しといてよ<br>16. TAIDADA<br>17. 暗く黒く<br>18. ナビゲーター③<br>19. 閉会式（威風堂々）<br>20. MC① - MC1<br>21. 正義 - Seigi   +   [バンド紹介]<br>22. MC②- MC2<br>23. ENDING</details> |  |
 | 3 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 4 | MTV Unplugged: ZUTOMAYO | 13 | Radio only |
+| 4 | MTV Unplugged: ZUTOMAYO | <details><summary>13 tracks</summary>1. 序 (走路)<br>2. 蹴っ飛ばした毛布<br>3. ばかじゃないのに<br>4. 秒針を噛む<br>5. 琥珀色の街、上海蟹の朝(Cover)<br>6. [外送Pizza]<br>7. ろんりねす<br>8. [間奏]<br>9. マリンブルーの庭園<br>10. 君がいて水になる<br>11. 脳裏上のクラッカー<br>12. Dear. Mr「F」<br>13. お勉強しといてよ</details> | Radio only |
 | 5 | 「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出 | 1 |  |
 | 6 | 『地球存在しない説』 (ZUTOMAYO - 地球存在しない説)（Audio Track） | 1 | Radio only |
 | 7 | 『胸の煙』(from ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣) (ZUTOMAYO - One's Mind) | 1 | Radio only |
@@ -81,7 +84,7 @@ Video numbers (`#`) match the numbers shown in the app. **Radio only** = played 
 | 28 | 『lowmotion algae』 (ZUTOMAYO - lowmotion algae)（Audio Track） | 1 |  |
 | 29 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
 | 30 | 【after movie】「文禍伝雷」奈良・平城京 2026.10.10-11 | 1 |  |
-| 31 | ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation) | 13 |  |
+| 31 | ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation) | <details><summary>13 tracks</summary>1. 花一匁<br>2. 残機<br>3. 猫リセット<br>4. 綺羅キラー (feat. Mori Calliope)<br>5. 馴れ合いサーブ<br>6. あいつら全員同窓会<br>7. 夏枯れ<br>8. 袖のキルト<br>9. 不法侵入<br>10. ばかじゃないのに<br>11. 消えてしまいそうです<br>12. ミラーチューン<br>13. 上辺の私自身なんだよ</details> |  |
 | 32 | 『お勉強しといてよ』MV (ZUTOMAYO – STUDY ME) | 1 |  |
 | 33 | 『お勉強しといてよ』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」)  ZUTOMAYO – STUDY ME | 1 |  |
 | 34 | 『残機』MV (ZUTOMAYO – Time Left) | 1 |  |
@@ -89,11 +92,11 @@ Video numbers (`#`) match the numbers shown in the app. **Radio only** = played 
 | 36 | 『正義』MV | 1 |  |
 | 37 | 『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29)  ZUTOMAYO – Siegi | 1 |  |
 | 38 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 39 | 【1 Hour Live Performance】 ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣ | 12 |  |
+| 39 | 【1 Hour Live Performance】 ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣ | <details><summary>12 tracks</summary>1. 序<br>2. 眩しいDNAだけ<br>3. ヒューマノイド<br>4. 勘冴えて悔しいわ<br>5. マイノリティ脈絡<br>6. MC<br>7. ハゼ馳せる果てるまで<br>8. 違う曲にしようよ<br>9. 間奏(JAM SESSION)<br>10. 機械油<br>11. サターン 生弾き語りver<br>12. 正義</details> |  |
 | 40 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 41 | 「オンラインライブ NIWA TO NIRA」 | 17 | Radio only |
+| 41 | 「オンラインライブ NIWA TO NIRA」 | <details><summary>17 tracks</summary>1. 序<br>2. 眩しいDNAだけ<br>3. お勉強しといてよ<br>4. ヒューマノイド<br>5. 備菜<br>6. マリンブルーの庭園<br>7. 君がいて水になる<br>8. 烤肉(菜<br>9. 彷徨い酔い温度<br>10. 開吃<br>11. 間奏<br>12. MILABO<br>13. MC (小声)<br>14. 秒針を噛む<br>15. 低血ボルト<br>16. マイノリティ脈絡<br>17. 正義</details> | Radio only |
 | 42 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 43 | 『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies) | 4 | Radio only |
+| 43 | 『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies) | <details><summary>4 tracks</summary>1. 序(走進場)<br>2. 虚仮にしてくれ<br>3. 開會式<br>4. 嘘じゃない</details> | Radio only |
 | 44 | 『暗く黒く』MV（ZUTOMAYO – Darken） | 1 |  |
 | 45 | 『メディアノーチェ』MV (ZUTOMAYO - Medianoche) | 1 |  |
 | 46 | 『TAIDADA』MV (ZUTOMAYO - TAIDADA)【ダンダダン MAD】 | 1 |  |
@@ -105,7 +108,7 @@ Video numbers (`#`) match the numbers shown in the app. **Radio only** = played 
 | 52 | 『マイノリティ脈絡』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) ZUTOMAYO - Minority Myakuraku | 1 |  |
 | 53 | ZTMY TV「Blues in the Closet」About Songwriting (Blues in the Closet) SUB/字幕 | 1 |  |
 | 54 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 55 | 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~ (EDIT ver.) | 18 |  |
+| 55 | 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~ (EDIT ver.) | <details><summary>18 tracks</summary>1. 叢雲開幕<br>2. サターン<br>3. MILABO<br>4. 居眠り遠征隊<br>5. 勉強しといてよ<br>6. MC①<br>7. 猫リセット<br>8. 間奏<br>9. ばかじゃないのに<br>10. Dear. Mr 「F」<br>11. ミラーチューン<br>12. 正義<br>13. MC②<br>14. 残機<br>15. 綺羅キラー (feat. Mori Calliope)<br>16. MC③<br>17. あいつら全員同窓会<br>18. 叢雲終幕</details> |  |
 | 56 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
 | 57 | 『よもすがら』MV (ZUTOMAYO - yomosugara) | 1 |  |
 | 58 | 『形』MV (ZUTOMAYO - Pain Give Form) | 1 |  |
@@ -117,154 +120,8 @@ Video numbers (`#`) match the numbers shown in the app. **Radio only** = played 
 | 64 | 『嘘じゃない』MV (ZUTOMAYO – Truth In Lies) | 1 |  |
 | 65 | 『サターン(Acoustic ver.)』Lyric Video | 1 |  |
 | 66 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 67 | 『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve) | 2 | Radio only |
-| 68 | 『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live) | 5 |  |
+| 67 | 『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve) | <details><summary>2 tracks</summary>1. 勘ぐれい<br>2. 馴れ合いサーブ</details> | Radio only |
+| 68 | 『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live) | <details><summary>5 tracks</summary>1. 序<br>2. ミラーチューン<br>3. 彷徨い酔い温度<br>4. あいつら全員同窓会<br>5. 終</details> |  |
 | 69 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 70 | 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ -｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』」(EDIT ver.) | 5 |  |
+| 70 | 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ -｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』」(EDIT ver.) | <details><summary>5 tracks</summary>1. 海馬成長痛<br>2. MILABO<br>3. シェードの埃は延長<br>4. お勉強しといてよ<br>5. 眩しいDNAだけ</details> |  |
 | 71 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-
-<details><summary>Tracks inside multi-track videos</summary>
-
-**#2** 【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」
-
-1. OPENING
-2. ナレーション① - Narration1
-3. 眩しいDNAだけ - Mabusii DNA Dake
-4. 秒針を噛む - Byoushinwo Kamu
-5. 残機
-6. 消えてしまいそうです
-7. ミラーチューン
-8. クリームで会いにいけますか
-9. ナビゲーター②
-10. 夏枯れ
-11. クズリ念
-12. 海馬成長痛
-13. MILABO
-14. シェードの埃は延長
-15. お勉強しといてよ
-16. TAIDADA
-17. 暗く黒く
-18. ナビゲーター③
-19. 閉会式（威風堂々）
-20. MC① - MC1
-21. 正義 - Seigi   +   [バンド紹介]
-22. MC②- MC2
-23. ENDING
-
-**#4** MTV Unplugged: ZUTOMAYO
-
-1. 序 (走路)
-2. 蹴っ飛ばした毛布
-3. ばかじゃないのに
-4. 秒針を噛む
-5. 琥珀色の街、上海蟹の朝(Cover)
-6. [外送Pizza]
-7. ろんりねす
-8. [間奏]
-9. マリンブルーの庭園
-10. 君がいて水になる
-11. 脳裏上のクラッカー
-12. Dear. Mr「F」
-13. お勉強しといてよ
-
-**#31** ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation)
-
-1. 花一匁
-2. 残機
-3. 猫リセット
-4. 綺羅キラー (feat. Mori Calliope)
-5. 馴れ合いサーブ
-6. あいつら全員同窓会
-7. 夏枯れ
-8. 袖のキルト
-9. 不法侵入
-10. ばかじゃないのに
-11. 消えてしまいそうです
-12. ミラーチューン
-13. 上辺の私自身なんだよ
-
-**#39** 【1 Hour Live Performance】 ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣
-
-1. 序
-2. 眩しいDNAだけ
-3. ヒューマノイド
-4. 勘冴えて悔しいわ
-5. マイノリティ脈絡
-6. MC
-7. ハゼ馳せる果てるまで
-8. 違う曲にしようよ
-9. 間奏(JAM SESSION)
-10. 機械油
-11. サターン 生弾き語りver
-12. 正義
-
-**#41** 「オンラインライブ NIWA TO NIRA」
-
-1. 序
-2. 眩しいDNAだけ
-3. お勉強しといてよ
-4. ヒューマノイド
-5. 備菜
-6. マリンブルーの庭園
-7. 君がいて水になる
-8. 烤肉(菜
-9. 彷徨い酔い温度
-10. 開吃
-11. 間奏
-12. MILABO
-13. MC (小声)
-14. 秒針を噛む
-15. 低血ボルト
-16. マイノリティ脈絡
-17. 正義
-
-**#43** 『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies)
-
-1. 序(走進場)
-2. 虚仮にしてくれ
-3. 開會式
-4. 嘘じゃない
-
-**#55** 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~ (EDIT ver.)
-
-1. 叢雲開幕
-2. サターン
-3. MILABO
-4. 居眠り遠征隊
-5. 勉強しといてよ
-6. MC①
-7. 猫リセット
-8. 間奏
-9. ばかじゃないのに
-10. Dear. Mr 「F」
-11. ミラーチューン
-12. 正義
-13. MC②
-14. 残機
-15. 綺羅キラー (feat. Mori Calliope)
-16. MC③
-17. あいつら全員同窓会
-18. 叢雲終幕
-
-**#67** 『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve)
-
-1. 勘ぐれい
-2. 馴れ合いサーブ
-
-**#68** 『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live)
-
-1. 序
-2. ミラーチューン
-3. 彷徨い酔い温度
-4. あいつら全員同窓会
-5. 終
-
-**#70** 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ -｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』」(EDIT ver.)
-
-1. 海馬成長痛
-2. MILABO
-3. シェードの埃は延長
-4. お勉強しといてよ
-5. 眩しいDNAだけ
-
-</details>
