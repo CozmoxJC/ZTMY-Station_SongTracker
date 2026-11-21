@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v36
+- Group and segment names that were typed in Chinese (the group "傳雷歌單" and segments such as 開會式, 備菜, 烤肉(菜, 開吃) now default to Japanese names; the mapping is the `NAME_JA` table in app.js and also applies to names typed in the "Edit data" tab and to exports.
+- The embedded chat can sit to the right of the player (wide screens) or below it; a button switches between the two and the choice is remembered.
+- Replaced the browser's datetime-local box (which always shows AM/PM in the browser's own language) with a date field plus a time field. A new menu switches between 24-hour and 12-hour display (default 24-hour); in 12-hour mode AM/PM is shown in the page language (上午/下午, 午前/午後, AM/PM, 오전/오후) both in the time field and in every displayed time.
+- Translated the remaining texts of the "Calibrate", "Edit data" and "My records" views (buttons, hints, the to-do card, the consistency check) into all five languages.
+
 ## v35
 - The embedded player now keeps its full size by default. A "Pin to top" button (and pressing "Jump to now playing" in the "Edit data" tab) pins a smaller player next to the "Now playing" card so it stays visible while recording times; leaving the tab unpins it.
 

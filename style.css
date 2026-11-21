@@ -51,3 +51,8 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 #pin #wplayer{margin:0 auto 10px;width:min(100%,calc(30vh*16/9))}
 @media(min-width:760px){#pin.hasp{display:flex;gap:10px;align-items:flex-start}#pin.hasp #stick{flex:1;min-width:0}#pin.hasp #wplayer{flex:none;width:min(520px,55%);margin:0 0 10px}}
 #watchx{margin:0 0 10px}
+.dtf{display:inline-flex;gap:6px;align-items:center}.dtf .tt{width:8.2em;text-align:center;font-variant-numeric:tabular-nums}
+#watch{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 12px}
+#watch>.wbar{grid-column:1/-1;order:0;margin-bottom:0}#watch>#wplayer{order:1;align-self:start}#watch>#wchat{order:2;margin-top:0}
+@media(min-width:900px){#watch.side{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}#watch.side>#wchat{height:auto;min-height:420px}#watch.side.noplayer>#wchat{grid-column:1/-1}}
+.dtf .ap[hidden]{display:none}
