@@ -1,109 +1,114 @@
-# 更新紀錄 (CHANGELOG)
+# Changelog
 
-> v1～v17、v21～v28 是依我們的對話事後整理的，版本號與細節是近似的；之後請搭配 Git 的 commit 紀錄一起看。
-> 格式：做了什麼／為什麼。
+> Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
+> Format: what changed / why.
 
 ## v28
-- 「校正電台限定影片時長」只會調整電台限定影片；公開影片（YouTube 時長）加上保險，絕不調整。確認視窗改成列出 ◆ 與影片標題。為什麼：看到視窗時分不出調整的是不是公開影片，擔心動到確定的時長。
+- `fetch_durations.py`: no longer overwrites `loop` (only writes it when missing); durations of `manual` videos are no longer replaced by YouTube API values. Why: the automatic refresh reset #17 and #21 to the short YouTube cuts (34 s / 39 s), so the duration sum was 7 minutes short, the loop length became 11:36:55, and after a dozen loops other devices drifted by about six videos (#61).
+- `fetch_durations.py`: track starts that are already filled in are no longer overwritten by description timestamps. `refresh-data.yml`: before committing, checks that the duration sum is close to the loop length; if not, the run fails and nothing is committed.
+- `refresh-data.yml`: runs weekly and commits only on real changes (or when `fetched_at` is older than 14 days), keeping the history clean.
+- `data.json`: corrected durations, loop length 42242, reference time set to the latest record (#24).
+- "Recalibrate radio-only durations" now only adjusts radio-only videos; public videos (YouTube durations) are never touched, as a safeguard. The confirmation dialog lists each video with a ◆ and its title. Why: it was unclear from the dialog whether public videos were being changed.
+- `README.md` rewritten for visitors; private setup notes moved to `DEV-NOTES.md` (git-ignored).
 
 ## v27
-- 英文／日文介面補齊：黃色提醒框的編輯模式後綴、頁尾「編輯模式…」一句。
-- 「待辦②」改判斷：只有「兩筆記錄之間夾著時長不確定的影片（電台限定／估計值）」才列為空窗；全是公開影片的區段不再提示。為什麼：公開影片時長可信，區段長度固定，不會累積誤差，叫使用者再記錄沒有意義。
+- English/Japanese UI completed: the edit-mode suffixes in the yellow notice box and the edit-mode footer line.
+- To-do ② logic changed: a gap between two records is only suggested when it contains videos with uncertain durations (radio-only or estimated). Spans made only of public videos are no longer flagged. Why: public durations are reliable, so such spans have a fixed length and accumulate no error.
 
 ## v26
-- 「現在播什麼」改成釘選卡片（`#stick`），所有分頁都看得到、可收合；移除「現在播什麼」分頁。
-- 「接下來」顯示數量改成可自由輸入數字，另有「全部」按鈕。
+- "Now playing" became a pinned card (`#stick`) visible on every tab and collapsible; the "Now playing" tab was removed.
+- The "Up next" count is now a free number input, plus an "All" button.
 
 ## v25
-- 多語言：繁中／English／日本語，可手動選或依時區自動挑（東京→日文；台北、香港、澳門→繁中；其餘英文）。歌名與影片標題不翻譯。字典在 `app.js` 的 `I18N`，要加語言照格式新增一組。
-- 日期時間格式隨語言（`LOCALE`）。
+- Multi-language UI: Traditional Chinese / English / Japanese, chosen manually or by time zone (Tokyo → Japanese; Taipei, Hong Kong, Macau → Traditional Chinese; others → English). Song and video titles are not translated. The dictionary is `I18N` in `app.js`; add a language by adding another block in the same format.
+- Date/time formatting follows the language (`LOCALE`).
 
 ## v24
-- 找曲子：搜尋框只建立一次，並處理輸入法組字（修好輸入亂序／反向）；「包含」關係的曲名歸成一組（如 ○○ 與 ○○ ver）。
-- ナビゲーター③ 等歸為非歌曲（`NON_SONG`）。校準下拉選單標示修正。
+- Find a song: the search box is created once and handles IME composition (fixes reversed/scrambled input); titles that contain one another are grouped (e.g. "X" and "X ver").
+- Items such as ナビゲーター③ are classified as non-songs (`NON_SONG`). Fixed the marker in the calibration dropdown.
 
 ## v23
-- 一輪總長驗證：依多輪記錄用直線擬合推估一輪總長，誤差大時提供「套用並重新校正」按鈕。為什麼：一輪 11:43:59 並不完全確定，記錄跨越多輪才估得準。
-- 「待辦」卡：① 缺時長的影片要記哪些開始 ② 記錄空窗 ③ 一輪總長驗證。
+- Loop length check: estimates the loop length by linear regression over records that span several loops, and offers an "Apply and recalibrate" button when it differs. Why: the loop length 11:43:59 was not fully certain; it can only be estimated well from records spanning many loops.
+- To-do card: ① videos whose start should be recorded because their duration is missing, ② gaps between records, ③ loop length check.
 
 ## v22
-- 滾動重新對齊：最新一筆記錄（影片開始或曲目同步）成為暫時基準，再加手動 ±秒 微調（`ztmy_nudge`）。為什麼：累積誤差約 1 分鐘，離最近記錄越近越準。
-- 釘選卡片上的微調按鈕（−5/−1/+1/+5 秒、歸零）。
+- Rolling re-anchor: the latest record (a video start or a track sync) becomes the temporary reference, plus a manual ± second nudge (`ztmy_nudge`). Why: accumulated error was about a minute; the closer to the latest record, the more accurate.
+- Nudge buttons on the pinned card (−5/−1/+1/+5 s, reset).
 
 ## v21
-- 「接下來」：顯示每支影片接下來的曲目（子項目），可調數量；電台限定影片全站用粉紅「電台限定」標籤區分。
-- 補資料：曲目可新增／插入／移動／修改／刪除，`『』` 未知曲名可改；「一致性檢查」用白話建議並可跳到該影片；補資料與全曲目會標出正在播放的曲目與「▶ 跳到正在播放」。
+- Up next: shows the upcoming tracks of each video (sub-items) with an adjustable count; radio-only videos are marked everywhere with a pink "Radio only" badge.
+- Edit data: tracks can be added, inserted, moved, edited and deleted; unknown `『』` titles can be edited; a plain-language consistency check with a jump button; the current track is highlighted in "Edit data" and "All tracks" with a "▶ Jump to now playing" button.
 
 ## v20
-- 「時長太短」警告門檻改成可設定：`fetch_durations.py` 的 `SHORT_WARN_SECONDS`（預設 60 秒），會寫入 `data.json` 的 `short_warn_sec`，網頁與報告共用。為什麼：#19、#20(ultra魂 MV)本來就不到 90 秒。
+- The "duration too short" warning threshold is configurable: `SHORT_WARN_SECONDS` in `fetch_durations.py` (default 60 s), written to `short_warn_sec` in `data.json` and shared by the page and the report. Why: #19 and #20 (ultra魂 MV) are legitimately under 90 seconds.
 
-## v19 — 修正抓到縮短版影片、估計值過長
-- `fetch_durations.py`：同一支影片有多個候選(例如完整版與縮短版)時，改選「時長最長」的，並在報告列出所有候選讓你確認；新增「時長不到 90 秒」警告；手動指定時長(`manual`)的影片不再被 API 覆蓋。為什麼：『猫リセット』MV 抓到 34 秒的縮短版，導致一輪的已知時長偏小，剩下的未知影片被分到太多時間(如 #12 顯示 8:21)，後面全部對不上。
-- `app.js`：還算不出來的影片，估計值改成「依曲目數加權」分配(單曲影片短、多曲影片長)；「全曲目」標示時長是「估計值／由紀錄推算／手動」；編輯模式新增「時長不到 90 秒」警告；補資料取消勾選「只顯示缺資料的」後，每支影片都能手動輸入時長。
+## v19 — Fix short-cut videos and oversized estimates
+- `fetch_durations.py`: when a video has several candidates (e.g. a full version and a short cut), the longest is chosen and all candidates are listed in the report for review; added a "duration under 90 s" warning; videos with a manual duration (`manual`) are no longer overwritten by the API. Why: the 猫リセット MV matched a 34-second short cut, which made the known total too small, so the unknown videos were given too much time (e.g. #12 showed 8:21) and everything after was off.
+- `app.js`: estimates for videos that cannot be derived yet are now weighted by track count (single-track videos shorter, multi-track longer); "All tracks" labels durations as estimate / derived from records / manual; edit mode warns about durations under 90 s; with "only show missing data" unchecked, every video's duration can be entered by hand.
 
-## v18 — 整理成可上線、可學習的專案
-- 把 `index.html` 拆成 `index.html`（結構）、`style.css`（樣式）、`app.js`（邏輯），並加上中文註解。為什麼：方便閱讀與學習、用 Git 看差異。
-- 新增「編輯模式」：本機永遠開啟；公開網站預設隱藏「校準」「補資料」，網址加 `#edit` 開啟、`#view` 關閉。為什麼：區分檢視者與編輯者(只改自己的瀏覽器，不影響別人)。
-- 新增頁尾警語（非官方、推算非即時、API 資料來源與更新日、時間伺服器與字型說明）。
-- 新增提醒：多曲影片曲目起點不完整；API 資料超過 30 天未更新。
-- 補資料：新增「快速記錄」(一鍵記下電台剛切到的影片)與「待辦」(還要記哪些影片的開始時間)。為什麼：降低手動記錄的負擔。
-- `fetch_durations.py`：寫入 `fetched_at`、不再保存 `yt_title`。為什麼：配合 YouTube API 的 30 天刷新規定、減少保存的 API 資料。
-- 新增 `probe_station.py`：實驗 API 能否讀到「Station 現在播哪一支」。
+## v18 — Organised into a deployable, learnable project
+- Split `index.html` into `index.html` (structure), `style.css` (styles) and `app.js` (logic), with comments. Why: easier to read and learn from, and to diff in Git.
+- Added edit mode: always on locally; on the public site "Calibrate" and "Edit data" are hidden, `#edit` in the URL enables it and `#view` disables it. Why: separate viewers from the editor (changes only affect your own browser).
+- Added footer disclaimers (unofficial, calculated not live, API data source and update date, time servers and fonts).
+- Added notices: incomplete track starts in multi-track videos; API data older than 30 days.
+- Edit data: added "Quick record" (one click to record the video the radio just switched to) and a to-do list (which video starts still need recording). Why: reduce manual recording effort.
+- `fetch_durations.py`: writes `fetched_at` and no longer stores `yt_title`. Why: follow the YouTube API 30-day refresh rule and store less API data.
+- Added `probe_station.py`: an experiment to see whether the API exposes which video the Station is playing.
 
 ## v17
-- 補資料的下拉選單：★ 只標示「時長還缺」的影片。
-- `fetch_durations.py`：新增 `KNOWN_ADD`(補漏登記的已知曲目，如 あかねさす頃)、`NON_SONG_NAMES`(標記非歌曲，如 チャリで、来た)。
+- Edit data dropdown: ★ only marks videos whose duration is still missing.
+- `fetch_durations.py`: added `KNOWN_ADD` (known songs missing from the list, e.g. あかねさす頃) and `NON_SONG_NAMES` (marks non-songs, e.g. チャリで、来た).
 
 ## v16
-- 補資料：新增「備份紀錄／還原紀錄」。為什麼：記錄存在瀏覽器，清除資料會消失。
-- `fetch_durations.py`：新增 `TRACKS_FIX`，修正 #68 的曲目(序、終)。
+- Edit data: added "Back up records" / "Restore records". Why: records live in the browser and disappear when site data is cleared.
+- `fetch_durations.py`: added `TRACKS_FIX` to correct the tracks of #68 (intro, ending).
 
 ## v15
-- 求解器改成「部分求解」：只要某支影片時長被紀錄唯一決定就先算出。為什麼：#67、#68 都記了卻沒變成已知。
-- 黃色提示列出還缺哪幾支。
+- The solver now solves partially: a video's duration is derived as soon as the records determine it uniquely. Why: #67 and #68 were recorded but did not become known.
+- The yellow notice lists which videos are still missing.
 
 ## v14
-- 各處標上影片 ID（`#編號`）。為什麼：多支同標題的「あかねさす頃」分不出來。
+- Video IDs (`#number`) shown everywhere. Why: several videos share the title "あかねさす頃" and could not be told apart.
 
 ## v13
-- 「全曲目」新增「我記錄的時間」，每筆可註銷；每支影片顯示自己的紀錄。
-- 補資料下拉選單顯示完整標題。
+- "All tracks" gained "My records", each of which can be cancelled; each video shows its own records.
+- The Edit data dropdown shows full titles.
 
 ## v12
-- 「找曲子」新增篩選：兩邊都有／只有電台有／只有已知清單有；沒有標準曲名的曲目(如 Reせんとくん)也納入；非曲目(MC 等)預設隱藏。
+- "Find a song" gained filters: in both / radio only / known list only; tracks without a standard title (e.g. Reせんとくん) are included; non-songs (MC etc.) are hidden by default.
 
 ## v11
-- 按「記錄現在」後，以最近一次記錄當基準，立刻對上正在播的影片。
-- 新增「復原」(最多 30 步)。
+- After pressing "Record now", the latest record becomes the reference and the page immediately matches the video currently playing.
+- Added undo (up to 30 steps).
 
 ## v10
-- 記錄卡片：下拉選單預設「先選影片」、可選第幾首、按下後顯示確認訊息。
+- Record card: the dropdown defaults to "Choose a video first", a track can be chosen, and a confirmation message is shown after pressing.
 
 ## v9
-- 補資料：曲目可 ↑↓ 調整順序、依起點時間排序。
+- Edit data: tracks can be reordered with ↑↓ and sorted by start time.
 
 ## v8
-- 曲目起點改用「影片開始計時」計算，不依賴頁面時間軸。
+- Track starts are now computed from the video's start time instead of relying on the page timeline.
 
 ## v7
-- 自動校時（向公開時間伺服器取得標準時間，補正電腦時鐘誤差）。
+- Automatic clock sync (fetches the standard time from public time servers to correct the device clock).
 
 ## v6
-- 標題顯示版本、讀取 `data.json` 不用快取、沒有 `loop` 時顯示警告。
+- The title shows the version, `data.json` is fetched without cache, and a warning is shown when `loop` is missing.
 
 ## v5
-- `data.json` 支援 `loop`（一輪總長，實測 11:43:59 = 42239 秒），`fetch_durations.py` 的 `LOOP_SECONDS` 會寫入。
+- `data.json` supports `loop` (loop length, measured 11:43:59 = 42239 s); `LOOP_SECONDS` in `fetch_durations.py` is written into it.
 
 ## v4
-- 「記錄播放時間」：用記錄的影片開始時間，聯立方程式反推缺少的影片時長。
+- "Record playback time": uses recorded video start times to solve a system of equations for the missing video durations.
 
 ## v3
-- 缺資料時網頁仍可使用(用估計值)；新增「補資料」分頁、匯出 `data.json`。
+- The page works with missing data (using estimates); added the "Edit data" tab and `data.json` export.
 
 ## v2
-- `fetch_durations.py`：標題改用「包含」比對、頻道內搜尋候選、依曲名對應時間戳、讀置頂留言時間戳。
+- `fetch_durations.py`: title matching by "contains", in-channel search candidates, timestamp assignment by song title, reading timestamps from pinned comments.
 
 ## v1
-- `build_playlist.py`：Excel → `data.json`。
-- `fetch_durations.py`：用 YouTube Data API 取得影片 ID、時長、時間戳。
-- `index.html`：現在播什麼／全曲目／找曲子／校準。
+- `build_playlist.py`: Excel → `data.json`.
+- `fetch_durations.py`: fetches video IDs, durations and timestamps via the YouTube Data API.
+- `index.html`: now playing / all tracks / find a song / calibrate.
