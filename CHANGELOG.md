@@ -3,6 +3,15 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v32
+- Added an "Open live chat (new window)" link next to the YouTube link; the chat opens in YouTube's own pop-out window, so sign-in and posting are handled by YouTube and no chat content is embedded in the site.
+
+## v31
+- When a time other than "now" is picked, the pinned card shows "Viewing: <time>" with a "Back to live" button. The embedded player keeps running and only refreshes its texts when the language changes. Why: it was not obvious that the picked time had been applied.
+
+## v30
+- Optional embedded player: a "Watch here" button creates the YouTube player (youtube-nocookie.com) only after it is pressed; the footer explains that Google may set cookies. Why: compare the schedule with the live radio without leaving the page, without loading anything from YouTube beforehand.
+
 ## v29
 - Added a "Watch the radio on YouTube" link above the pinned card (translated). Why: let visitors compare the schedule with the real radio in one click.
 

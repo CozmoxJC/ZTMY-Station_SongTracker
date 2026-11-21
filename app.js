@@ -1,4 +1,4 @@
-// Version: v29 (if this line is not v28 you are running an old file)
+// Version: v32 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -135,7 +135,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v29";
+const VERSION = "v32";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -157,7 +157,9 @@ const I18N = {
     "未記錄": "not recorded", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆ / “Radio only” = played only on the radio and not public on the YouTube channel (durations and track starts can only come from recordings).",
     "請到「補資料」補上。": "Add them in the “Edit data” tab.", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "For public videos, re-run fetch_durations.py to fetch them automatically; add the rest in the “Edit data” tab.", "請重跑 fetch_durations.py 並重新上傳。": "Re-run fetch_durations.py and upload again.", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "Edit mode: your records are stored only in this browser and vanish if you clear browsing data. Please download a backup regularly.",
     "請先選影片": "Please choose a video first", "✔ 已記錄：「{n}」在 {t} 開始": "✔ Recorded: \"{n}\" started at {t}", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "This track is counted from the start of the video: first record \"Whole video just started\" right when the video begins, then come back and record this track.", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ Synced: \"{n}\" starts now (realigned using it)", "✔ 已記錄：「{n}」起點 {t}": "✔ Recorded: \"{n}\" starts at {t}", "沒有可復原的動作": "Nothing to undo", "↩ 已復原上一步": "↩ Last step undone", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ Recorded: #{id} ended at {t} (#{nx} started)", "；時長 {d}": "; duration {d}", "找不到正在播放的影片。": "The video playing now was not found.", "沒有電台限定影片可校正。": "There are no radio-only videos to recalibrate.", "目前的記錄還不足以校正，或已經很一致。": "There are not enough records to recalibrate yet, or they are already consistent.", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "{n} radio-only video durations will be adjusted (YouTube durations of public videos are not touched):", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ Some changes exceed 3 minutes; a record may be wrong, so please check first.", "之後可按「↩ 復原」。": "You can press \"↩ Undo\" afterwards.", "✔ 已校正 {n} 支電台限定影片的時長": "✔ Recalibrated the durations of {n} radio-only videos", "、": ", ", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json has no \"loop\" field, so the loop length cannot be applied (loop read = {v}).", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} videos are shorter than {s} seconds ({ids}). A shortened cut or trailer may have been fetched instead of the full version the radio plays, which would throw everything after it off. Check the fetch_durations.py report, or enter the correct duration in \"Edit data\".", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json has no fetched_at (API data refresh date). Run fetch_durations.py once to write it.", "✔ 已記錄：#{id} 在 {t} 開始": "✔ Recorded: #{id} started at {t}", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "Press \"This one just started\" right when this video begins, or wait until the page timeline matches this video.", "請先選時間": "Please choose a time first", "新增片段名稱（例如：開場走路、外送 Pizza）": "Name of the new segment (e.g. opening walk, pizza delivery)", "曲名／片段名稱": "Song / segment name", "刪除「{n}」？（可用「復原」救回）": "Delete \"{n}\"? (You can bring it back with Undo.)", "✔ 已更新曲目清單": "✔ Track list updated", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "Clear the extra data stored in this browser? (You can bring it back with Undo.)", "✔ 已還原備份": "✔ Backup restored", "備份檔格式不對": "The backup file has the wrong format", "時間格式：分:秒 或 時:分:秒（也可以留白）": "Time format: m:ss or h:mm:ss (or leave it blank)", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "Failed to load data.json: {m}. Open the page through a local server (python3 -m http.server) instead of double-clicking index.html.",
-    "到 YouTube 收看電台": "Watch the radio on YouTube",
+    "到 YouTube 收看電台": "Watch the radio on YouTube", "在這裡收看電台（按下才載入 YouTube 播放器）": "Watch here (loads the YouTube player only when pressed)", "關閉播放器": "Close player", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "The player is provided by YouTube; Google may set cookies once it loads. If it says the video is unavailable, use the link instead.", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" button loads the YouTube player (youtube-nocookie.com) and Google may set cookies; nothing is loaded until you press it.",
+    "查詢中：{t}": "Viewing: {t}", "回到即時": "Back to live",
+    "開啟聊天室（新視窗）": "Open live chat (new window)",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -178,7 +180,9 @@ const I18N = {
     "未記錄": "未記録", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆／「ラジオ限定」＝ラジオでのみ再生され、YouTubeチャンネルでは非公開の動画（長さや曲の開始位置は記録からしか得られません）。",
     "請到「補資料」補上。": "「データ補完」タブで追加してください。", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "公開動画は fetch_durations.py を再実行すると自動取得できます。それ以外は「データ補完」タブで追加してください。", "請重跑 fetch_durations.py 並重新上傳。": "fetch_durations.py を再実行して再アップロードしてください。", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "編集モード：記録はこのブラウザにのみ保存され、閲覧データを消去すると失われます。定期的に「バックアップ」でダウンロードしてください。",
     "請先選影片": "先に動画を選んでください", "✔ 已記錄：「{n}」在 {t} 開始": "✔ 記録しました：「{n}」が {t} に開始", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "この曲は動画の先頭から数えます。まず動画が始まった瞬間に「動画全体が開始」を選んで記録し、そのあとでこの曲を記録してください。", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 同期しました：いま「{n}」が始まりました（これで位置を補正）", "✔ 已記錄：「{n}」起點 {t}": "✔ 記録しました：「{n}」の開始位置 {t}", "沒有可復原的動作": "元に戻せる操作がありません", "↩ 已復原上一步": "↩ 直前の操作を元に戻しました", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 記録しました：#{id} が {t} に終了（#{nx} 開始）", "；時長 {d}": "；長さ {d}", "找不到正在播放的影片。": "再生中の動画が見つかりません。", "沒有電台限定影片可校正。": "補正できるラジオ限定動画がありません。", "目前的記錄還不足以校正，或已經很一致。": "記録がまだ足りないか、すでに十分一致しています。", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "ラジオ限定動画 {n} 本の長さを調整します（公開動画の YouTube の長さは変更しません）：", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 3分を超える調整があります。記録の誤りかもしれないので、先に確認してください。", "之後可按「↩ 復原」。": "あとで「↩ 元に戻す」を押せます。", "✔ 已校正 {n} 支電台限定影片的時長": "✔ ラジオ限定動画 {n} 本の長さを補正しました", "、": "、", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json に \"loop\" がないため、1周の長さを適用できません（読み取った loop = {v}）。", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} 本の動画が {s} 秒未満です（{ids}）。ラジオで流れる完全版ではなく短縮版や予告を取得した可能性があり、以降がすべてずれます。fetch_durations.py のレポートを確認するか、「データ補完」で正しい長さを入力してください。", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json に fetched_at（API データの更新日）がありません。fetch_durations.py を一度実行すると書き込まれます。", "✔ 已記錄：#{id} 在 {t} 開始": "✔ 記録しました：#{id} が {t} に開始", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "この動画が始まった瞬間に「この動画が開始」を押すか、ページの時間軸がこの動画に合ってから押してください。", "請先選時間": "先に時刻を選んでください", "新增片段名稱（例如：開場走路、外送 Pizza）": "追加するパートの名前（例：オープニングの入場、ピザの出前）", "曲名／片段名稱": "曲名／パート名", "刪除「{n}」？（可用「復原」救回）": "「{n}」を削除しますか？（「元に戻す」で復元できます）", "✔ 已更新曲目清單": "✔ 曲リストを更新しました", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "このブラウザに保存した補足データを消去しますか？（「元に戻す」で復元できます）", "✔ 已還原備份": "✔ バックアップを復元しました", "備份檔格式不對": "バックアップファイルの形式が正しくありません", "時間格式：分:秒 或 時:分:秒（也可以留白）": "時間の形式：分:秒 または 時:分:秒（空欄も可）", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "data.json の読み込みに失敗しました：{m}。index.html を直接ダブルクリックせず、ローカルサーバー（python3 -m http.server）で開いてください。",
-    "到 YouTube 收看電台": "YouTubeでラジオを見る",
+    "到 YouTube 收看電台": "YouTubeでラジオを見る", "在這裡收看電台（按下才載入 YouTube 播放器）": "ここで視聴（押すと YouTube プレーヤーを読み込みます）", "關閉播放器": "プレーヤーを閉じる", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "プレーヤーは YouTube が提供します。読み込み後、Google が Cookie を設定する場合があります。再生できない場合はリンクをご利用ください。", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」ボタンは YouTube プレーヤー（youtube-nocookie.com）を読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
+    "查詢中：{t}": "表示中：{t}", "回到即時": "リアルタイムに戻る",
+    "開啟聊天室（新視窗）": "チャットを開く（新しいウィンドウ）",
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
@@ -242,10 +246,12 @@ function renderStick() {
   const st = $("stick"); if (!st) return;
   if (!ready()) { st.hidden = true; return; }
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
+  // When a time other than "now" was picked, say so and offer a way back to live
+  const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button></div>`;
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
   $("stk-card").innerHTML = min
-    ? `<span class="tag">▶ #${v.id}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
-    : `<div class="tag">${v.group ? esc(v.group) + "｜" : ""}${T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id })}</div>
+    ? `${vw}<span class="tag">▶ #${v.id}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
+    : `${vw}<div class="tag">${v.group ? esc(v.group) + "｜" : ""}${T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id })}</div>
     <div class="trk">${trk}</div>
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
@@ -564,16 +570,31 @@ function renderBanner() {
 }
 // The radio on YouTube (ZTMY TV "Station")
 const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v=" + STATION_ID;
-// "Watch the radio" row above the pinned card: a plain link to YouTube
+const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
+// "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
+// The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
+let watchOpen = false;
 function renderWatch() {
   const w = $("watch"); if (!w) return;
-  w.innerHTML = `<a href="${STATION_URL}" target="_blank" rel="noopener noreferrer">▶ ${esc(T("到 YouTube 收看電台"))} ↗</a>`;
+  if (watchOpen && w.querySelector("iframe")) {   // keep the player running; only refresh the texts when the language changes
+    const cb = w.querySelector("button[data-w=close]"), ln = w.querySelector(".wbar a.wl"), lc = w.querySelector(".wbar a.wc"), nt = w.querySelector(".wnote");
+    if (cb) cb.textContent = "✕ " + T("關閉播放器"); if (ln) ln.textContent = T("到 YouTube 收看電台") + " ↗"; if (lc) lc.textContent = T("開啟聊天室（新視窗）") + " ↗";
+    if (nt) nt.textContent = T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。");
+    return;
+  }
+  const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
+  w.innerHTML = watchOpen
+    ? `<div class="wbar"><button data-w="close">✕ ${esc(T("關閉播放器"))}</button> ${link}</div>
+       <div class="wbox"><iframe src="https://www.youtube-nocookie.com/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+       <div class="mute wnote">${esc(T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。"))}</div>`
+    : `<button data-w="open">▶ ${esc(T("在這裡收看電台（按下才載入 YouTube 播放器）"))}</button> ${link}`;
 }
 function renderFoot() {
   $("foot").innerHTML = `<p>${T("非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
+  <p>${T("選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。")}</p>
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")}</p>` : ""}`;
 }
 
@@ -609,8 +630,9 @@ async function main() {
   ns.addEventListener("click", e => { if (e.target.id === "nextAll") { $("nextN").value = D.videos.length - 1; setNextN(D.videos.length - 1); } });
   const st = document.createElement("div"); st.id = "stick"; st.className = "now"; st.hidden = true; document.querySelector("nav").before(st);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; st.before(wt);
+  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; watchOpen = b.dataset.w === "open"; wt.innerHTML = ""; renderWatch(); };
   st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
-  st.onclick = e => { const b = e.target.closest("button[data-n]"); if (!b) return;
+  st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
