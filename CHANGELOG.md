@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v34
+- Added Simplified Chinese (简体中文) and Korean (한국어). The language is auto-selected by time zone (mainland China → Simplified Chinese, Korea → Korean); the Traditional Chinese menu entry is labelled 繁體中文.
+- Added a colour theme menu (auto / dark / light). "Auto" follows the device setting; the embedded chat asks YouTube for its dark theme when the page is dark.
+- `fetch_durations.py` messages are now also available in Simplified Chinese and Korean (`--lang=zh-CN`, `--lang=ko`).
+- The embedded player is now pinned under the "Now playing" card (next to it on wide screens, and in edit mode on phones), so it stays visible while recording times.
+- The embedded chat now uses YouTube's dark theme.
+- The player now offers two modes, chosen by the visitor: privacy mode (youtube-nocookie.com, may show ads) and account mode (youtube.com, uses the signed-in YouTube account, so Premium members normally see no ads). What each mode means for privacy is explained next to the buttons, in all three languages.
+
 ## v33
 - Added a "Show chat here" button that embeds the YouTube live chat on the page (loaded only when pressed; the player and chat can be opened independently). The "new window" link stays as a fallback for browsers that block third-party cookies.
 - Added a floating "Back to top" button that appears after scrolling down.

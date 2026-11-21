@@ -1,4 +1,4 @@
-// Version: v33 (if this line is not v28 you are running an old file)
+// Version: v34 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -135,7 +135,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v33";
+const VERSION = "v34";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -161,6 +161,8 @@ const I18N = {
     "查詢中：{t}": "Viewing: {t}", "回到即時": "Back to live",
     "開啟聊天室（新視窗）": "Open live chat (new window)",
     "關閉聊天室": "Close chat", "在這裡顯示聊天室": "Show chat here", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "The chat is provided by YouTube. Posting requires signing in, and some browsers block third-party cookies so sign-in may fail; if so, use \"Open live chat (new window)\".", "離開編輯模式": "Leave edit mode", "回到頂端": "Back to top", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" and \"Show chat here\" buttons load YouTube content and Google may set cookies; nothing is loaded until you press them.",
+    "隱私模式觀看（可能有廣告）": "Watch in privacy mode (may show ads)", "用我的 YouTube 帳號觀看（Premium 免廣告）": "Watch with my YouTube account (no ads for Premium)", "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "Privacy mode (youtube-nocookie.com): nothing is loaded from YouTube until you press the button. While it plays, Google still receives your IP address and browser details, but your signed-in account is not sent, so YouTube does not know you have Premium and may show ads.", "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "Account mode (youtube.com): Google reads your signed-in account and cookies. This viewing may be added to your watch history and affect recommendations and ad personalization; Premium members normally see no ads.", "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "In either mode this site cannot see your account or viewing data. The channel's view counts and ad or Premium revenue are calculated by YouTube under its own rules, not by this site.", "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "The chat always uses youtube.com so you can sign in and post: Google reads your signed-in account and cookies, as in account mode. If your browser blocks third-party cookies and sign-in fails, use \"Open live chat (new window)\" instead.", "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "The optional watch and chat buttons load YouTube content, and Google may set cookies or read your signed-in account; nothing is loaded until you press them.",
+    "外觀": "Theme", "外觀：自動（依裝置）": "Theme: auto (device)", "外觀：深色": "Theme: dark", "外觀：淺色": "Theme: light",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -185,17 +187,263 @@ const I18N = {
     "查詢中：{t}": "表示中：{t}", "回到即時": "リアルタイムに戻る",
     "開啟聊天室（新視窗）": "チャットを開く（新しいウィンドウ）",
     "關閉聊天室": "チャットを閉じる", "在這裡顯示聊天室": "ここにチャットを表示", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "チャットは YouTube が提供します。投稿にはログインが必要で、ブラウザによってはサードパーティ Cookie が遮断されログインできない場合があります。その場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "離開編輯模式": "編集モードを終了", "回到頂端": "ページの先頭へ", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」「ここにチャットを表示」ボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
+    "隱私模式觀看（可能有廣告）": "プライバシーモードで視聴（広告が出る場合あり）", "用我的 YouTube 帳號觀看（Premium 免廣告）": "YouTube アカウントで視聴（Premium は広告なし）", "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "プライバシーモード（youtube-nocookie.com）：ボタンを押すまで YouTube には何も読み込みません。再生中、Google には IP アドレスとブラウザ情報が届きますが、ログイン中のアカウントは送られないため、Premium と認識されず広告が表示される場合があります。", "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "アカウントモード（youtube.com）：Google がログイン中のアカウントと Cookie を読み取ります。この視聴が視聴履歴に記録され、おすすめや広告のパーソナライズに影響する場合があります。Premium 会員は通常、広告が表示されません。", "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "どちらのモードでも、このサイトはあなたのアカウントや視聴データを見ることはできません。チャンネルの再生回数や広告・Premium の収益は YouTube が独自の規則で計算し、このサイトは関与しません。", "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "チャットはログインして投稿できるよう、常に youtube.com を使います。Google がログイン中のアカウントと Cookie を読み取ります（アカウントモードと同じ）。ブラウザがサードパーティ Cookie をブロックしてログインできない場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "任意の視聴・チャットボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定したりログイン中のアカウントを読み取ったりする場合があります。押すまで何も読み込まれません。",
+    "外觀": "テーマ", "外觀：自動（依裝置）": "テーマ：自動（端末に合わせる）", "外觀：深色": "テーマ：ダーク", "外觀：淺色": "テーマ：ライト",
+  },
+  "zh-CN": {
+    "ZTMY TV 電台時刻表": "ZTMY TV 电台时刻表",
+    "接下來": "接下来",
+    "校準": "校准",
+    "補資料": "补数据",
+    "即時": "即时",
+    "自動（依時區）": "自动（依时区）",
+    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "校时：电脑时钟快 {n} 秒，已自动补正（±{e}ms）",
+    "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "校时：电脑时钟慢 {n} 秒，已自动补正（±{e}ms）",
+    "校時失敗，使用電腦時鐘": "校时失败，使用电脑时钟",
+    "第 {a}/{b} 支影片（#{id}）": "第 {a}/{b} 支视频（#{id}）",
+    "曲目起點未知": "曲目起点未知",
+    "（或其後起點未記錄的片段）": "（或其后起点未记录的片段）",
+    "（時長為估計值）": "（时长为估计值）",
+    "以你最近一次記錄（{t}，#{id}）為基準推算": "以你最近一次记录（{t}，#{id}）为基准推算",
+    "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}　（一轮 {L}，轮内位置 {p}）",
+    "歸零": "归零",
+    "展開": "展开",
+    "電台限定": "电台限定",
+    "只有電台播放，YouTube 頻道沒有公開這支影片": "只有电台播放，YouTube 频道没有公开这支视频",
+    "顯示接下來": "显示接下来",
+    "支影片": "支视频",
+    "這支影片接下來的曲目": "这支视频接下来的曲目",
+    "起點未知": "起点未知",
+    "缺少影片時長，無法推算。": "缺少视频时长，无法推算。",
+    "下次開始：": "下次开始：",
+    "時長 ": "时长 ",
+    "（估計值）": "（估计值）",
+    "（由紀錄推算）": "（由记录推算）",
+    "（手動）": "（手动）",
+    "（或其後片段）": "（或其后片段）",
+    "搜尋曲名／影片名": "搜索曲名／视频名",
+    "兩邊都有": "两边都有",
+    "只有電台有（不在已知清單）": "只有电台有（不在已知清单）",
+    "只有已知清單有（電台沒播）": "只有已知清单有（电台没播）",
+    "含非曲目（MC、導覽、講座影片）": "含非曲目（MC、导览、讲座视频）",
+    "沒有符合的曲目": "没有符合的曲目",
+    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "虚线 = 已知清单有、电台没播。电台另有 {n} 个曲名未知的曲目，无法搜索。　◆／电台限定＝只有电台播放、频道没有公开的视频。搜索会比对曲名与视频标题。",
+    "已知曲目清單：{x}　電台：{y}": "已知曲目清单：{x}　电台：{y}",
+    "沒有": "没有",
+    "播 {n} 個出處": "播 {n} 个出处",
+    "輪內 {p}{u}　下次：{t}": "轮内 {p}{u}　下次：{t}",
+    "（影片開頭起算，曲目起點未知）": "（视频开头起算，曲目起点未知）",
+    "電台目前沒有收錄這首。": "电台目前没有收录这首。",
+    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "有 {n} 支视频时长仍是估计值（{ids}），推算可能有误。",
+    "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "有 {n} 支多曲视频的曲目起点不完整（{ids}），这些视频只能显示到「哪一支视频」，无法指出是哪一首。",
+    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube API 数据已超过 30 天没有更新（{d} 天）。依 YouTube API 政策需定期刷新，数据可能过时。",
+    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "非官方粉丝制作，与ずっと真夜中でいいのに。（ZUTOMAYO）及其相关单位、YouTube 无关。",
+    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "这是依电台播放顺序与视频时长「推算」的时间表，不是即时数据。播放延迟、记录误差与部分时长为估计值，可能有数秒到数分钟的误差，请以 YouTube 实际播放为准。",
+    "影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。": "视频 ID／时长取自 YouTube Data API（最后更新：{d}）。使用本站即表示你知道会向公开时间服务器（worldtimeapi.org、timeapi.io、cloudflare.com）查找时间做校正，对方看得到你的 IP；字体来自 Google Fonts。",
+    "未記錄": "未记录",
+    "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆／「电台限定」＝只有电台播放、YouTube 频道没有公开的视频（时长与曲目起点只能靠记录取得）。",
+    "請到「補資料」補上。": "请到「补数据」补上。",
+    "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "公开视频可重跑 fetch_durations.py 自动抓取，其余请到「补数据」补上。",
+    "請重跑 fetch_durations.py 並重新上傳。": "请重跑 fetch_durations.py 并重新上传。",
+    "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "编辑模式：你的记录只存在这个浏览器，清除浏览数据就会消失，请定期用「备份记录」下载。",
+    "請先選影片": "请先选视频",
+    "✔ 已記錄：「{n}」在 {t} 開始": "✔ 已记录：「{n}」在 {t} 开始",
+    "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "这首要从视频开头起算：请先在这支视频刚开始时，选「整支视频刚开始」并按记录，再回来记这首。",
+    "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 已同步：现在是「{n}」开始（已用它重新对齐）",
+    "✔ 已記錄：「{n}」起點 {t}": "✔ 已记录：「{n}」起点 {t}",
+    "沒有可復原的動作": "没有可复原的动作",
+    "↩ 已復原上一步": "↩ 已复原上一步",
+    "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 已记录：#{id} 在 {t} 结束（#{nx} 开始）",
+    "；時長 {d}": "；时长 {d}",
+    "找不到正在播放的影片。": "找不到正在播放的视频。",
+    "沒有電台限定影片可校正。": "没有电台限定视频可校正。",
+    "目前的記錄還不足以校正，或已經很一致。": "目前的记录还不足以校正，或已经很一致。",
+    "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "将调整 {n} 支电台限定视频的时长（公开视频的 YouTube 时长不会动）：",
+    "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 有调整超过 3 分钟，可能是某笔记录记错了，建议先确认。",
+    "之後可按「↩ 復原」。": "之后可按「↩ 复原」。",
+    "✔ 已校正 {n} 支電台限定影片的時長": "✔ 已校正 {n} 支电台限定视频的时长",
+    "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json 里没有 \"loop\" 字段，一轮总长无法套用（读到的 loop = {v}）。",
+    "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "有 {n} 支视频时长不到 {s} 秒（{ids}），可能抓到缩短版／预告而不是电台播的完整版，会让后面全部对不上。请看 fetch_durations.py 的报告确认，或在「补数据」手动输入正确时长。",
+    "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json 没有 fetched_at（API 数据更新日期）。重跑一次 fetch_durations.py 就会写入。",
+    "✔ 已記錄：#{id} 在 {t} 開始": "✔ 已记录：#{id} 在 {t} 开始",
+    "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "请先在这支视频刚开始时按「这支刚开始」，或等页面时间轴对上这支视频再按。",
+    "請先選時間": "请先选时间",
+    "新增片段名稱（例如：開場走路、外送 Pizza）": "添加片段名称（例如：开场走路、外送 Pizza）",
+    "曲名／片段名稱": "曲名／片段名称",
+    "刪除「{n}」？（可用「復原」救回）": "删除「{n}」？（可用「复原」救回）",
+    "✔ 已更新曲目清單": "✔ 已更新曲目清单",
+    "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "清除这个浏览器里的补充数据？（可用「复原上一步」救回）",
+    "✔ 已還原備份": "✔ 已还原备份",
+    "備份檔格式不對": "备份文件格式不对",
+    "時間格式：分:秒 或 時:分:秒（也可以留白）": "时间格式：分:秒 或 时:分:秒（也可以留白）",
+    "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "读取 data.json 失败：{m}。请用本机服务器打开（python3 -m http.server），不要直接双击 index.html。",
+    "到 YouTube 收看電台": "到 YouTube 收看电台",
+    "在這裡收看電台（按下才載入 YouTube 播放器）": "在这里收看电台（按下才加载 YouTube 播放器）",
+    "關閉播放器": "关闭播放器",
+    "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "播放器由 YouTube 提供；加载后 Google 可能会设置 Cookie。若显示无法播放，请改用链接。",
+    "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "选用的「在这里收看」按钮会加载 YouTube 播放器（youtube-nocookie.com），Google 可能设置 Cookie；没按之前不会加载任何东西。",
+    "查詢中：{t}": "查询中：{t}",
+    "回到即時": "回到即时",
+    "開啟聊天室（新視窗）": "打开聊天室（新窗口）",
+    "關閉聊天室": "关闭聊天室",
+    "在這裡顯示聊天室": "在这里显示聊天室",
+    "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "聊天室由 YouTube 提供；发言需要登录，部分浏览器会拦截第三方 Cookie 而无法登录，这时请用「打开聊天室（新窗口）」。",
+    "離開編輯模式": "离开编辑模式",
+    "回到頂端": "回到顶端",
+    "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "选用的「在这里收看」与「在这里显示聊天室」按钮会加载 YouTube 内容，Google 可能设置 Cookie；没按之前不会加载任何东西。",
+    "隱私模式觀看（可能有廣告）": "隐私模式观看（可能有广告）",
+    "用我的 YouTube 帳號觀看（Premium 免廣告）": "用我的 YouTube 帐号观看（Premium 免广告）",
+    "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "隐私模式（youtube-nocookie.com）：按下按钮前不会向 YouTube 加载任何东西；播放时 Google 仍会收到你的 IP 与浏览器信息，但不会带入你已登录的帐号，所以 YouTube 不知道你有 Premium，可能会播放广告。",
+    "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "帐号模式（youtube.com）：Google 会读取你已登录的帐号与 Cookie；这次观看可能被记入你的观看记录，影响推荐内容与广告个性化；Premium 会员通常不会看到广告。",
+    "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "不论哪种模式，本站都看不到你的帐号或观看数据；频道的观看次数与广告、Premium 收益由 YouTube 依自己的规则计算，与本站无关。",
+    "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "聊天室一律使用 youtube.com 才能登录发言：Google 会读取你已登录的帐号与 Cookie（和帐号模式相同）。若浏览器拦截第三方 Cookie 而无法登录，请改用「打开聊天室（新窗口）」。",
+    "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "选用的观看与聊天室按钮会加载 YouTube 内容，Google 可能设置 Cookie 或读取你已登录的帐号；没按之前不会加载任何东西。",
+    "外觀": "外观",
+    "外觀：自動（依裝置）": "外观：自动（依设备）",
+    "外觀：深色": "外观：深色",
+    "外觀：淺色": "外观：浅色"
+  },
+  ko: {
+    "ZTMY TV 電台時刻表": "ZTMY TV 라디오 시간표",
+    "接下來": "다음 곡",
+    "全曲目": "전체 곡",
+    "找曲子": "곡 찾기",
+    "校準": "보정",
+    "補資料": "데이터 보완",
+    "即時": "실시간",
+    "自動（依時區）": "자동 (시간대 기준)",
+    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "시계 동기화: 기기 시계가 {n}초 빨라 자동으로 보정했습니다 (±{e}ms)",
+    "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "시계 동기화: 기기 시계가 {n}초 느려 자동으로 보정했습니다 (±{e}ms)",
+    "校時失敗，使用電腦時鐘": "시계 동기화에 실패하여 기기 시계를 사용합니다",
+    "第 {a}/{b} 支影片（#{id}）": "영상 {a}/{b} (#{id})",
+    "曲目起點未知": "곡 시작 시각 미확인",
+    "（或其後起點未記錄的片段）": "(또는 시작 시각이 기록되지 않은 이후 구간)",
+    "（時長為估計值）": "(길이는 추정값)",
+    "以你最近一次記錄（{t}，#{id}）為基準推算": "최근 기록({t}, #{id})을 기준으로 계산",
+    "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}　(1회전 {L}, 회전 내 위치 {p})",
+    "校正": "조정",
+    "秒": "초",
+    "歸零": "초기화",
+    "收合": "접기",
+    "展開": "펼치기",
+    "電台限定": "라디오 한정",
+    "只有電台播放，YouTube 頻道沒有公開這支影片": "라디오에서만 재생되며 YouTube 채널에는 공개되지 않은 영상입니다",
+    "顯示接下來": "다음 항목 표시",
+    "支影片": "개 영상",
+    "全部": "전체",
+    "這支影片接下來的曲目": "이 영상의 남은 곡",
+    "起點未知": "시작 시각 미확인",
+    "（片段）": "(구간)",
+    "缺少影片時長，無法推算。": "영상 길이가 없어 계산할 수 없습니다.",
+    "▶ 跳到正在播放": "▶ 재생 중인 곳으로 이동",
+    "下次開始：": "다음 시작: ",
+    "時長 ": "길이 ",
+    "（估計值）": "(추정값)",
+    "（由紀錄推算）": "(기록에서 계산)",
+    "（手動）": "(수동)",
+    "▶ 正在播放": "▶ 재생 중",
+    "：第 {k} 首 {n}": ": {k}번째 곡 {n}",
+    "（或其後片段）": "(또는 이후 구간)",
+    "（未知）": "(미확인)",
+    "搜尋曲名／影片名": "곡명/영상 제목 검색",
+    "兩邊都有": "양쪽 모두 있음",
+    "只有電台有（不在已知清單）": "라디오에만 있음 (알려진 목록에 없음)",
+    "只有已知清單有（電台沒播）": "알려진 목록에만 있음 (라디오에서 재생 안 함)",
+    "含非曲目（MC、導覽、講座影片）": "곡이 아닌 항목 포함 (MC, 안내, 강연 영상)",
+    "沒有符合的曲目": "일치하는 곡이 없습니다",
+    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "점선 = 알려진 목록에는 있지만 라디오에서 재생되지 않음. 라디오에는 곡명을 알 수 없는 곡이 {n}개 더 있어 검색할 수 없습니다.　◆/라디오 한정＝라디오에서만 재생되고 채널에는 공개되지 않은 영상. 검색은 곡명과 영상 제목을 대조합니다.",
+    "已知曲目清單：{x}　電台：{y}": "알려진 곡 목록: {x}　라디오: {y}",
+    "有": "있음",
+    "沒有": "없음",
+    "播 {n} 個出處": "{n}개 출처에서 재생",
+    "輪內 {p}{u}　下次：{t}": "회전 내 {p}{u}　다음: {t}",
+    "（影片開頭起算，曲目起點未知）": " (영상 시작 기준, 곡 시작 시각 미확인)",
+    "電台目前沒有收錄這首。": "현재 라디오에는 이 곡이 없습니다.",
+    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "영상 {n}개의 길이가 아직 추정값입니다 ({ids}). 계산 결과가 틀릴 수 있습니다.",
+    "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "여러 곡이 들어 있는 영상 {n}개({ids})의 곡 시작 시각이 불완전합니다. 이 영상들은 어느 영상인지만 표시할 수 있고, 어느 곡인지는 알 수 없습니다.",
+    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube API 데이터가 30일 넘게({d}일) 갱신되지 않았습니다. YouTube API 정책상 주기적으로 갱신해야 하며, 데이터가 오래되었을 수 있습니다.",
+    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "비공식 팬 제작 사이트이며, ずっと真夜中でいいのに。(ZUTOMAYO) 및 관련 단체, YouTube와 관계가 없습니다.",
+    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "라디오의 재생 순서와 영상 길이로 '계산'한 시간표이며 실시간 데이터가 아닙니다. 재생 지연, 기록 오차, 일부 길이가 추정값이라 수 초에서 수 분의 오차가 있을 수 있으니 YouTube의 실제 재생을 기준으로 하세요.",
+    "影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。": "영상 ID와 길이는 YouTube Data API에서 가져옵니다 (최종 갱신: {d}). 이 사이트를 이용하면 시각 보정을 위해 공개 시간 서버(worldtimeapi.org, timeapi.io, cloudflare.com)에 조회하며 상대방이 사용자의 IP를 볼 수 있다는 점에 동의한 것으로 간주합니다. 글꼴은 Google Fonts를 사용합니다.",
+    "未記錄": "기록 없음",
+    "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆/'라디오 한정'＝라디오에서만 재생되고 YouTube 채널에는 공개되지 않은 영상 (길이와 곡 시작 시각은 기록으로만 알 수 있음).",
+    "請到「補資料」補上。": "'데이터 보완'에서 추가해 주세요.",
+    "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "공개 영상은 fetch_durations.py를 다시 실행하면 자동으로 가져옵니다. 나머지는 '데이터 보완'에서 추가해 주세요.",
+    "請重跑 fetch_durations.py 並重新上傳。": "fetch_durations.py를 다시 실행하여 다시 업로드해 주세요.",
+    "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "편집 모드: 기록은 이 브라우저에만 저장되며 브라우징 데이터를 지우면 사라집니다. '기록 백업'으로 정기적으로 내려받아 주세요.",
+    "請先選影片": "먼저 영상을 선택해 주세요",
+    "✔ 已記錄：「{n}」在 {t} 開始": "✔ 기록됨: '{n}'이(가) {t}에 시작",
+    "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "이 곡은 영상 시작부터 계산합니다. 먼저 이 영상이 막 시작될 때 '영상 전체가 막 시작됨'을 선택해 기록한 뒤, 돌아와서 이 곡을 기록해 주세요.",
+    "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 동기화됨: 지금 '{n}'이(가) 시작되었습니다 (이를 기준으로 다시 맞춤)",
+    "✔ 已記錄：「{n}」起點 {t}": "✔ 기록됨: '{n}' 시작 시각 {t}",
+    "沒有可復原的動作": "되돌릴 작업이 없습니다",
+    "↩ 已復原上一步": "↩ 직전 작업을 되돌렸습니다",
+    "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 기록됨: #{id}이(가) {t}에 종료 (#{nx} 시작)",
+    "；時長 {d}": "; 길이 {d}",
+    "找不到正在播放的影片。": "재생 중인 영상을 찾을 수 없습니다.",
+    "沒有電台限定影片可校正。": "보정할 라디오 한정 영상이 없습니다.",
+    "目前的記錄還不足以校正，或已經很一致。": "기록이 아직 부족하거나 이미 충분히 일치합니다.",
+    "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "라디오 한정 영상 {n}개의 길이를 조정합니다 (공개 영상의 YouTube 길이는 변경되지 않습니다):",
+    "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 3분을 넘는 조정이 있습니다. 기록이 잘못되었을 수 있으니 먼저 확인하세요.",
+    "之後可按「↩ 復原」。": "나중에 '↩ 되돌리기'를 누를 수 있습니다.",
+    "✔ 已校正 {n} 支電台限定影片的時長": "✔ 라디오 한정 영상 {n}개의 길이를 보정했습니다",
+    "、": ", ",
+    "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json에 \"loop\" 필드가 없어 1회전 길이를 적용할 수 없습니다 (읽은 loop = {v}).",
+    "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "영상 {n}개의 길이가 {s}초 미만입니다 ({ids}). 라디오에서 재생하는 전체 버전이 아니라 단축판/예고편을 가져왔을 수 있으며, 그러면 이후 전체가 어긋납니다. fetch_durations.py의 보고서를 확인하거나 '데이터 보완'에서 올바른 길이를 직접 입력하세요.",
+    "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json에 fetched_at(API 데이터 갱신일)이 없습니다. fetch_durations.py를 한 번 다시 실행하면 기록됩니다.",
+    "✔ 已記錄：#{id} 在 {t} 開始": "✔ 기록됨: #{id}이(가) {t}에 시작",
+    "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "이 영상이 막 시작될 때 '이 영상 방금 시작'을 누르거나, 페이지 타임라인이 이 영상에 맞을 때까지 기다린 후 누르세요.",
+    "請先選時間": "먼저 시각을 선택해 주세요",
+    "新增片段名稱（例如：開場走路、外送 Pizza）": "새 구간 이름 (예: 오프닝 산책, 피자 배달)",
+    "曲名／片段名稱": "곡명/구간 이름",
+    "刪除「{n}」？（可用「復原」救回）": "'{n}'을(를) 삭제할까요? ('되돌리기'로 복구할 수 있습니다.)",
+    "✔ 已更新曲目清單": "✔ 곡 목록을 업데이트했습니다",
+    "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "이 브라우저에 저장된 보충 데이터를 삭제할까요? ('직전 작업 되돌리기'로 복구할 수 있습니다.)",
+    "✔ 已還原備份": "✔ 백업을 복원했습니다",
+    "備份檔格式不對": "백업 파일 형식이 올바르지 않습니다",
+    "時間格式：分:秒 或 時:分:秒（也可以留白）": "시간 형식: 분:초 또는 시:분:초 (비워 둘 수도 있음)",
+    "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "data.json을 불러오지 못했습니다: {m}. index.html을 더블클릭하지 말고 로컬 서버(python3 -m http.server)로 여세요.",
+    "到 YouTube 收看電台": "YouTube에서 라디오 보기",
+    "在這裡收看電台（按下才載入 YouTube 播放器）": "여기서 보기 (누를 때만 YouTube 플레이어를 불러옵니다)",
+    "關閉播放器": "플레이어 닫기",
+    "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "플레이어는 YouTube가 제공하며, 불러오면 Google이 쿠키를 설정할 수 있습니다. 재생되지 않으면 링크를 이용하세요.",
+    "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "선택 기능인 '여기서 보기' 버튼은 YouTube 플레이어(youtube-nocookie.com)를 불러오며 Google이 쿠키를 설정할 수 있습니다. 누르기 전에는 아무것도 불러오지 않습니다.",
+    "查詢中：{t}": "조회 중: {t}",
+    "回到即時": "실시간으로 돌아가기",
+    "開啟聊天室（新視窗）": "채팅 열기 (새 창)",
+    "關閉聊天室": "채팅 닫기",
+    "在這裡顯示聊天室": "여기에 채팅 표시",
+    "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "채팅은 YouTube가 제공합니다. 글을 쓰려면 로그인이 필요하며, 브라우저가 서드파티 쿠키를 차단하면 로그인되지 않을 수 있습니다. 그럴 때는 '채팅 열기 (새 창)'를 이용하세요.",
+    "離開編輯模式": "편집 모드 종료",
+    "回到頂端": "맨 위로",
+    "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "선택 기능인 '여기서 보기'와 '여기에 채팅 표시' 버튼은 YouTube 콘텐츠를 불러오며 Google이 쿠키를 설정할 수 있습니다. 누르기 전에는 아무것도 불러오지 않습니다.",
+    "隱私模式觀看（可能有廣告）": "개인정보 보호 모드로 보기 (광고가 나올 수 있음)",
+    "用我的 YouTube 帳號觀看（Premium 免廣告）": "내 YouTube 계정으로 보기 (Premium은 광고 없음)",
+    "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "개인정보 보호 모드(youtube-nocookie.com): 버튼을 누르기 전에는 YouTube에서 아무것도 불러오지 않습니다. 재생 중에도 Google은 IP 주소와 브라우저 정보를 받지만 로그인한 계정은 전달되지 않으므로, YouTube는 Premium 가입 여부를 알 수 없어 광고가 나올 수 있습니다.",
+    "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "계정 모드(youtube.com): Google이 로그인한 계정과 쿠키를 읽습니다. 이번 시청이 시청 기록에 남아 추천과 광고 개인 맞춤에 영향을 줄 수 있으며, Premium 회원은 보통 광고가 나오지 않습니다.",
+    "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "어느 모드에서든 이 사이트는 사용자의 계정이나 시청 데이터를 볼 수 없습니다. 채널의 조회수와 광고·Premium 수익은 YouTube가 자체 규칙으로 계산하며 이 사이트와는 무관합니다.",
+    "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "채팅은 로그인하여 글을 쓸 수 있도록 항상 youtube.com을 사용합니다. Google이 로그인한 계정과 쿠키를 읽습니다 (계정 모드와 동일). 브라우저가 서드파티 쿠키를 차단해 로그인되지 않으면 '채팅 열기 (새 창)'를 이용하세요.",
+    "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "선택 기능인 시청·채팅 버튼은 YouTube 콘텐츠를 불러오며 Google이 쿠키를 설정하거나 로그인한 계정을 읽을 수 있습니다. 누르기 전에는 아무것도 불러오지 않습니다.",
+    "外觀": "테마",
+    "外觀：自動（依裝置）": "테마: 자동 (기기 설정)",
+    "外觀：深色": "테마: 다크",
+    "外觀：淺色": "테마: 라이트"
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
+// Theme: "auto" follows the device (prefers-color-scheme), or the visitor picks dark / light. Set early to avoid a flash of the wrong colours.
+let THEME = "dark";
+const mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || "auto"; return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
+THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
 const T = (k, v) => { let r = (I18N[LANG] && I18N[LANG][k]) || k; if (v) for (const x in v) r = r.split("{" + x + "}").join(v[x]); return r; };
-// Pick the language from the time zone: Japan → Japanese; Taiwan / Hong Kong / Macau → Traditional Chinese; otherwise English
-const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en";
+// Pick the language from the time zone: Japan → Japanese; Korea → Korean; mainland China → Simplified Chinese; Taiwan / Hong Kong / Macau → Traditional Chinese; otherwise English
+const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^ROK$/.test(z) ? "ko" : /^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$|^PRC$/.test(z) ? "zh-CN" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en";
 
 // Background colour for the playing item in "All tracks". Kept in app.js so it still shows even if style.css was not updated.
 (function () {
   const st = document.createElement("style");
-  st.textContent = `#list > ul > li.playing{background:rgba(127,224,200,.24)!important;border-left:5px solid #7fe0c8;padding-left:10px;border-radius:6px}
+  st.textContent = `#list > ul > li.playing{background:var(--hl3)!important;border-left:5px solid var(--acc);padding-left:10px;border-radius:6px}
 #list > ul > li.playing > details > summary{font-weight:700}
 #list ol li.playing{background:#7fe0c8!important;color:#0e1224!important;font-weight:700;border-radius:6px;padding:2px 8px!important}
 #list ol li.playing *{color:#0e1224!important}`;
@@ -259,7 +507,7 @@ function renderStick() {
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
     ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${T("{a} / {b}　（一輪 {L}，輪內位置 {p}）", { a: hms(L.within), b: hms(v.duration), L: hms(TOTAL), p: hms(pos(qms)) })}</div>`;
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S);
-  document.documentElement.style.setProperty("--stick-h", st.offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
+  document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
 }
 const openV = new Set();
 function myRecords() {
@@ -572,33 +820,47 @@ function renderBanner() {
 }
 // The radio on YouTube (ZTMY TV "Station")
 const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v=" + STATION_ID;
-const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
+const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;
+const chatSrc = () => `https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}${THEME === "dark" ? "&dark_theme=1" : ""}`;   // YouTube decides the final chat colours; this is only a hint
+function applyTheme() {
+  THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
+  const f = document.querySelector("#wchat iframe"); if (f && f.getAttribute("src") !== chatSrc()) f.src = chatSrc();   // reload an open chat so it matches
+}   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
-let watchOpen = false, chatOpen = false;
+let watchOpen = false, chatOpen = false, watchMode = "nc";   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
 function renderWatch() {
-  const w = $("watch"); if (!w) return;
+  const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
-  if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div><div class="wbox" id="wplayer" hidden></div><div class="wchat" id="wchat" hidden></div><div class="mute wnote" hidden></div>';
+  if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
+  if (!x.firstChild) x.innerHTML = '<div class="wchat" id="wchat" hidden></div><div class="mute wnote" hidden></div>';
+  if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
+  // Pin the player under the card on wide screens and in edit mode; on a narrow phone it stays in the normal flow (moving it reloads the video, which only happens when the layout changes)
+  const pinned = EDIT || !window.matchMedia || window.matchMedia("(min-width:760px)").matches, dest = pinned ? pin : w;
+  if ($("wplayer").parentNode !== dest) dest.appendChild($("wplayer"));
+  pin.classList.toggle("hasp", watchOpen && pinned);
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
-  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button>` : `<button data-w="open">▶ ${esc(T("在這裡收看電台（按下才載入 YouTube 播放器）"))}</button>`)
+  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button>` : `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>`)
     + (chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button>` : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + " " + link;
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
-  if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://${watchMode === "acc" ? "www.youtube.com" : "www.youtube-nocookie.com"}/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   if (!watchOpen) pb.innerHTML = "";
-  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}&dark_theme=1" title="ZTMY TV chat"></iframe>`;
+  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
-  const nt = w.querySelector(".wnote");
-  nt.hidden = !(watchOpen || chatOpen);
-  nt.textContent = (watchOpen ? T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。") : "") + (watchOpen && chatOpen ? " " : "") + (chatOpen ? T("聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。") : "");
+  // Tell the visitor what each option means for their privacy before they choose (the texts are shown while the player/chat is closed, and kept while open)
+  const lines = [];
+  if (!watchOpen) lines.push(T("隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。"), T("帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。"), T("不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。"));
+  else lines.push(watchMode === "acc" ? T("帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。") : T("隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。"));
+  lines.push(T("聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。"));
+  const nt = x.querySelector(".wnote"); nt.hidden = false; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("");
 }
 function renderFoot() {
   $("foot").innerHTML = `<p>${T("非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
-  <p>${T("選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。")}</p>
+  <p>${T("選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。")}</p>
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")} <button id="exitEdit">${T("離開編輯模式")}</button></p>` : ""}`;
 }
 
@@ -613,12 +875,13 @@ function exportData() {
 // Updates the fixed texts (tab names, buttons, title) for the chosen language; also called when the time zone changes and the language is "Auto"
 function applyLang() {
   const pref = localStorage.getItem("ztmy_lang") || "auto";
-  LANG = pref === "auto" ? autoLang(tz) : pref; LOCALE = { "zh-TW": "zh-TW", en: "en-US", ja: "ja-JP" }[LANG] || "en-US";
+  LANG = pref === "auto" ? autoLang(tz) : pref; LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
   document.documentElement.lang = LANG; document.title = T("ZTMY TV 電台時刻表");
   const h = document.querySelector("h1"); if (h && h.firstChild) h.firstChild.nodeValue = T("ZTMY TV 電台時刻表") + " ";
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.textContent = T(k); });
   $("live").textContent = T("即時");
-  const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["en", "English"], ["ja", "日本語"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
+  const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
+  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "外觀：自動（依裝置）"], ["dark", "外觀：深色"], ["light", "外觀：淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) { $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合"); }
   renderWatch();
   showClk();
@@ -632,16 +895,21 @@ async function main() {
   const setNextN = n => { localStorage.setItem("ztmy_nextN", n); const bx = $("nextlist"); if (bx) delete bx.dataset.key; renderNext(); };
   ns.addEventListener("input", e => { if (e.target.id === "nextN") { const n = parseInt(e.target.value); if (n >= 1) setNextN(Math.min(n, D.videos.length - 1)); } });
   ns.addEventListener("click", e => { if (e.target.id === "nextAll") { $("nextN").value = D.videos.length - 1; setNextN(D.videos.length - 1); } });
-  const st = document.createElement("div"); st.id = "stick"; st.className = "now"; st.hidden = true; document.querySelector("nav").before(st);
-  const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; st.before(wt);
-  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "open" || k === "close") watchOpen = k === "open"; else chatOpen = k === "chat-open"; renderWatch(); };
+  const st = document.createElement("div"); st.id = "stick"; st.className = "now"; st.hidden = true;
+  // #pin stays at the top while scrolling: the "Now playing" card and (when open and pinned) the player, so you can watch while recording times
+  const pin = document.createElement("div"); pin.id = "pin"; pin.append(st); document.querySelector("nav").before(pin);
+  const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
+  const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
+  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px")).observe(pin);
+  if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
+  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k.startsWith("open-")) { watchOpen = true; watchMode = k.slice(5); } else if (k === "close") watchOpen = false; else chatOpen = k === "chat-open"; renderWatch(); };
   st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"); if (vs) vs.textContent = VERSION;
-  calcEdit(); addEventListener("hashchange", () => { calcEdit(); if (RAW) init(); });
+  calcEdit(); addEventListener("hashchange", () => { calcEdit(); if (RAW) init(); renderWatch(); });
   // "Leave edit mode" button (removing #edit from the URL alone does not leave it; the setting is remembered in this browser)
   $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.removeItem("ztmy_edit"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
   // Floating "back to top" button, shown after scrolling down
@@ -650,6 +918,9 @@ async function main() {
   addEventListener("scroll", () => { tp.hidden = window.scrollY < 400; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title); }, { passive: true });
   $("tz").innerHTML = (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [tz]).map(z => `<option ${z === tz ? "selected" : ""}>${z}</option>`).join("");
   const lsel = document.createElement("select"); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language"); $("tz").after(lsel);
+  const tsel = document.createElement("select"); tsel.id = "theme"; lsel.after(tsel);
+  tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };
+  if (mqDark && mqDark.addEventListener) mqDark.addEventListener("change", () => { if ((localStorage.getItem("ztmy_theme") || "auto") === "auto") applyTheme(); });
   lsel.onchange = e => { localStorage.setItem("ztmy_lang", e.target.value); applyLang(); if (RAW) { init(); tick(); } };
   $("tz").onchange = e => { tz = e.target.value; applyLang(); init(); tick(); };
   $("dt").onchange = e => { isLive = false; $("live").classList.remove("on"); qms = parseInTZ(e.target.value, tz); render(); };
