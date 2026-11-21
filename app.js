@@ -1,4 +1,4 @@
-// Version: v37 (if this line is not v28 you are running an old file)
+// Version: v38 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -181,7 +181,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v37";
+const VERSION = "v38";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {

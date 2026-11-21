@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v38
+- With the chat on the right, the player and chat now use the full window width like YouTube's own layout: the chat is 400px wide and the player takes the rest, never taller than the window.
+
 ## v37
 - With the player pinned, the embedded chat now opens below the pinned card instead of above it.
 
