@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v35
+- The embedded player now keeps its full size by default. A "Pin to top" button (and pressing "Jump to now playing" in the "Edit data" tab) pins a smaller player next to the "Now playing" card so it stays visible while recording times; leaving the tab unpins it.
+
 ## v34
 - Added Simplified Chinese (简体中文) and Korean (한국어). The language is auto-selected by time zone (mainland China → Simplified Chinese, Korea → Korean); the Traditional Chinese menu entry is labelled 繁體中文.
 - Added a colour theme menu (auto / dark / light). "Auto" follows the device setting; the embedded chat asks YouTube for its dark theme when the page is dark.

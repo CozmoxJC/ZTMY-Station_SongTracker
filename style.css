@@ -48,6 +48,6 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 .wnote p{margin:4px 0}
 #pin{position:sticky;top:0;z-index:6;background:var(--bg);padding-bottom:1px}
 #pin #stick{position:static;margin:0 0 10px}
-#pin #wplayer{margin:0 auto 10px;width:min(100%,calc(26vh*16/9))}
-@media(min-width:760px){#pin.hasp{display:flex;gap:10px;align-items:flex-start}#pin.hasp #stick{flex:1;min-width:0}#pin.hasp #wplayer{flex:none;width:min(380px,42%);margin:0 0 10px}}
+#pin #wplayer{margin:0 auto 10px;width:min(100%,calc(30vh*16/9))}
+@media(min-width:760px){#pin.hasp{display:flex;gap:10px;align-items:flex-start}#pin.hasp #stick{flex:1;min-width:0}#pin.hasp #wplayer{flex:none;width:min(520px,55%);margin:0 0 10px}}
 #watchx{margin:0 0 10px}

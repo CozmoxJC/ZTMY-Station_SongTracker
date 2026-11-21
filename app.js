@@ -1,4 +1,4 @@
-// Version: v34 (if this line is not v28 you are running an old file)
+// Version: v35 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -135,7 +135,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v34";
+const VERSION = "v35";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -163,6 +163,7 @@ const I18N = {
     "關閉聊天室": "Close chat", "在這裡顯示聊天室": "Show chat here", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "The chat is provided by YouTube. Posting requires signing in, and some browsers block third-party cookies so sign-in may fail; if so, use \"Open live chat (new window)\".", "離開編輯模式": "Leave edit mode", "回到頂端": "Back to top", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" and \"Show chat here\" buttons load YouTube content and Google may set cookies; nothing is loaded until you press them.",
     "隱私模式觀看（可能有廣告）": "Watch in privacy mode (may show ads)", "用我的 YouTube 帳號觀看（Premium 免廣告）": "Watch with my YouTube account (no ads for Premium)", "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "Privacy mode (youtube-nocookie.com): nothing is loaded from YouTube until you press the button. While it plays, Google still receives your IP address and browser details, but your signed-in account is not sent, so YouTube does not know you have Premium and may show ads.", "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "Account mode (youtube.com): Google reads your signed-in account and cookies. This viewing may be added to your watch history and affect recommendations and ad personalization; Premium members normally see no ads.", "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "In either mode this site cannot see your account or viewing data. The channel's view counts and ad or Premium revenue are calculated by YouTube under its own rules, not by this site.", "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "The chat always uses youtube.com so you can sign in and post: Google reads your signed-in account and cookies, as in account mode. If your browser blocks third-party cookies and sign-in fails, use \"Open live chat (new window)\" instead.", "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "The optional watch and chat buttons load YouTube content, and Google may set cookies or read your signed-in account; nothing is loaded until you press them.",
     "外觀": "Theme", "外觀：自動（依裝置）": "Theme: auto (device)", "外觀：深色": "Theme: dark", "外觀：淺色": "Theme: light",
+    "固定在上方": "Pin to top", "取消固定": "Unpin",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -189,6 +190,7 @@ const I18N = {
     "關閉聊天室": "チャットを閉じる", "在這裡顯示聊天室": "ここにチャットを表示", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "チャットは YouTube が提供します。投稿にはログインが必要で、ブラウザによってはサードパーティ Cookie が遮断されログインできない場合があります。その場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "離開編輯模式": "編集モードを終了", "回到頂端": "ページの先頭へ", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」「ここにチャットを表示」ボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
     "隱私模式觀看（可能有廣告）": "プライバシーモードで視聴（広告が出る場合あり）", "用我的 YouTube 帳號觀看（Premium 免廣告）": "YouTube アカウントで視聴（Premium は広告なし）", "隱私模式（youtube-nocookie.com）：按下按鈕前不會向 YouTube 載入任何東西；播放時 Google 仍會收到你的 IP 與瀏覽器資訊，但不會帶入你已登入的帳號，所以 YouTube 不知道你有 Premium，可能會播放廣告。": "プライバシーモード（youtube-nocookie.com）：ボタンを押すまで YouTube には何も読み込みません。再生中、Google には IP アドレスとブラウザ情報が届きますが、ログイン中のアカウントは送られないため、Premium と認識されず広告が表示される場合があります。", "帳號模式（youtube.com）：Google 會讀取你已登入的帳號與 Cookie；這次觀看可能被記入你的觀看紀錄，影響推薦內容與廣告個人化；Premium 會員通常不會看到廣告。": "アカウントモード（youtube.com）：Google がログイン中のアカウントと Cookie を読み取ります。この視聴が視聴履歴に記録され、おすすめや広告のパーソナライズに影響する場合があります。Premium 会員は通常、広告が表示されません。", "不論哪種模式，本站都看不到你的帳號或觀看資料；頻道的觀看次數與廣告、Premium 收益由 YouTube 依自己的規則計算，與本站無關。": "どちらのモードでも、このサイトはあなたのアカウントや視聴データを見ることはできません。チャンネルの再生回数や広告・Premium の収益は YouTube が独自の規則で計算し、このサイトは関与しません。", "聊天室一律使用 youtube.com 才能登入發言：Google 會讀取你已登入的帳號與 Cookie（和帳號模式相同）。若瀏覽器擋第三方 Cookie 而無法登入，請改用「開啟聊天室（新視窗）」。": "チャットはログインして投稿できるよう、常に youtube.com を使います。Google がログイン中のアカウントと Cookie を読み取ります（アカウントモードと同じ）。ブラウザがサードパーティ Cookie をブロックしてログインできない場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "選用的觀看與聊天室按鈕會載入 YouTube 內容，Google 可能設定 Cookie 或讀取你已登入的帳號；沒按之前不會載入任何東西。": "任意の視聴・チャットボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定したりログイン中のアカウントを読み取ったりする場合があります。押すまで何も読み込まれません。",
     "外觀": "テーマ", "外觀：自動（依裝置）": "テーマ：自動（端末に合わせる）", "外觀：深色": "テーマ：ダーク", "外觀：淺色": "テーマ：ライト",
+    "固定在上方": "上部に固定", "取消固定": "固定を解除",
   },
   "zh-CN": {
     "ZTMY TV 電台時刻表": "ZTMY TV 电台时刻表",
@@ -301,7 +303,8 @@ const I18N = {
     "外觀": "外观",
     "外觀：自動（依裝置）": "外观：自动（依设备）",
     "外觀：深色": "外观：深色",
-    "外觀：淺色": "外观：浅色"
+    "外觀：淺色": "外观：浅色",
+    "固定在上方": "固定在上方", "取消固定": "取消固定"
   },
   ko: {
     "ZTMY TV 電台時刻表": "ZTMY TV 라디오 시간표",
@@ -427,7 +430,8 @@ const I18N = {
     "外觀": "테마",
     "外觀：自動（依裝置）": "테마: 자동 (기기 설정)",
     "外觀：深色": "테마: 다크",
-    "外觀：淺色": "테마: 라이트"
+    "外觀：淺色": "테마: 라이트",
+    "固定在上方": "상단에 고정", "取消固定": "고정 해제"
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
@@ -828,19 +832,19 @@ function applyTheme() {
 }   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
-let watchOpen = false, chatOpen = false, watchMode = "nc";   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
+let watchOpen = false, chatOpen = false, playerPinned = false, watchMode = "nc";   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
 function renderWatch() {
   const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
   if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
   if (!x.firstChild) x.innerHTML = '<div class="wchat" id="wchat" hidden></div><div class="mute wnote" hidden></div>';
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
-  // Pin the player under the card on wide screens and in edit mode; on a narrow phone it stays in the normal flow (moving it reloads the video, which only happens when the layout changes)
-  const pinned = EDIT || !window.matchMedia || window.matchMedia("(min-width:760px)").matches, dest = pinned ? pin : w;
+  // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
+  const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
   if ($("wplayer").parentNode !== dest) dest.appendChild($("wplayer"));
-  pin.classList.toggle("hasp", watchOpen && pinned);
+  pin.classList.toggle("hasp", pinned);
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
-  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button>` : `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>`)
+  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button><button data-w="${playerPinned ? "unpin" : "pin"}">${playerPinned ? "📍 " + esc(T("取消固定")) : "📌 " + esc(T("固定在上方"))}</button>` : `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>`)
     + (chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button>` : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + " " + link;
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
@@ -902,7 +906,7 @@ async function main() {
   const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px")).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
-  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k.startsWith("open-")) { watchOpen = true; watchMode = k.slice(5); } else if (k === "close") watchOpen = false; else chatOpen = k === "chat-open"; renderWatch(); };
+  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k.startsWith("open-")) { watchOpen = true; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") playerPinned = k === "pin"; else chatOpen = k === "chat-open"; renderWatch(); };
   st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
@@ -926,7 +930,8 @@ async function main() {
   $("dt").onchange = e => { isLive = false; $("live").classList.remove("on"); qms = parseInTZ(e.target.value, tz); render(); };
   $("live").onclick = () => { isLive = true; $("live").classList.add("on"); tick(); render(); };
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-    tab = b.dataset.t; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+    tab = b.dataset.t; if (tab !== "fix" && playerPinned) { playerPinned = false; renderWatch(); }   // leaving "Edit data": give the player its full size back
+    document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
     ["next", "list", "songs", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); render(); });
   RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   applyLang();
@@ -945,7 +950,7 @@ async function main() {
     const b = e.target.closest("button"); if (!b) return; const P = getP(), id = b.dataset.v;
     if (b.dataset.a === "s") { const t = now(); (P.s = P.s || {})[id] = t; P.o = P.o || []; if (!P.o.some(o => o.v === +id && Math.abs(o.ms - t) < 5000)) P.o.push({ v: +id, ms: t }); fixMsg = T("✔ 已記錄：#{id} 在 {t} 開始", { id, t: tfmt(t) }); toast(fixMsg); resetNudge(); setP(P); init(); }
     else if (b.dataset.a === "e") endVideo(+id);
-    else if (b.dataset.a === "jump") jumpToPlaying();
+    else if (b.dataset.a === "jump") { if (watchOpen && !playerPinned) { playerPinned = true; renderWatch(); } jumpToPlaying(); }
     else if (b.dataset.a === "setloop") { P.loop = +b.dataset.v; setP(P); init(); refit(); }
     else if (b.dataset.a === "t") {
       const vv = D.videos.find(x => String(x.id) === id), sw = P.s && P.s[id], w0 = sw ? (now() - sw) / 1000 : null; let w;
