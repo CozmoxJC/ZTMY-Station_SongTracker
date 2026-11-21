@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v40
+- The page is only widened (up to 1280px, everything on the same width so the edges line up) while the chat is open to the right of the player; otherwise it keeps the normal width. The player height is still limited to the window height minus about 400px.
+
 ## v39
 - With the chat on the right, the player height is now limited to the window height minus about 400px (at least 560px wide), so the "Now playing" card below stays mostly visible.
 
