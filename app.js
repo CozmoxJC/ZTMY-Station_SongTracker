@@ -587,7 +587,7 @@ function renderWatch() {
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
   if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   if (!watchOpen) pb.innerHTML = "";
-  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}" title="ZTMY TV chat"></iframe>`;
+  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}&dark_theme=1" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
   const nt = w.querySelector(".wnote");
   nt.hidden = !(watchOpen || chatOpen);
