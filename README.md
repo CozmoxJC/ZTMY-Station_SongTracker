@@ -13,7 +13,7 @@ It shows what is playing at any moment, lists every track in the loop, and tells
 - **Now playing / Up next**: the current video and track, plus what follows (adjustable count).
 - **All tracks**: the full loop, with the current track highlighted.
 - **Find a song**: search by song or video title and see when each version plays next.
-- **Watch along**: links to the real radio and its live chat on YouTube, plus an optional embedded player that only loads when you press the button.
+- **Watch along**: links to the real radio and its live chat on YouTube, plus an optional embedded player and live chat that only load when you press the buttons.
 - **Time zone and language**: pick any time zone; the UI is available in Traditional Chinese, English and Japanese (auto-selected by time zone). Song and video titles are never translated.
 - Works on phones and desktops; no sign-in, no tracking.
 

@@ -1,4 +1,4 @@
-// Version: v32 (if this line is not v28 you are running an old file)
+// Version: v33 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -135,7 +135,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v32";
+const VERSION = "v33";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -160,6 +160,7 @@ const I18N = {
     "到 YouTube 收看電台": "Watch the radio on YouTube", "在這裡收看電台（按下才載入 YouTube 播放器）": "Watch here (loads the YouTube player only when pressed)", "關閉播放器": "Close player", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "The player is provided by YouTube; Google may set cookies once it loads. If it says the video is unavailable, use the link instead.", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" button loads the YouTube player (youtube-nocookie.com) and Google may set cookies; nothing is loaded until you press it.",
     "查詢中：{t}": "Viewing: {t}", "回到即時": "Back to live",
     "開啟聊天室（新視窗）": "Open live chat (new window)",
+    "關閉聊天室": "Close chat", "在這裡顯示聊天室": "Show chat here", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "The chat is provided by YouTube. Posting requires signing in, and some browsers block third-party cookies so sign-in may fail; if so, use \"Open live chat (new window)\".", "離開編輯模式": "Leave edit mode", "回到頂端": "Back to top", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" and \"Show chat here\" buttons load YouTube content and Google may set cookies; nothing is loaded until you press them.",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -183,6 +184,7 @@ const I18N = {
     "到 YouTube 收看電台": "YouTubeでラジオを見る", "在這裡收看電台（按下才載入 YouTube 播放器）": "ここで視聴（押すと YouTube プレーヤーを読み込みます）", "關閉播放器": "プレーヤーを閉じる", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "プレーヤーは YouTube が提供します。読み込み後、Google が Cookie を設定する場合があります。再生できない場合はリンクをご利用ください。", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」ボタンは YouTube プレーヤー（youtube-nocookie.com）を読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
     "查詢中：{t}": "表示中：{t}", "回到即時": "リアルタイムに戻る",
     "開啟聊天室（新視窗）": "チャットを開く（新しいウィンドウ）",
+    "關閉聊天室": "チャットを閉じる", "在這裡顯示聊天室": "ここにチャットを表示", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "チャットは YouTube が提供します。投稿にはログインが必要で、ブラウザによってはサードパーティ Cookie が遮断されログインできない場合があります。その場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "離開編輯模式": "編集モードを終了", "回到頂端": "ページの先頭へ", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」「ここにチャットを表示」ボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
@@ -573,29 +575,31 @@ const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v
 const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
-let watchOpen = false;
+let watchOpen = false, chatOpen = false;
 function renderWatch() {
   const w = $("watch"); if (!w) return;
-  if (watchOpen && w.querySelector("iframe")) {   // keep the player running; only refresh the texts when the language changes
-    const cb = w.querySelector("button[data-w=close]"), ln = w.querySelector(".wbar a.wl"), lc = w.querySelector(".wbar a.wc"), nt = w.querySelector(".wnote");
-    if (cb) cb.textContent = "✕ " + T("關閉播放器"); if (ln) ln.textContent = T("到 YouTube 收看電台") + " ↗"; if (lc) lc.textContent = T("開啟聊天室（新視窗）") + " ↗";
-    if (nt) nt.textContent = T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。");
-    return;
-  }
+  // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
+  if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div><div class="wbox" id="wplayer" hidden></div><div class="wchat" id="wchat" hidden></div><div class="mute wnote" hidden></div>';
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
-  w.innerHTML = watchOpen
-    ? `<div class="wbar"><button data-w="close">✕ ${esc(T("關閉播放器"))}</button> ${link}</div>
-       <div class="wbox"><iframe src="https://www.youtube-nocookie.com/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-       <div class="mute wnote">${esc(T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。"))}</div>`
-    : `<button data-w="open">▶ ${esc(T("在這裡收看電台（按下才載入 YouTube 播放器）"))}</button> ${link}`;
+  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button>` : `<button data-w="open">▶ ${esc(T("在這裡收看電台（按下才載入 YouTube 播放器）"))}</button>`)
+    + (chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button>` : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + " " + link;
+  const pb = $("wplayer"), cb = $("wchat");
+  pb.hidden = !watchOpen; cb.hidden = !chatOpen;
+  if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  if (!watchOpen) pb.innerHTML = "";
+  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}" title="ZTMY TV chat"></iframe>`;
+  if (!chatOpen) cb.innerHTML = "";
+  const nt = w.querySelector(".wnote");
+  nt.hidden = !(watchOpen || chatOpen);
+  nt.textContent = (watchOpen ? T("播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。") : "") + (watchOpen && chatOpen ? " " : "") + (chatOpen ? T("聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。") : "");
 }
 function renderFoot() {
   $("foot").innerHTML = `<p>${T("非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片 ID／時長取自 YouTube Data API（最後更新：{d}）。使用本站即表示你知道會向公開時間伺服器（worldtimeapi.org、timeapi.io、cloudflare.com）查詢時間做校正，對方看得到你的 IP；字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
-  <p>${T("選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。")}</p>
-  ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")}</p>` : ""}`;
+  <p>${T("選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。")}</p>
+  ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")} <button id="exitEdit">${T("離開編輯模式")}</button></p>` : ""}`;
 }
 
 // Exports the current result as data.json (durations, track starts, total length) to overwrite the file in the project
@@ -630,7 +634,7 @@ async function main() {
   ns.addEventListener("click", e => { if (e.target.id === "nextAll") { $("nextN").value = D.videos.length - 1; setNextN(D.videos.length - 1); } });
   const st = document.createElement("div"); st.id = "stick"; st.className = "now"; st.hidden = true; document.querySelector("nav").before(st);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; st.before(wt);
-  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; watchOpen = b.dataset.w === "open"; wt.innerHTML = ""; renderWatch(); };
+  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "open" || k === "close") watchOpen = k === "open"; else chatOpen = k === "chat-open"; renderWatch(); };
   st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
@@ -638,6 +642,12 @@ async function main() {
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"); if (vs) vs.textContent = VERSION;
   calcEdit(); addEventListener("hashchange", () => { calcEdit(); if (RAW) init(); });
+  // "Leave edit mode" button (removing #edit from the URL alone does not leave it; the setting is remembered in this browser)
+  $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.removeItem("ztmy_edit"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
+  // Floating "back to top" button, shown after scrolling down
+  const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); document.body.appendChild(tp);
+  tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  addEventListener("scroll", () => { tp.hidden = window.scrollY < 400; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title); }, { passive: true });
   $("tz").innerHTML = (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [tz]).map(z => `<option ${z === tz ? "selected" : ""}>${z}</option>`).join("");
   const lsel = document.createElement("select"); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language"); $("tz").after(lsel);
   lsel.onchange = e => { localStorage.setItem("ztmy_lang", e.target.value); applyLang(); if (RAW) { init(); tick(); } };

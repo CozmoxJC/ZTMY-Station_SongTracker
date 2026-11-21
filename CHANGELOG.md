@@ -3,6 +3,11 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v33
+- Added a "Show chat here" button that embeds the YouTube live chat on the page (loaded only when pressed; the player and chat can be opened independently). The "new window" link stays as a fallback for browsers that block third-party cookies.
+- Added a floating "Back to top" button that appears after scrolling down.
+- Added a "Leave edit mode" button in the footer when edit mode is on. Removing `#edit` from the URL does not leave edit mode, because it is remembered in the browser; `#view` or the new button does.
+
 ## v32
 - Added an "Open live chat (new window)" link next to the YouTube link; the chat opens in YouTube's own pop-out window, so sign-in and posting are handled by YouTube and no chat content is embedded in the site.
 
