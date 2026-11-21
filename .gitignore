@@ -5,6 +5,7 @@ __pycache__/
 *.zip
 timestamps_report.txt
 .DS_Store
+History/
 
 # Private notes, never upload
 DEV-NOTES.md

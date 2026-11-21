@@ -38,3 +38,4 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 #stick .nudge{margin-top:6px}
 .fixbar{top:var(--stick-h,0px)}
 #stick{display:block}
+.watch{margin:6px 0 10px;font-size:.92rem}.watch a{color:var(--acc)}

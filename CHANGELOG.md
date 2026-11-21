@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v29
+- Added a "Watch the radio on YouTube" link above the pinned card (translated). Why: let visitors compare the schedule with the real radio in one click.
+
 ## v28
 - `fetch_durations.py`: no longer overwrites `loop` (only writes it when missing); durations of `manual` videos are no longer replaced by YouTube API values. Why: the automatic refresh reset #17 and #21 to the short YouTube cuts (34 s / 39 s), so the duration sum was 7 minutes short, the loop length became 11:36:55, and after a dozen loops other devices drifted by about six videos (#61).
 - `fetch_durations.py`: track starts that are already filled in are no longer overwritten by description timestamps. `refresh-data.yml`: before committing, checks that the duration sum is close to the loop length; if not, the run fails and nothing is committed.
