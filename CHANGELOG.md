@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v41
+- "Find a song": the places where the selected song plays are now sorted by when they play next and split around the current position: the one playing now, the rest of the current loop (with the time left), and the next loop. Each entry also shows how long until it plays.
+
 ## v40
 - The page is only widened (up to 1280px, everything on the same width so the edges line up) while the chat is open to the right of the player; otherwise it keeps the normal width. The player height is still limited to the window height minus about 400px.
 
