@@ -16,7 +16,7 @@ jobs:
         run: pip install -U yt-dlp
       - name: Sample audio from the live stream
         run: |
-          yt-dlp --no-playlist -f "ba/b" --downloader ffmpeg --downloader-args "ffmpeg:-t ${{ inputs.seconds }}" -o sample.%(ext)s "https://www.youtube.com/watch?v=2zKW4oyYVZM" 2>&1 | tail -25
+          yt-dlp --no-playlist -f "ba/b" --downloader ffmpeg --downloader-args "ffmpeg:-t ${{ inputs.seconds }}" -o 'sample.%(ext)s' "https://www.youtube.com/watch?v=2zKW4oyYVZM" 2>&1 | tail -25 || true
           ls -la sample.* || echo "RESULT: could not read the stream (probably blocked for data-centre IPs)"
       - name: Look for silence gaps (candidate video switches)
         run: |
