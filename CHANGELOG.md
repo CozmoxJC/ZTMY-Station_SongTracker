@@ -3,6 +3,10 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v46
+- The language menu in the sync tip is now labelled "🌐 Language" (in every UI language) and sits on its own line, so it is recognisable as a language switch.
+- Removed a stray space between sentences in the Chinese and Japanese sync texts.
+
 ## v45
 - One-tap sync now has two buttons, "⏱ Just switched to this one" and "⏱ Just switched to the next: …", so it works whether the page is ahead of or behind the radio (v43–v44 guessed the direction from the nearest switch, which failed when the card still showed the previous video). Differences over 3 minutes are rejected as a likely wrong button.
 - The sync tip popup has its own language menu; changing it also changes the page language.

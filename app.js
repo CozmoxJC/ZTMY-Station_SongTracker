@@ -1,4 +1,4 @@
-// Version: v45 (if this line is not v28 you are running an old file)
+// Version: v46 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -96,6 +96,7 @@ function locate(ms) {
 // Picks "which track is playing now" inside a video. Only tracks with a known start are used; if an unknown-start segment follows, the result is flagged fuzzy (it may be a later segment).
 // For the one-tap sync: the segment playing now (a track with a known start in a multi-song video, otherwise the whole video) and the next one.
 // cur / next are seconds from the start of the current video.
+const sp = () => /^(zh|ja)/.test(LANG) ? "" : " ";   // sentence gap: none in Chinese / Japanese
 function syncSeg(L) {
   const v = L.v, t = L.k >= 0 ? v.tracks[L.k] : null, multi = v.tracks.length > 1 && t && t.start != null && t.start <= L.within;
   const ni = multi ? v.tracks.findIndex((x, i) => i > L.k && x.start != null) : -1;
@@ -190,7 +191,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v45";
+const VERSION = "v46";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -993,7 +994,7 @@ function applyLang() {
   const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "外觀：自動（依裝置）"], ["dark", "外觀：深色"], ["light", "外觀：淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  if ($("stk-nl")) { $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合"); $("stk-hint").textContent = localStorage.getItem("ztmy_nudge") != null ? "" : T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + " " + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"); }
+  if ($("stk-nl")) { $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合"); $("stk-hint").textContent = localStorage.getItem("ztmy_nudge") != null ? "" : T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"); }
   renderWatch();
   showClk();
 }
@@ -1058,7 +1059,7 @@ async function main() {
   if (localStorage.getItem("ztmy_synctip") !== "off") {
     const dlg = document.createElement("div"); dlg.id = "synctip"; dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true");
     const draw = () => { const off = !!dlg.querySelector("#tipoff:checked");
-      dlg.innerHTML = `<div class="box"><div class="tiphead"><h2>⏱ ${T("對時小提醒")}</h2><select id="tiplang" aria-label="${T("語言")}">${$("lang") ? $("lang").innerHTML : ""}</select></div><p>${T("這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。")}</p><p>${T("對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。")} ${T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。")}</p>
+      dlg.innerHTML = `<div class="box"><div class="tiphead"><h2>⏱ ${T("對時小提醒")}</h2><label class="tiplang">🌐 ${T("語言")}${LANG === "en" ? "" : " / Language"} <select id="tiplang">${$("lang") ? $("lang").innerHTML : ""}</select></label></div><p>${T("這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。")}</p><p>${T("對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。")}${sp()}${T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。")}</p>
       <label class="mute"><input type="checkbox" id="tipoff" ${off ? "checked" : ""}> ${T("不再顯示")}</label><div class="bar"><button data-tip="go">▶ ${T("去打開播放器")}</button><button data-tip="ok" class="on">${T("知道了")}</button></div></div>`;
       dlg.querySelector("#tiplang").value = localStorage.getItem("ztmy_lang") || "auto"; };   // dlg may not be in the page yet, so query inside it
     draw(); document.body.append(dlg);
