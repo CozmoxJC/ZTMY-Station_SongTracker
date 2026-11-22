@@ -1,0 +1,164 @@
+# Changelog
+
+> Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
+> Format: what changed / why.
+
+## v41
+- "Find a song": the places where the selected song plays are now sorted by when they play next and split around the current position: the one playing now, the rest of the current loop (with the time left), and the next loop. Each entry also shows how long until it plays.
+
+## v40
+- The page is only widened (up to 1280px, everything on the same width so the edges line up) while the chat is open to the right of the player; otherwise it keeps the normal width. The player height is still limited to the window height minus about 400px.
+
+## v39
+- With the chat on the right, the player height is now limited to the window height minus about 400px (at least 560px wide), so the "Now playing" card below stays mostly visible.
+
+## v38
+- With the chat on the right, the player and chat now use the full window width like YouTube's own layout: the chat is 400px wide and the player takes the rest, never taller than the window.
+
+## v37
+- With the player pinned, the embedded chat now opens below the pinned card instead of above it.
+
+## v36
+- Group and segment names that were typed in Chinese (the group "傳雷歌單" and segments such as 開會式, 備菜, 烤肉(菜, 開吃) now default to Japanese names; the mapping is the `NAME_JA` table in app.js and also applies to names typed in the "Edit data" tab and to exports.
+- The embedded chat can sit to the right of the player (wide screens) or below it; a button switches between the two and the choice is remembered.
+- Replaced the browser's datetime-local box (which always shows AM/PM in the browser's own language) with a date field plus a time field. A new menu switches between 24-hour and 12-hour display (default 24-hour); in 12-hour mode AM/PM is shown in the page language (上午/下午, 午前/午後, AM/PM, 오전/오후) both in the time field and in every displayed time.
+- Translated the remaining texts of the "Calibrate", "Edit data" and "My records" views (buttons, hints, the to-do card, the consistency check) into all five languages.
+
+## v35
+- The embedded player now keeps its full size by default. A "Pin to top" button (and pressing "Jump to now playing" in the "Edit data" tab) pins a smaller player next to the "Now playing" card so it stays visible while recording times; leaving the tab unpins it.
+
+## v34
+- Added Simplified Chinese (简体中文) and Korean (한국어). The language is auto-selected by time zone (mainland China → Simplified Chinese, Korea → Korean); the Traditional Chinese menu entry is labelled 繁體中文.
+- Added a colour theme menu (auto / dark / light). "Auto" follows the device setting; the embedded chat asks YouTube for its dark theme when the page is dark.
+- `fetch_durations.py` messages are now also available in Simplified Chinese and Korean (`--lang=zh-CN`, `--lang=ko`).
+- The embedded player is now pinned under the "Now playing" card (next to it on wide screens, and in edit mode on phones), so it stays visible while recording times.
+- The embedded chat now uses YouTube's dark theme.
+- The player now offers two modes, chosen by the visitor: privacy mode (youtube-nocookie.com, may show ads) and account mode (youtube.com, uses the signed-in YouTube account, so Premium members normally see no ads). What each mode means for privacy is explained next to the buttons, in all three languages.
+
+## v33
+- Added a "Show chat here" button that embeds the YouTube live chat on the page (loaded only when pressed; the player and chat can be opened independently). The "new window" link stays as a fallback for browsers that block third-party cookies.
+- Added a floating "Back to top" button that appears after scrolling down.
+- Added a "Leave edit mode" button in the footer when edit mode is on. Removing `#edit` from the URL does not leave edit mode, because it is remembered in the browser; `#view` or the new button does.
+
+## v32
+- Added an "Open live chat (new window)" link next to the YouTube link; the chat opens in YouTube's own pop-out window, so sign-in and posting are handled by YouTube and no chat content is embedded in the site.
+
+## v31
+- When a time other than "now" is picked, the pinned card shows "Viewing: <time>" with a "Back to live" button. The embedded player keeps running and only refreshes its texts when the language changes. Why: it was not obvious that the picked time had been applied.
+
+## v30
+- Optional embedded player: a "Watch here" button creates the YouTube player (youtube-nocookie.com) only after it is pressed; the footer explains that Google may set cookies. Why: compare the schedule with the live radio without leaving the page, without loading anything from YouTube beforehand.
+
+## v29
+- Added a "Watch the radio on YouTube" link above the pinned card (translated). Why: let visitors compare the schedule with the real radio in one click.
+
+## v28
+- `fetch_durations.py`: no longer overwrites `loop` (only writes it when missing); durations of `manual` videos are no longer replaced by YouTube API values. Why: the automatic refresh reset #17 and #21 to the short YouTube cuts (34 s / 39 s), so the duration sum was 7 minutes short, the loop length became 11:36:55, and after a dozen loops other devices drifted by about six videos (#61).
+- `fetch_durations.py`: track starts that are already filled in are no longer overwritten by description timestamps. `refresh-data.yml`: before committing, checks that the duration sum is close to the loop length; if not, the run fails and nothing is committed.
+- `refresh-data.yml`: runs weekly and commits only on real changes (or when `fetched_at` is older than 14 days), keeping the history clean.
+- `data.json`: corrected durations, loop length 42242, reference time set to the latest record (#24).
+- "Recalibrate radio-only durations" now only adjusts radio-only videos; public videos (YouTube durations) are never touched, as a safeguard. The confirmation dialog lists each video with a ◆ and its title. Why: it was unclear from the dialog whether public videos were being changed.
+- Moved the finished experiment `probe_station.py` to `tools/`.
+- `README.md` rewritten for visitors; private setup notes moved to `DEV-NOTES.md` (git-ignored).
+
+## v27
+- English/Japanese UI completed: the edit-mode suffixes in the yellow notice box and the edit-mode footer line.
+- To-do ② logic changed: a gap between two records is only suggested when it contains videos with uncertain durations (radio-only or estimated). Spans made only of public videos are no longer flagged. Why: public durations are reliable, so such spans have a fixed length and accumulate no error.
+
+## v26
+- "Now playing" became a pinned card (`#stick`) visible on every tab and collapsible; the "Now playing" tab was removed.
+- The "Up next" count is now a free number input, plus an "All" button.
+
+## v25
+- Multi-language UI: Traditional Chinese / English / Japanese, chosen manually or by time zone (Tokyo → Japanese; Taipei, Hong Kong, Macau → Traditional Chinese; others → English). Song and video titles are not translated. The dictionary is `I18N` in `app.js`; add a language by adding another block in the same format.
+- Date/time formatting follows the language (`LOCALE`).
+
+## v24
+- Find a song: the search box is created once and handles IME composition (fixes reversed/scrambled input); titles that contain one another are grouped (e.g. "X" and "X ver").
+- Items such as ナビゲーター③ are classified as non-songs (`NON_SONG`). Fixed the marker in the calibration dropdown.
+
+## v23
+- Loop length check: estimates the loop length by linear regression over records that span several loops, and offers an "Apply and recalibrate" button when it differs. Why: the loop length 11:43:59 was not fully certain; it can only be estimated well from records spanning many loops.
+- To-do card: ① videos whose start should be recorded because their duration is missing, ② gaps between records, ③ loop length check.
+
+## v22
+- Rolling re-anchor: the latest record (a video start or a track sync) becomes the temporary reference, plus a manual ± second nudge (`ztmy_nudge`). Why: accumulated error was about a minute; the closer to the latest record, the more accurate.
+- Nudge buttons on the pinned card (−5/−1/+1/+5 s, reset).
+
+## v21
+- Up next: shows the upcoming tracks of each video (sub-items) with an adjustable count; radio-only videos are marked everywhere with a pink "Radio only" badge.
+- Edit data: tracks can be added, inserted, moved, edited and deleted; unknown `『』` titles can be edited; a plain-language consistency check with a jump button; the current track is highlighted in "Edit data" and "All tracks" with a "▶ Jump to now playing" button.
+
+## v20
+- The "duration too short" warning threshold is configurable: `SHORT_WARN_SECONDS` in `fetch_durations.py` (default 60 s), written to `short_warn_sec` in `data.json` and shared by the page and the report. Why: #19 and #20 (ultra魂 MV) are legitimately under 90 seconds.
+
+## v19 — Fix short-cut videos and oversized estimates
+- `fetch_durations.py`: when a video has several candidates (e.g. a full version and a short cut), the longest is chosen and all candidates are listed in the report for review; added a "duration under 90 s" warning; videos with a manual duration (`manual`) are no longer overwritten by the API. Why: the 猫リセット MV matched a 34-second short cut, which made the known total too small, so the unknown videos were given too much time (e.g. #12 showed 8:21) and everything after was off.
+- `app.js`: estimates for videos that cannot be derived yet are now weighted by track count (single-track videos shorter, multi-track longer); "All tracks" labels durations as estimate / derived from records / manual; edit mode warns about durations under 90 s; with "only show missing data" unchecked, every video's duration can be entered by hand.
+
+## v18 — Organised into a deployable, learnable project
+- Split `index.html` into `index.html` (structure), `style.css` (styles) and `app.js` (logic), with comments. Why: easier to read and learn from, and to diff in Git.
+- Added edit mode: always on locally; on the public site "Calibrate" and "Edit data" are hidden, `#edit` in the URL enables it and `#view` disables it. Why: separate viewers from the editor (changes only affect your own browser).
+- Added footer disclaimers (unofficial, calculated not live, API data source and update date, time servers and fonts).
+- Added notices: incomplete track starts in multi-track videos; API data older than 30 days.
+- Edit data: added "Quick record" (one click to record the video the radio just switched to) and a to-do list (which video starts still need recording). Why: reduce manual recording effort.
+- `fetch_durations.py`: writes `fetched_at` and no longer stores `yt_title`. Why: follow the YouTube API 30-day refresh rule and store less API data.
+- Added `probe_station.py`: an experiment to see whether the API exposes which video the Station is playing.
+
+## v17
+- Edit data dropdown: ★ only marks videos whose duration is still missing.
+- `fetch_durations.py`: added `KNOWN_ADD` (known songs missing from the list, e.g. あかねさす頃) and `NON_SONG_NAMES` (marks non-songs, e.g. チャリで、来た).
+
+## v16
+- Edit data: added "Back up records" / "Restore records". Why: records live in the browser and disappear when site data is cleared.
+- `fetch_durations.py`: added `TRACKS_FIX` to correct the tracks of #68 (intro, ending).
+
+## v15
+- The solver now solves partially: a video's duration is derived as soon as the records determine it uniquely. Why: #67 and #68 were recorded but did not become known.
+- The yellow notice lists which videos are still missing.
+
+## v14
+- Video IDs (`#number`) shown everywhere. Why: several videos share the title "あかねさす頃" and could not be told apart.
+
+## v13
+- "All tracks" gained "My records", each of which can be cancelled; each video shows its own records.
+- The Edit data dropdown shows full titles.
+
+## v12
+- "Find a song" gained filters: in both / radio only / known list only; tracks without a standard title (e.g. Reせんとくん) are included; non-songs (MC etc.) are hidden by default.
+
+## v11
+- After pressing "Record now", the latest record becomes the reference and the page immediately matches the video currently playing.
+- Added undo (up to 30 steps).
+
+## v10
+- Record card: the dropdown defaults to "Choose a video first", a track can be chosen, and a confirmation message is shown after pressing.
+
+## v9
+- Edit data: tracks can be reordered with ↑↓ and sorted by start time.
+
+## v8
+- Track starts are now computed from the video's start time instead of relying on the page timeline.
+
+## v7
+- Automatic clock sync (fetches the standard time from public time servers to correct the device clock).
+
+## v6
+- The title shows the version, `data.json` is fetched without cache, and a warning is shown when `loop` is missing.
+
+## v5
+- `data.json` supports `loop` (loop length, measured 11:43:59 = 42239 s); `LOOP_SECONDS` in `fetch_durations.py` is written into it.
+
+## v4
+- "Record playback time": uses recorded video start times to solve a system of equations for the missing video durations.
+
+## v3
+- The page works with missing data (using estimates); added the "Edit data" tab and `data.json` export.
+
+## v2
+- `fetch_durations.py`: title matching by "contains", in-channel search candidates, timestamp assignment by song title, reading timestamps from pinned comments.
+
+## v1
+- `build_playlist.py`: Excel → `data.json`.
+- `fetch_durations.py`: fetches video IDs, durations and timestamps via the YouTube Data API.
+- `index.html`: now playing / all tracks / find a song / calibrate.

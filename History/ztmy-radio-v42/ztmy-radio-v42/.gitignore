@@ -1,0 +1,13 @@
+# Never put keys in files; use environment variables / GitHub Secrets
+.env
+*.key
+__pycache__/
+*.zip
+timestamps_report.txt
+.DS_Store
+new_added.txt
+issue.md
+
+# Private notes, never upload
+DEV-NOTES.md
+station_log.csv

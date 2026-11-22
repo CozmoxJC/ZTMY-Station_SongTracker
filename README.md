@@ -36,6 +36,9 @@ Video IDs and durations come from the YouTube Data API and are refreshed automat
 | `.github/workflows/refresh-data.yml` | Weekly automatic refresh with a sanity check |
 | `CHANGELOG.md` | What changed in each version and why |
 
+## Keeping up with new videos
+A daily GitHub Actions job refreshes durations and checks the channel for new public uploads. New ones appear in a banner on the site (and as a GitHub issue) but are **not** added to the timeline automatically, because the radio does not publish where a video sits in the loop. When a new video is seen playing on the radio, the "Place new video" workflow works out the position from that single observation. Videos on the Station that are not public cannot be detected through the API.
+
 ## Run locally
 
 ```

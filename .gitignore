@@ -1,11 +1,12 @@
-# 金鑰只放環境變數／GitHub Secrets，絕對不要寫進任何檔案
+# Never put keys in files; use environment variables / GitHub Secrets
 .env
 *.key
 __pycache__/
 *.zip
 timestamps_report.txt
 .DS_Store
-History/
+new_added.txt
+issue.md
 
 # Private notes, never upload
 DEV-NOTES.md

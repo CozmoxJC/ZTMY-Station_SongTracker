@@ -2,15 +2,15 @@
 Usage:  set YT_API_KEY=your_key  then  python fetch_durations.py   (add --nosearch to skip searching and save quota)
 Standard library only. Quota: about 20-30 units for the basics; about 100 units per unmatched video when searching (10,000 free per day).
 Videos that cannot be found: put {"video id number": "YouTube video ID"} in overrides.json and run again."""
-import os, re, json, sys, unicodedata, difflib, urllib.request, urllib.parse, urllib.error
+import os, re, json, datetime, sys, unicodedata, difflib, urllib.request, urllib.parse, urllib.error
 # Message language: --lang=en (default) | --lang=zh-TW | --lang=zh-CN | --lang=ja | --lang=ko, or set the ZTMY_LANG environment variable.
 LANG = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lang=")), os.environ.get("ZTMY_LANG", "en"))
 MSG = {
-    'en': {'need_key': 'Please set the YT_API_KEY environment variable', 'uploads': 'Public videos on the channel: {n}', 'search_fail': 'Search failed:', 'fix_applied': 'Applied track fix id={id}: {tracks}', 'known_added': 'Added to known songs:', 'report_item': '=== id={id} {title}\nTracks: {tracks}\nDescription timestamps: {dl}\nPinned-comment timestamps: {cl}\n', 'got': '\nDurations fetched: {n}/{m} videos, current sum {h}h{mi:02d}m{s:02d}s (expected about 11h40m)', 'fuzzy_h': '\n[Approximate matches - please check for wrong pairings]', 'fuzzy_row': '  id={id} ({how}) sheet:{a}\n       YT:{b}', 'contains': 'contains', 'similar': 'similar', 'unmatched_h': '\n[Still not found -> candidates from a channel search (video ID | title); confirm and put them in overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[Multi-track videos whose track starts are still missing]', 'failed_row': '  id={id}  {n} tracks  {title}  (see timestamps_report.txt)'},
-    'zh-TW': {'need_key': '請先設定環境變數 YT_API_KEY', 'uploads': '頻道公開影片 {n} 支', 'search_fail': '搜尋失敗:', 'fix_applied': '已套用曲目修正 id={id}: {tracks}', 'known_added': '已補進已知曲目:', 'report_item': '=== id={id} {title}\n曲目: {tracks}\n說明欄時間戳: {dl}\n置頂留言時間戳: {cl}\n', 'got': '\n已取得時長 {n}/{m} 支，目前加總 {h}h{mi:02d}m{s:02d}s (預期約 11h40m)', 'fuzzy_h': '\n[近似比對，請確認有沒有配錯]', 'fuzzy_row': '  id={id} ({how}) 表:{a}\n       YT:{b}', 'contains': '包含', 'similar': '相似', 'unmatched_h': '\n[仍找不到 -> 下列為頻道內搜尋的候選 (影片ID | 標題)，確認後填入 overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[多曲影片曲目起點仍未填]', 'failed_row': '  id={id}  曲目{n}首  {title}  (詳見 timestamps_report.txt)'},
-    'zh-CN': {'need_key': '请先设置环境变量 YT_API_KEY', 'uploads': '频道公开视频 {n} 个', 'search_fail': '搜索失败:', 'fix_applied': '已应用曲目修正 id={id}: {tracks}', 'known_added': '已补进已知曲目:', 'report_item': '=== id={id} {title}\n曲目: {tracks}\n说明栏时间戳: {dl}\n置顶评论时间戳: {cl}\n', 'got': '\n已获取时长 {n}/{m} 个，当前合计 {h}h{mi:02d}m{s:02d}s (预期约 11h40m)', 'fuzzy_h': '\n[近似匹配，请确认有没有配错]', 'fuzzy_row': '  id={id} ({how}) 表:{a}\n       YT:{b}', 'contains': '包含', 'similar': '相似', 'unmatched_h': '\n[仍然找不到 -> 以下是频道内搜索的候选 (视频ID | 标题)，确认后填入 overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[多曲视频的曲目起点仍未填写]', 'failed_row': '  id={id}  {n}首曲目  {title}  (详见 timestamps_report.txt)'},
-    'ja': {'need_key': '環境変数 YT_API_KEY を設定してください', 'uploads': 'チャンネルの公開動画：{n} 本', 'search_fail': '検索に失敗：', 'fix_applied': '曲リスト修正を適用 id={id}: {tracks}', 'known_added': '既知曲に追加：', 'report_item': '=== id={id} {title}\n曲: {tracks}\n概要欄のタイムスタンプ: {dl}\n固定コメントのタイムスタンプ: {cl}\n', 'got': '\n長さを取得 {n}/{m} 本、現在の合計 {h}h{mi:02d}m{s:02d}s（目安 約11h40m）', 'fuzzy_h': '\n[あいまい一致：組み合わせの誤りがないか確認してください]', 'fuzzy_row': '  id={id} ({how}) シート:{a}\n       YT:{b}', 'contains': '部分一致', 'similar': '類似', 'unmatched_h': '\n[見つからなかった動画 -> チャンネル内検索の候補（動画ID | タイトル）。確認して overrides.json に記入]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[曲の開始位置が未入力の複数曲動画]', 'failed_row': '  id={id}  {n}曲  {title}  (詳細は timestamps_report.txt)'},
-    'ko': {'need_key': '환경 변수 YT_API_KEY를 먼저 설정하세요', 'uploads': '채널 공개 영상: {n}개', 'search_fail': '검색 실패:', 'fix_applied': '곡 목록 수정 적용 id={id}: {tracks}', 'known_added': '알려진 곡에 추가:', 'report_item': '=== id={id} {title}\n곡: {tracks}\n설명란 타임스탬프: {dl}\n고정 댓글 타임스탬프: {cl}\n', 'got': '\n길이 가져옴 {n}/{m}개, 현재 합계 {h}h{mi:02d}m{s:02d}s (예상 약 11h40m)', 'fuzzy_h': '\n[유사 일치: 잘못 짝지어진 것이 없는지 확인하세요]', 'fuzzy_row': '  id={id} ({how}) 시트:{a}\n       YT:{b}', 'contains': '포함', 'similar': '유사', 'unmatched_h': '\n[아직 찾지 못함 -> 채널 내 검색 후보 (영상 ID | 제목). 확인 후 overrides.json에 입력하세요]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[곡 시작 시각이 아직 비어 있는 여러 곡 영상]', 'failed_row': '  id={id}  {n}곡  {title}  (자세한 내용은 timestamps_report.txt)'},
+    'en': {'new_found': 'New channel videos: {n} (pending, not added to the radio timeline)', 'new_base': 'First run: remembered {n} existing channel videos as the baseline (no alert)', 'new_row': 'New: {t}  https://youtu.be/{v}', 'need_key': 'Please set the YT_API_KEY environment variable', 'uploads': 'Public videos on the channel: {n}', 'search_fail': 'Search failed:', 'fix_applied': 'Applied track fix id={id}: {tracks}', 'known_added': 'Added to known songs:', 'report_item': '=== id={id} {title}\nTracks: {tracks}\nDescription timestamps: {dl}\nPinned-comment timestamps: {cl}\n', 'got': '\nDurations fetched: {n}/{m} videos, current sum {h}h{mi:02d}m{s:02d}s (expected about 11h40m)', 'fuzzy_h': '\n[Approximate matches - please check for wrong pairings]', 'fuzzy_row': '  id={id} ({how}) sheet:{a}\n       YT:{b}', 'contains': 'contains', 'similar': 'similar', 'unmatched_h': '\n[Still not found -> candidates from a channel search (video ID | title); confirm and put them in overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[Multi-track videos whose track starts are still missing]', 'failed_row': '  id={id}  {n} tracks  {title}  (see timestamps_report.txt)'},
+    'zh-TW': {'new_found': '頻道新影片 {n} 支（待確認，尚未加入電台時間軸）', 'new_base': '第一次執行：已把現有 {n} 支頻道影片記為基準（不提醒）', 'new_row': '新影片：{t}  https://youtu.be/{v}', 'need_key': '請先設定環境變數 YT_API_KEY', 'uploads': '頻道公開影片 {n} 支', 'search_fail': '搜尋失敗:', 'fix_applied': '已套用曲目修正 id={id}: {tracks}', 'known_added': '已補進已知曲目:', 'report_item': '=== id={id} {title}\n曲目: {tracks}\n說明欄時間戳: {dl}\n置頂留言時間戳: {cl}\n', 'got': '\n已取得時長 {n}/{m} 支，目前加總 {h}h{mi:02d}m{s:02d}s (預期約 11h40m)', 'fuzzy_h': '\n[近似比對，請確認有沒有配錯]', 'fuzzy_row': '  id={id} ({how}) 表:{a}\n       YT:{b}', 'contains': '包含', 'similar': '相似', 'unmatched_h': '\n[仍找不到 -> 下列為頻道內搜尋的候選 (影片ID | 標題)，確認後填入 overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[多曲影片曲目起點仍未填]', 'failed_row': '  id={id}  曲目{n}首  {title}  (詳見 timestamps_report.txt)'},
+    'zh-CN': {'new_found': '频道新视频 {n} 个（待确认，尚未加入电台时间轴）', 'new_base': '第一次运行：已把现有 {n} 个频道视频记为基准（不提醒）', 'new_row': '新视频：{t}  https://youtu.be/{v}', 'need_key': '请先设置环境变量 YT_API_KEY', 'uploads': '频道公开视频 {n} 个', 'search_fail': '搜索失败:', 'fix_applied': '已应用曲目修正 id={id}: {tracks}', 'known_added': '已补进已知曲目:', 'report_item': '=== id={id} {title}\n曲目: {tracks}\n说明栏时间戳: {dl}\n置顶评论时间戳: {cl}\n', 'got': '\n已获取时长 {n}/{m} 个，当前合计 {h}h{mi:02d}m{s:02d}s (预期约 11h40m)', 'fuzzy_h': '\n[近似匹配，请确认有没有配错]', 'fuzzy_row': '  id={id} ({how}) 表:{a}\n       YT:{b}', 'contains': '包含', 'similar': '相似', 'unmatched_h': '\n[仍然找不到 -> 以下是频道内搜索的候选 (视频ID | 标题)，确认后填入 overrides.json]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[多曲视频的曲目起点仍未填写]', 'failed_row': '  id={id}  {n}首曲目  {title}  (详见 timestamps_report.txt)'},
+    'ja': {'new_found': 'チャンネルの新着動画 {n} 本（確認待ち、ラジオのタイムラインには未追加）', 'new_base': '初回実行：既存の {n} 本をベースラインとして記憶しました（通知なし）', 'new_row': '新着：{t}  https://youtu.be/{v}', 'need_key': '環境変数 YT_API_KEY を設定してください', 'uploads': 'チャンネルの公開動画：{n} 本', 'search_fail': '検索に失敗：', 'fix_applied': '曲リスト修正を適用 id={id}: {tracks}', 'known_added': '既知曲に追加：', 'report_item': '=== id={id} {title}\n曲: {tracks}\n概要欄のタイムスタンプ: {dl}\n固定コメントのタイムスタンプ: {cl}\n', 'got': '\n長さを取得 {n}/{m} 本、現在の合計 {h}h{mi:02d}m{s:02d}s（目安 約11h40m）', 'fuzzy_h': '\n[あいまい一致：組み合わせの誤りがないか確認してください]', 'fuzzy_row': '  id={id} ({how}) シート:{a}\n       YT:{b}', 'contains': '部分一致', 'similar': '類似', 'unmatched_h': '\n[見つからなかった動画 -> チャンネル内検索の候補（動画ID | タイトル）。確認して overrides.json に記入]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[曲の開始位置が未入力の複数曲動画]', 'failed_row': '  id={id}  {n}曲  {title}  (詳細は timestamps_report.txt)'},
+    'ko': {'new_found': '채널 새 영상 {n}개 (확인 대기, 라디오 타임라인에 아직 추가되지 않음)', 'new_base': '첫 실행: 기존 채널 영상 {n}개를 기준으로 기억했습니다(알림 없음)', 'new_row': '새 영상: {t}  https://youtu.be/{v}', 'need_key': '환경 변수 YT_API_KEY를 먼저 설정하세요', 'uploads': '채널 공개 영상: {n}개', 'search_fail': '검색 실패:', 'fix_applied': '곡 목록 수정 적용 id={id}: {tracks}', 'known_added': '알려진 곡에 추가:', 'report_item': '=== id={id} {title}\n곡: {tracks}\n설명란 타임스탬프: {dl}\n고정 댓글 타임스탬프: {cl}\n', 'got': '\n길이 가져옴 {n}/{m}개, 현재 합계 {h}h{mi:02d}m{s:02d}s (예상 약 11h40m)', 'fuzzy_h': '\n[유사 일치: 잘못 짝지어진 것이 없는지 확인하세요]', 'fuzzy_row': '  id={id} ({how}) 시트:{a}\n       YT:{b}', 'contains': '포함', 'similar': '유사', 'unmatched_h': '\n[아직 찾지 못함 -> 채널 내 검색 후보 (영상 ID | 제목). 확인 후 overrides.json에 입력하세요]', 'unmatched_row': '  id={id}  {title}', 'failed_h': '\n[곡 시작 시각이 아직 비어 있는 여러 곡 영상]', 'failed_row': '  id={id}  {n}곡  {title}  (자세한 내용은 timestamps_report.txt)'},
 }
 def msg(key, **kw): return MSG.get(LANG, MSG["en"]).get(key, MSG["en"][key]).format(**kw)
 KEY = os.environ.get("YT_API_KEY") or sys.exit(msg("need_key"))
@@ -36,10 +36,11 @@ try: ov = json.load(open("overrides.json"))
 except FileNotFoundError: ov = {}
 
 ch = api("videos", part="snippet", id=STATION)["items"][0]["snippet"]["channelId"]
-uploads, tok = [], None
+uploads, tok, pub = [], None, {}
 while True:
     r = api("playlistItems", part="snippet", playlistId="UU" + ch[2:], maxResults=50, **({"pageToken": tok} if tok else {}))
     uploads += [(i["snippet"]["resourceId"]["videoId"], i["snippet"]["title"]) for i in r["items"]]
+    pub.update({i["snippet"]["resourceId"]["videoId"]: i["snippet"].get("publishedAt") for i in r["items"]})
     tok = r.get("nextPageToken")
     if not tok: break
 print(msg("uploads", n=len(uploads)))
@@ -140,6 +141,38 @@ open("timestamps_report.txt", "w", encoding="utf-8").write("\n".join(rep))
 # Only set the loop length if missing; never overwrite a value calibrated in the web app.
 d.setdefault("loop", LOOP_SECONDS)
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+# ---- Detect new channel uploads -------------------------------------------------------------
+# Only writes new_videos.json / seen_uploads.json (and new_added.txt for the Actions issue). It NEVER touches the radio timeline in data.json:
+# where a new video sits in the loop is unknown, so it stays "pending" until tools/place_new_video.py places it.
+def load_json(p, default):
+    try: return json.load(open(p, encoding="utf-8"))
+    except FileNotFoundError: return default
+def save_if_changed(p, obj):
+    txt = json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
+    try: old = open(p, encoding="utf-8").read()
+    except FileNotFoundError: old = None
+    if old != txt: open(p, "w", encoding="utf-8").write(txt)   # unchanged -> file untouched, so no daily noise commits
+seen = load_json("seen_uploads.json", None)
+pend = load_json("new_videos.json", {"items": []})
+ignore = set(load_json("ignored_videos.json", []))
+known = {v.get("youtube_id") for v in d["videos"]} | {STATION}
+items = [i for i in pend["items"] if i["youtube_id"] not in known and i["youtube_id"] not in ignore]
+added = [] if seen is None else [vid for vid, _ in uploads if vid not in seen and vid not in known and vid not in ignore and vid not in {i["youtube_id"] for i in items}]
+iso_sec = lambda x: sum(int(n or 0) * m for n, m in zip(re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", x).groups(), (3600, 60, 1)))
+titles = dict(uploads); new_rows = []
+for k in range(0, len(added), 50):
+    for it in api("videos", part="contentDetails", id=",".join(added[k:k + 50])).get("items", []):
+        new_rows.append({"youtube_id": it["id"], "title": titles.get(it["id"], ""), "published": pub.get(it["id"]), "duration": iso_sec(it["contentDetails"]["duration"])})
+items += new_rows
+save_if_changed("new_videos.json", {"items": items})
+save_if_changed("seen_uploads.json", sorted({u[0] for u in uploads} | set(seen or [])))
+if seen is None: print(msg("new_base", n=len(uploads)))
+elif new_rows:
+    print(msg("new_found", n=len(new_rows)))
+    for r in new_rows: print(msg("new_row", t=r["title"], v=r["youtube_id"]))
+    open("new_added.txt", "w", encoding="utf-8").write("\n".join(f"- [{r['title']}](https://youtu.be/{r['youtube_id']}) ({r['duration']//60}:{r['duration']%60:02d})" for r in new_rows))
+elif os.path.exists("new_added.txt"): os.remove("new_added.txt")
 tot = sum(v["duration"] or 0 for v in d["videos"])
 print(msg("got", n=sum(1 for v in d["videos"] if v["duration"]), m=len(d["videos"]), h=tot // 3600, mi=tot % 3600 // 60, s=tot % 60))
 print(msg("fuzzy_h"))

@@ -1,4 +1,4 @@
-// Version: v41 (if this line is not v28 you are running an old file)
+// Version: v42 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -181,7 +181,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v41";
+const VERSION = "v42";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -214,7 +214,7 @@ const I18N = {
     "日期與時間": "Date and time",
     "聊天室放到下方": "Chat below", "聊天室放到右邊": "Chat on the right",
     "24 小時制": "24-hour", "12 小時制（上午／下午）": "12-hour (AM/PM)", "時間格式": "Time format",
-    "▶ 現在播放中": "▶ Playing now", "本輪接下來（本輪還剩 {d}）": "Rest of this loop ({d} left)", "下一輪（{t} 起）": "Next loop (from {t})", "（{d} 後）": "(in {d})",
+    "▶ 現在播放中": "▶ Playing now", "本輪接下來（本輪還剩 {d}）": "Rest of this loop ({d} left)", "下一輪（{t} 起）": "Next loop (from {t})", "（{d} 後）": "(in {d})", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "{n} new video(s) appeared on the channel; not in the radio timeline yet (the now-playing calculation is unaffected): ", "▶ 電台現在正在播這支": "▶ The radio is playing this one now", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "Time {t} copied. On the GitHub page that just opened press \"Run workflow\" and fill in the YouTube ID \"{id}\" and this time (also the seconds already played, if it did not just start).",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -246,7 +246,7 @@ const I18N = {
     "日期與時間": "日付と時刻",
     "聊天室放到下方": "チャットを下に", "聊天室放到右邊": "チャットを右に",
     "24 小時制": "24時間制", "12 小時制（上午／下午）": "12時間制（午前/午後）", "時間格式": "時刻の表示形式",
-    "▶ 現在播放中": "▶ 再生中", "本輪接下來（本輪還剩 {d}）": "この周の残り（あと {d}）", "下一輪（{t} 起）": "次の周（{t} から）", "（{d} 後）": "（{d} 後）",
+    "▶ 現在播放中": "▶ 再生中", "本輪接下來（本輪還剩 {d}）": "この周の残り（あと {d}）", "下一輪（{t} 起）": "次の周（{t} から）", "（{d} 後）": "（{d} 後）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "チャンネルに新着動画が {n} 本あります。まだラジオのタイムラインには入っていません（再生位置の計算には影響しません）：", "▶ 電台現在正在播這支": "▶ いまラジオでこの動画が流れている", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "時刻 {t} をコピーしました。開いた GitHub のページで「Run workflow」を押し、YouTube ID「{id}」とこの時刻を入力してください（始まったばかりでない場合は再生済みの秒数も）。",
   },
   "zh-CN": {
     "ZTMY TV 電台時刻表": "ZTMY TV 电台时刻表",
@@ -365,7 +365,7 @@ const I18N = {
     "日期與時間": "日期与时间",
     "聊天室放到下方": "聊天室放到下方", "聊天室放到右邊": "聊天室放到右边",
     "24 小時制": "24 小时制", "12 小時制（上午／下午）": "12 小时制（上午／下午）", "時間格式": "时间格式",
-    "▶ 現在播放中": "▶ 现在播放中", "本輪接下來（本輪還剩 {d}）": "本轮接下来（本轮还剩 {d}）", "下一輪（{t} 起）": "下一轮（{t} 起）", "（{d} 後）": "（{d} 后）"
+    "▶ 現在播放中": "▶ 现在播放中", "本輪接下來（本輪還剩 {d}）": "本轮接下来（本轮还剩 {d}）", "下一輪（{t} 起）": "下一轮（{t} 起）", "（{d} 後）": "（{d} 后）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "频道出现 {n} 个新视频，尚未计入电台时间轴（不影响当前的播放推算）：", "▶ 電台現在正在播這支": "▶ 电台现在正在播这个", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "已复制时间 {t}。接着在打开的 GitHub 页面点击“Run workflow”，填入 YouTube ID“{id}”和这个时间（如果不是刚开始播，也要填已播秒数）。"
   },
   ko: {
     "ZTMY TV 電台時刻表": "ZTMY TV 라디오 시간표",
@@ -497,7 +497,7 @@ const I18N = {
     "日期與時間": "날짜 및 시각",
     "聊天室放到下方": "채팅을 아래로", "聊天室放到右邊": "채팅을 오른쪽으로",
     "24 小時制": "24시간제", "12 小時制（上午／下午）": "12시간제 (오전/오후)", "時間格式": "시간 형식",
-    "▶ 現在播放中": "▶ 지금 재생 중", "本輪接下來（本輪還剩 {d}）": "이번 회전 남은 구간 ({d} 남음)", "下一輪（{t} 起）": "다음 회전 ({t}부터)", "（{d} 後）": "({d} 후)"
+    "▶ 現在播放中": "▶ 지금 재생 중", "本輪接下來（本輪還剩 {d}）": "이번 회전 남은 구간 ({d} 남음)", "下一輪（{t} 起）": "다음 회전 ({t}부터)", "（{d} 後）": "({d} 후)", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "채널에 새 영상이 {n}개 나타났습니다. 아직 라디오 타임라인에 없습니다(현재 재생 위치 계산에는 영향 없음): ", "▶ 電台現在正在播這支": "▶ 지금 라디오에서 이 영상이 나오고 있음", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "시간 {t}을(를) 복사했습니다. 열린 GitHub 페이지에서 \"Run workflow\"를 누르고 YouTube ID \"{id}\"와 이 시간을 입력하세요(방금 시작한 것이 아니면 이미 재생된 초도 입력)."
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
@@ -519,7 +519,7 @@ const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^R
 #list ol li.playing *{color:#0e1224!important}`;
   document.head.appendChild(st);
 })();
-let EDIT = false;
+let EDIT = false, NEWV = [];   // NEWV: new channel videos not yet placed in the loop (new_videos.json)
 function calcEdit() {
   if (location.hash === "#edit") localStorage.setItem("ztmy_edit", "1");
   if (location.hash === "#view") localStorage.removeItem("ztmy_edit");
@@ -902,6 +902,7 @@ function renderBanner() {
   const age = RAW.fetched_at ? (Date.now() - Date.parse(RAW.fetched_at)) / 864e5 : null;
   if (age != null && age > 30) out.push(T("YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。", { d: Math.floor(age) }) + (EDIT ? T("請重跑 fetch_durations.py 並重新上傳。") : ""));
   if (EDIT && age == null) out.push(T("data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。"));
+  if (NEWV.length) out.push(T("頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：", { n: NEWV.length }) + "<ul>" + NEWV.slice(0, 8).map(i => `<li><a href="https://youtu.be/${esc(i.youtube_id)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="mute">${i.duration ? hms(i.duration) : ""}</span>${EDIT ? ` <button data-newv="${esc(i.youtube_id)}">${T("▶ 電台現在正在播這支")}</button>` : ""}</li>`).join("") + "</ul>");
   $("banner").innerHTML = out.map(t => `<div class="banner">${t}</div>`).join("");
 }
 // The radio on YouTube (ZTMY TV "Station")
@@ -1004,6 +1005,9 @@ async function main() {
   const vs = document.querySelector("h1 small"); if (vs) vs.textContent = VERSION;
   calcEdit(); addEventListener("hashchange", () => { calcEdit(); if (RAW) init(); renderWatch(); });
   // "Leave edit mode" button (removing #edit from the URL alone does not leave it; the setting is remembered in this browser)
+  // "The radio is playing this one now": copies the time and opens the workflow that places the video in the loop
+  $("banner").addEventListener("click", e => { const b = e.target.closest("button[data-newv]"); if (!b) return; const t = new Date().toISOString();
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.resolve()).catch(() => {}); window.open("https://github.com/CozmoxJC/ZTMY-Station_SongTracker/actions/workflows/place-new-video.yml", "_blank", "noopener"); alert(T("已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。", { t, id: b.dataset.newv })); });
   $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.removeItem("ztmy_edit"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
   // Floating "back to top" button, shown after scrolling down
   const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); document.body.appendChild(tp);
@@ -1025,6 +1029,7 @@ async function main() {
     document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
     ["next", "list", "songs", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); render(); });
   RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
+  try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   applyLang();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {

@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v42
+- New-video detection: the data refresh now runs daily and compares the channel's public uploads with what it has already seen. New ones go to `new_videos.json` (pending) and the site shows a banner; a GitHub issue is opened so GitHub emails the owner. The first run only records the current uploads as the baseline (no alert). Videos that are not part of the radio can be listed in `ignored_videos.json`.
+- Pending videos never touch the radio timeline: where a new video sits in the loop is not published anywhere, so guessing could shift everything after it.
+- `tools/place_new_video.py` + the "Place new video" workflow: from ONE observation (the time you saw the new video playing) it tries every insertion point, keeps the best fit, and only writes data.json when the fit is within 45 s and clearly better than the runner-up. The loop length is updated and the track name stays unknown (『』) until confirmed. In edit mode the banner has a button that copies the time and opens the workflow form.
+- The daily job commits only when something really changed (no noise commits); the durations safety check no longer blocks the new-video files, and a failed check makes the run fail so GitHub notifies the owner.
+- Experiment (manual workflow "Probe Station stream"): tests whether Actions can read a few seconds of the live stream and see silence gaps at video switches. Nothing is committed.
+- Cache-busting query strings in index.html bumped to v=42.
+
 ## v41
 - "Find a song": the places where the selected song plays are now sorted by when they play next and split around the current position: the one playing now, the rest of the current loop (with the time left), and the next loop. Each entry also shows how long until it plays.
 
