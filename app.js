@@ -1,4 +1,4 @@
-// Version: v43 (if this line is not v28 you are running an old file)
+// Version: v44 (if this line is not v28 you are running an old file)
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -181,7 +181,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v43";
+const VERSION = "v44";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 const I18N = {
   en: {
@@ -214,7 +214,7 @@ const I18N = {
     "日期與時間": "Date and time",
     "聊天室放到下方": "Chat below", "聊天室放到右邊": "Chat on the right",
     "24 小時制": "24-hour", "12 小時制（上午／下午）": "12-hour (AM/PM)", "時間格式": "Time format",
-    "▶ 現在播放中": "▶ Playing now", "本輪接下來（本輪還剩 {d}）": "Rest of this loop ({d} left)", "下一輪（{t} 起）": "Next loop (from {t})", "（{d} 後）": "(in {d})", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "{n} new video(s) appeared on the channel; not in the radio timeline yet (the now-playing calculation is unaffected): ", "▶ 電台現在正在播這支": "▶ The radio is playing this one now", "⏱ 電台剛換影片": "⏱ The radio just switched videos", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "The live stream is delayed, so the page may be a few to tens of seconds off from what you see. Press \"⏱ The radio just switched videos\" the moment the radio changes videos and it aligns automatically (stored only in this browser).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "That is {d} s away from the expected switch, which is too far; it may not have just switched. Press again right when the picture changes, or adjust with ±1 / ±5.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "Time {t} copied. On the GitHub page that just opened press \"Run workflow\" and fill in the YouTube ID \"{id}\" and this time (also the seconds already played, if it did not just start).",
+    "▶ 現在播放中": "▶ Playing now", "本輪接下來（本輪還剩 {d}）": "Rest of this loop ({d} left)", "下一輪（{t} 起）": "Next loop (from {t})", "（{d} 後）": "(in {d})", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "{n} new video(s) appeared on the channel; not in the radio timeline yet (the now-playing calculation is unaffected): ", "▶ 電台現在正在播這支": "▶ The radio is playing this one now", "⏱ 電台剛換影片": "⏱ The radio just switched videos", "（推測，待確認）": "(guessed, unconfirmed)", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "New videos awaiting confirmation (not in the radio timeline yet; the schedule above is unaffected)", "對時小提醒": "Sync tip", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "Times on this site are calculated. The live stream is delayed, so the page may be a few to tens of seconds off from what you see.", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "How to sync: open the player (or YouTube) and, the moment the radio switches to the next video, press \"⏱ The radio just switched videos\" on the card above. It aligns automatically. Once is enough; it is remembered in this browser.", "去打開播放器": "Go to the player", "知道了": "Got it", "不再顯示": "Don't show again", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "The live stream is delayed, so the page may be a few to tens of seconds off from what you see. Press \"⏱ The radio just switched videos\" the moment the radio changes videos and it aligns automatically (stored only in this browser).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "That is {d} s away from the expected switch, which is too far; it may not have just switched. Press again right when the picture changes, or adjust with ±1 / ±5.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "Time {t} copied. On the GitHub page that just opened press \"Run workflow\" and fill in the YouTube ID \"{id}\" and this time (also the seconds already played, if it did not just start).",
   },
   ja: {
     "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
@@ -246,7 +246,7 @@ const I18N = {
     "日期與時間": "日付と時刻",
     "聊天室放到下方": "チャットを下に", "聊天室放到右邊": "チャットを右に",
     "24 小時制": "24時間制", "12 小時制（上午／下午）": "12時間制（午前/午後）", "時間格式": "時刻の表示形式",
-    "▶ 現在播放中": "▶ 再生中", "本輪接下來（本輪還剩 {d}）": "この周の残り（あと {d}）", "下一輪（{t} 起）": "次の周（{t} から）", "（{d} 後）": "（{d} 後）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "チャンネルに新着動画が {n} 本あります。まだラジオのタイムラインには入っていません（再生位置の計算には影響しません）：", "▶ 電台現在正在播這支": "▶ いまラジオでこの動画が流れている", "⏱ 電台剛換影片": "⏱ いま動画が切り替わった", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "ライブ配信には遅延があるため、ページの時刻は見ている画面と数秒～数十秒ずれることがあります。ラジオの動画が切り替わった瞬間に「⏱ いま動画が切り替わった」を押すと自動で合わせます（このブラウザにのみ保存）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "予想される切り替え時刻から {d} 秒離れていて、差が大きすぎます。切り替わった直後ではないかもしれません。画面が切り替わった瞬間にもう一度押すか、±1／±5 で手動調整してください。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "時刻 {t} をコピーしました。開いた GitHub のページで「Run workflow」を押し、YouTube ID「{id}」とこの時刻を入力してください（始まったばかりでない場合は再生済みの秒数も）。",
+    "▶ 現在播放中": "▶ 再生中", "本輪接下來（本輪還剩 {d}）": "この周の残り（あと {d}）", "下一輪（{t} 起）": "次の周（{t} から）", "（{d} 後）": "（{d} 後）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "チャンネルに新着動画が {n} 本あります。まだラジオのタイムラインには入っていません（再生位置の計算には影響しません）：", "▶ 電台現在正在播這支": "▶ いまラジオでこの動画が流れている", "⏱ 電台剛換影片": "⏱ いま動画が切り替わった", "（推測，待確認）": "（推定・未確認）", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "確認待ちの新着動画（まだラジオのタイムラインに入っていません。上の計算には影響しません）", "對時小提醒": "時刻合わせのヒント", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "このサイトの時刻は計算によるものです。ライブ配信には遅延があるため、見ている画面と数秒～数十秒ずれることがあります。", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "合わせ方：プレーヤー（または YouTube）を開き、ラジオが次の動画に切り替わった瞬間に、上のカードの「⏱ いま動画が切り替わった」を押すと自動で合わせます。一度で十分で、このブラウザに記憶されます。", "去打開播放器": "プレーヤーへ", "知道了": "OK", "不再顯示": "今後表示しない", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "ライブ配信には遅延があるため、ページの時刻は見ている画面と数秒～数十秒ずれることがあります。ラジオの動画が切り替わった瞬間に「⏱ いま動画が切り替わった」を押すと自動で合わせます（このブラウザにのみ保存）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "予想される切り替え時刻から {d} 秒離れていて、差が大きすぎます。切り替わった直後ではないかもしれません。画面が切り替わった瞬間にもう一度押すか、±1／±5 で手動調整してください。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "時刻 {t} をコピーしました。開いた GitHub のページで「Run workflow」を押し、YouTube ID「{id}」とこの時刻を入力してください（始まったばかりでない場合は再生済みの秒数も）。",
   },
   "zh-CN": {
     "ZTMY TV 電台時刻表": "ZTMY TV 电台时刻表",
@@ -365,7 +365,7 @@ const I18N = {
     "日期與時間": "日期与时间",
     "聊天室放到下方": "聊天室放到下方", "聊天室放到右邊": "聊天室放到右边",
     "24 小時制": "24 小时制", "12 小時制（上午／下午）": "12 小时制（上午／下午）", "時間格式": "时间格式",
-    "▶ 現在播放中": "▶ 现在播放中", "本輪接下來（本輪還剩 {d}）": "本轮接下来（本轮还剩 {d}）", "下一輪（{t} 起）": "下一轮（{t} 起）", "（{d} 後）": "（{d} 后）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "频道出现 {n} 个新视频，尚未计入电台时间轴（不影响当前的播放推算）：", "▶ 電台現在正在播這支": "▶ 电台现在正在播这个", "⏱ 電台剛換影片": "⏱ 电台刚换视频", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "直播有延迟，网站时间可能和你看到的画面差几秒到几十秒。看到电台换视频的瞬间点击“⏱ 电台刚换视频”就会自动对齐（只保存在这个浏览器）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "现在离推算的换片时间差 {d} 秒，差太多了，可能不是刚换视频。请在画面刚切换的瞬间再点一次，或用 ±1／±5 手动调整。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "已复制时间 {t}。接着在打开的 GitHub 页面点击“Run workflow”，填入 YouTube ID“{id}”和这个时间（如果不是刚开始播，也要填已播秒数）。"
+    "▶ 現在播放中": "▶ 现在播放中", "本輪接下來（本輪還剩 {d}）": "本轮接下来（本轮还剩 {d}）", "下一輪（{t} 起）": "下一轮（{t} 起）", "（{d} 後）": "（{d} 后）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "频道出现 {n} 个新视频，尚未计入电台时间轴（不影响当前的播放推算）：", "▶ 電台現在正在播這支": "▶ 电台现在正在播这个", "⏱ 電台剛換影片": "⏱ 电台刚换视频", "（推測，待確認）": "（推测，待确认）", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "待确认的新视频（尚未排入电台时间轴，不影响上面的推算）", "對時小提醒": "对时小提醒", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "这个网站的时间是推算出来的。直播有延迟，所以可能和你看到的画面差几秒到几十秒。", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "对时方法：打开播放器（或 YouTube），在电台换到下一个视频的瞬间，点击上方卡片的“⏱ 电台刚换视频”，就会自动对齐。做一次就好，会记在这个浏览器。", "去打開播放器": "去打开播放器", "知道了": "知道了", "不再顯示": "不再显示", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "直播有延迟，网站时间可能和你看到的画面差几秒到几十秒。看到电台换视频的瞬间点击“⏱ 电台刚换视频”就会自动对齐（只保存在这个浏览器）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "现在离推算的换片时间差 {d} 秒，差太多了，可能不是刚换视频。请在画面刚切换的瞬间再点一次，或用 ±1／±5 手动调整。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "已复制时间 {t}。接着在打开的 GitHub 页面点击“Run workflow”，填入 YouTube ID“{id}”和这个时间（如果不是刚开始播，也要填已播秒数）。"
   },
   ko: {
     "ZTMY TV 電台時刻表": "ZTMY TV 라디오 시간표",
@@ -497,7 +497,7 @@ const I18N = {
     "日期與時間": "날짜 및 시각",
     "聊天室放到下方": "채팅을 아래로", "聊天室放到右邊": "채팅을 오른쪽으로",
     "24 小時制": "24시간제", "12 小時制（上午／下午）": "12시간제 (오전/오후)", "時間格式": "시간 형식",
-    "▶ 現在播放中": "▶ 지금 재생 중", "本輪接下來（本輪還剩 {d}）": "이번 회전 남은 구간 ({d} 남음)", "下一輪（{t} 起）": "다음 회전 ({t}부터)", "（{d} 後）": "({d} 후)", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "채널에 새 영상이 {n}개 나타났습니다. 아직 라디오 타임라인에 없습니다(현재 재생 위치 계산에는 영향 없음): ", "▶ 電台現在正在播這支": "▶ 지금 라디오에서 이 영상이 나오고 있음", "⏱ 電台剛換影片": "⏱ 방금 영상이 바뀜", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "라이브 방송에는 지연이 있어 페이지 시간이 보고 있는 화면과 몇 초에서 수십 초 차이 날 수 있습니다. 라디오 영상이 바뀌는 순간 \"⏱ 방금 영상이 바뀜\"을 누르면 자동으로 맞춥니다(이 브라우저에만 저장).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "예상 전환 시각과 {d}초 차이로 너무 큽니다. 방금 바뀐 것이 아닐 수 있습니다. 화면이 바뀌는 순간 다시 누르거나 ±1 / ±5로 직접 조정하세요.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "시간 {t}을(를) 복사했습니다. 열린 GitHub 페이지에서 \"Run workflow\"를 누르고 YouTube ID \"{id}\"와 이 시간을 입력하세요(방금 시작한 것이 아니면 이미 재생된 초도 입력)."
+    "▶ 現在播放中": "▶ 지금 재생 중", "本輪接下來（本輪還剩 {d}）": "이번 회전 남은 구간 ({d} 남음)", "下一輪（{t} 起）": "다음 회전 ({t}부터)", "（{d} 後）": "({d} 후)", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "채널에 새 영상이 {n}개 나타났습니다. 아직 라디오 타임라인에 없습니다(현재 재생 위치 계산에는 영향 없음): ", "▶ 電台現在正在播這支": "▶ 지금 라디오에서 이 영상이 나오고 있음", "⏱ 電台剛換影片": "⏱ 방금 영상이 바뀜", "（推測，待確認）": "(추정, 미확인)", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "확인 대기 중인 새 영상 (아직 라디오 타임라인에 없음, 위의 계산에는 영향 없음)", "對時小提醒": "시간 맞추기 안내", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "이 사이트의 시간은 계산된 값입니다. 라이브 방송에는 지연이 있어 보고 있는 화면과 몇 초에서 수십 초 차이 날 수 있습니다.", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "맞추는 방법: 플레이어(또는 YouTube)를 열고, 라디오가 다음 영상으로 바뀌는 순간 위 카드의 \"⏱ 방금 영상이 바뀜\"을 누르면 자동으로 맞춰집니다. 한 번이면 충분하며 이 브라우저에 기억됩니다.", "去打開播放器": "플레이어로 가기", "知道了": "확인", "不再顯示": "다시 표시하지 않음", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "라이브 방송에는 지연이 있어 페이지 시간이 보고 있는 화면과 몇 초에서 수십 초 차이 날 수 있습니다. 라디오 영상이 바뀌는 순간 \"⏱ 방금 영상이 바뀜\"을 누르면 자동으로 맞춥니다(이 브라우저에만 저장).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "예상 전환 시각과 {d}초 차이로 너무 큽니다. 방금 바뀐 것이 아닐 수 있습니다. 화면이 바뀌는 순간 다시 누르거나 ±1 / ±5로 직접 조정하세요.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "시간 {t}을(를) 복사했습니다. 열린 GitHub 페이지에서 \"Run workflow\"를 누르고 YouTube ID \"{id}\"와 이 시간을 입력하세요(방금 시작한 것이 아니면 이미 재생된 초도 입력)."
   }
 };
 let LANG = "zh-TW", LOCALE = "zh-TW";
@@ -529,7 +529,8 @@ function calcEdit() {
 const $ = id => document.getElementById(id);
 const hms = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const nm = t => t.name ? esc(t.name) : `<span class="unk">${T("（未知）")}</span>`;
+const nm = t => (t.name ? esc(t.name) : `<span class="unk">${T("（未知）")}</span>`) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "");   // guess: name taken from the video title, not confirmed yet
+const guessName = title => (/『(.+?)』/.exec(title || "") || [])[1] || null;   // 『song』 in a ZUTOMAYO title is usually the song name
 let ANCHOR0 = null;
 let fixRecsOpen = false;
 let fixSel = { v: "", k: "-1" }, fixMsg = "";
@@ -597,7 +598,9 @@ function renderList() {
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }).join("") + "</ul>";
-  $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
+  const pend = NEWV.length ? `<details open class="now" style="margin-top:12px"><summary><b>${T("待確認的新影片（尚未排入電台時間軸，不影響上面的推算）")}</b></summary><ul>` + NEWV.map(i => { const g = guessName(i.title);
+    return `<li><a href="https://youtu.be/${esc(i.youtube_id)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="mute num">${i.duration ? hms(i.duration) : ""}</span><ol><li style="border:0;padding:0">${nm({ name: g, guess: !!g })}</li></ol></li>`; }).join("") + "</ul></details>" : "";
+  $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids + pend +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
   ${R.length ? "<ul>" + top.map(r => recLine(r, true)).join("") + "</ul>" : `<p class="mute">${T("還沒有紀錄。")}</p>`}
   <div class="bar"><button data-a="u">${T("↩ 復原上一步")}</button></div>
@@ -1000,7 +1003,7 @@ async function main() {
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px")).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k.startsWith("open-")) { watchOpen = true; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") playerPinned = k === "pin"; else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else chatOpen = k === "chat-open"; renderWatch(); };
-  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button> <button data-n="sync" id="stk-sync"></button><div id="stk-hint" class="mute"></div></div>';
+  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div class="syncrow"><button data-n="sync" id="stk-sync"></button> <span id="stk-hint"></span></div><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     if (b.dataset.n === "sync") {   // one-tap alignment: snap the nearest predicted video switch to "now" (per-browser nudge, like ±1/±5)
@@ -1039,6 +1042,16 @@ async function main() {
   RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   applyLang();
+  // Sync tip popup on entry (until "Don't show again"): explains the live delay and the one-tap alignment
+  if (localStorage.getItem("ztmy_synctip") !== "off") {
+    const dlg = document.createElement("div"); dlg.id = "synctip"; dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true");
+    dlg.innerHTML = `<div class="box"><h2>⏱ ${T("對時小提醒")}</h2><p>${T("這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。")}</p><p>${T("對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。")}</p>
+      <label class="mute"><input type="checkbox" id="tipoff"> ${T("不再顯示")}</label><div class="bar"><button data-tip="go">▶ ${T("去打開播放器")}</button><button data-tip="ok" class="on">${T("知道了")}</button></div></div>`;
+    document.body.append(dlg);
+    const close = () => { if ($("tipoff").checked) localStorage.setItem("ztmy_synctip", "off"); dlg.remove(); };
+    dlg.onclick = e => { const b = e.target.closest("button[data-tip]"); if (e.target === dlg || b) { close(); if (b && b.dataset.tip === "go") $("watch").scrollIntoView({ behavior: "smooth", block: "center" }); } };
+    addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("synctip")) close(); });
+  }
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {
     const b = e.target.closest("button[data-a]"); if (!b) return; const P = getP(), a = b.dataset.a;
@@ -1079,7 +1092,7 @@ async function main() {
         tr.splice(a === "ta" ? tr.length : k, 0, { name: nv.trim(), song: null, kind: "other", start: null });
       } else if (a === "tn") {
         const old = tr[k].name, nv = prompt(T("曲名／片段名稱"), old || ""); if (nv == null) return;
-        tr[k].name = nv.trim() || null; if (tr[k].song === old) tr[k].song = tr[k].name;
+        tr[k].name = nv.trim() || null; if (tr[k].song === old) tr[k].song = tr[k].name; delete tr[k].guess;   // renaming (even keeping the same name) confirms a guessed name
       } else { if (!confirm(T("刪除「{n}」？（可用「復原」救回）", { n: tr[k].name || T("（未知）") }))) return; tr.splice(k, 1); }
       (P.tr = P.tr || {})[id] = tr; if (P.t) Object.keys(P.t).filter(x => x.startsWith(id + ".")).forEach(x => delete P.t[x]); if (P.y) P.y = P.y.filter(y => y.v !== +id);
       fixMsg = T("✔ 已更新曲目清單"); setP(P); init(); }

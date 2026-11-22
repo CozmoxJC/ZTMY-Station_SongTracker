@@ -10,7 +10,7 @@ of the videos before it. For every possible insertion point it predicts when the
 closest to what you observed. It only writes data.json when the best point is within --tol AND clearly better than the
 runner-up; otherwise it prints the candidates and changes nothing.
 """
-import sys, json, datetime as dt
+import sys, re, json, datetime as dt
 args = sys.argv[1:]
 opt = lambda k, dflt=None: next((a.split("=", 1)[1] for a in args if a.startswith(k + "=")), dflt) if any(a.startswith(k + "=") for a in args) else (args[args.index(k) + 1] if k in args else dflt)
 yid = next((a for a in args if not a.startswith("--") and (args.index(a) == 0)), None)
@@ -44,11 +44,13 @@ if best[0] > tol: sys.exit(f"Best error {best[0]:.0f}s is above --tol {tol:.0f}s
 if second[0] - best[0] < 20: sys.exit("Two insertion points fit almost equally well; nothing changed. Observe again at a different moment.")
 if dry: sys.exit("dry run: nothing written")
 k = best[1]
+g = re.search(r"『(.+?)』", nv["title"])   # 『song』 in the title is usually the song name; marked as a guess until confirmed
+track = {"name": g.group(1), "song": g.group(1), "start": 0, "guess": True} if g else {"name": None, "song": None, "start": 0}   # None = shown as "(unknown)"
 new = {"id": max(v["id"] for v in vids) + 1, "title": nv["title"], "group": None, "youtube_id": yid, "duration": dur,
-       "tracks": [{"name": "『』", "song": "『』", "start": 0}], "yt_title": nv["title"]}   # track name unknown until confirmed
+       "tracks": [track], "yt_title": nv["title"]}
 where = f"between {name(k)} and {nxt(k)}"   # labels must be computed before the insert
 vids.insert(k, new); d["loop"] = L + dur
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 pend["items"] = [i for i in pend["items"] if i["youtube_id"] != yid]
 json.dump(pend, open("new_videos.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print(f"Placed as #{new['id']} {where}; loop {L} -> {d['loop']} s. The track name is still unknown (『』): fill it in via the edit mode.")
+print(f"Placed as #{new['id']} {where}; loop {L} -> {d['loop']} s. Track name: {track['name'] or 'unknown'}{' (guessed from the title)' if track.get('guess') else ''}; confirm it in the edit mode.")

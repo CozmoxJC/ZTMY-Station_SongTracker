@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v44
+- New videos awaiting confirmation now also appear at the bottom of "All tracks", with the song name guessed from 『』 in the title (marked as a guess) or "(unknown)". They stay out of the schedule until placed, so existing times are unaffected. `tools/place_new_video.py` uses the same guess; renaming a track in edit mode confirms it.
+- The "⏱ The radio just switched videos" button is now the first, highlighted item on the pinned card, and a sync tip pops up on entry (with "Don't show again" and a shortcut to the player).
+- README rewritten for visitors; developer details moved to a short section at the end.
+- Removed the stream-probe experiment: YouTube blocks GitHub Actions ("Sign in to confirm you're not a bot"), so automatic switch detection from Actions is not possible. Local-only files (History/, record backups) are now git-ignored.
+
 ## v43
 - New "⏱ The radio just switched videos" button on the pinned card: pressed the moment the radio changes videos, it snaps the nearest predicted switch (within 90 s) to now, so each visitor can match the page to their own player delay in one tap. Stored only in that browser, like ±1/±5. A one-line note explains the live-stream delay until the visitor has adjusted once.
 - Fix: "Export data.json" now writes the reference point the page is really using (the latest record) as `anchor`. Before, it wrote the old anchor and put the new one in an unused `effAnchor` field, so a calibration made by recording only worked in the browser that recorded it, and other devices stayed off.

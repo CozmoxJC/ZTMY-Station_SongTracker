@@ -11,3 +11,8 @@ issue.md
 # Private notes, never upload
 DEV-NOTES.md
 station_log.csv
+
+# Local-only files (old versions, personal record backups)
+History/
+ztmy-records.json
+*-app.js.txt

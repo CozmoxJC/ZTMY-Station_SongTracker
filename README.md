@@ -1,56 +1,60 @@
 # ZTMY TV Radio Schedule
 
-An unofficial, fan-made web tool for ZUTOMAYO's 24/7 YouTube radio "ZTMY TV" (Station).
-It shows what is playing at any moment, lists every track in the loop, and tells you when a given song will play next.
+An unofficial, fan-made schedule for **ZTMY TV**, ZUTOMAYO's 24/7 radio stream on YouTube.
+See what is playing right now, browse every track in the loop, and find out when a song comes up next, in your own time zone.
+
+**▶ Open the site:** https://cozmoxjc.github.io/ZTMY-Station_SongTracker/
+**📻 The radio on YouTube:** https://www.youtube.com/watch?v=2zKW4oyYVZM
 
 > Not affiliated with ZUTOMAYO (ずっと真夜中でいいのに。), its related parties, or YouTube.
 
-**Live site:** https://cozmoxjc.github.io/ZTMY-Station_SongTracker/  
-**The radio itself (YouTube):** https://www.youtube.com/watch?v=2zKW4oyYVZM
+## Features
 
-## What it does
+- **Now playing & up next**: the current video and song, with a progress bar, and what follows.
+- **All tracks**: the whole loop with start times; the current song is highlighted.
+- **Find a song**: search a song or video title and see every upcoming time it plays, grouped into "the rest of this loop" and "the next loop", with a countdown.
+- **Watch along**: open the radio and its live chat right on the page (privacy mode or with your YouTube account; nothing loads until you press a button).
+- **One-tap sync**: press **⏱ The radio just switched videos** the moment the radio changes videos, and the page lines up with your player.
+- **Your time zone and language**: any time zone, 12/24-hour clock; Traditional Chinese, Simplified Chinese, English, Japanese and Korean. Song and video titles stay in their original language.
+- **Light and dark themes**, phone and desktop layouts. No sign-in and no tracking.
 
-- **Now playing / Up next**: the current video and track, plus what follows (adjustable count).
-- **All tracks**: the full loop, with the current track highlighted.
-- **Find a song**: search by song or video title and see when each version plays next.
-- **Watch along**: links to the real radio and its live chat on YouTube, plus an optional embedded player (privacy mode or account mode) and live chat that only load when you press the buttons.
-- **Time zone and language**: pick any time zone; the UI is available in Traditional Chinese, Simplified Chinese, English, Japanese and Korean (auto-selected by time zone). Song and video titles are never translated. The colour theme follows your device (dark or light) and can be changed from the menu.
-- Works on phones and desktops; no sign-in, no tracking.
+## How accurate is it?
 
-## How it works
+The radio plays a fixed list of videos on repeat, so the position at any moment can be calculated from the length of each video and one reference time. It is a **calculated schedule, not live data from YouTube**.
 
-The radio plays a fixed list of videos on endless repeat. Given the length of each video and one known reference time, the position at any moment is a simple modulo calculation done in your browser.
-This is a **calculated schedule, not live data**: playback latency, hand-recorded reference points and a few estimated durations can cause errors of a few seconds to a few minutes. Always treat YouTube itself as the source of truth.
+- The live stream itself is delayed, by a few to tens of seconds depending on your player. Use the one-tap sync above to match your own player; it is remembered in your browser.
+- A few videos exist only on the radio (marked **Radio only**); their lengths were measured by hand.
+- When the radio adds a video, the schedule may be off until it is updated (see below).
 
-Video IDs and durations come from the YouTube Data API and are refreshed automatically (GitHub Actions). Videos that only exist inside the radio (not public on the channel) have durations calibrated by hand and are marked "Radio only".
+If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTMY-Station_SongTracker/issues) with the video number (`#`) and the time you saw it.
 
-## Project layout
+## When the radio changes
 
-| File | Purpose |
+The channel is checked every day for new public videos. New ones are listed on the site as **awaiting confirmation**, with the song name guessed from the title, and are kept out of the schedule until their place in the loop is confirmed, so the times you see are never shifted by a guess. Videos that only appear on the radio cannot be detected automatically.
+
+## For developers
+
+A static site (plain HTML, CSS and JavaScript; no build step, no server).
+
+| Path | What it is |
 |---|---|
-| `index.html`, `style.css`, `app.js` | The static web app (no build step, no server) |
-| `data.json` | Videos, tracks, durations, loop length and reference time |
-| `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API |
+| `index.html`, `style.css`, `app.js` | The web app |
+| `data.json` | Videos, tracks, durations, loop length and the reference time |
+| `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
+| `tools/place_new_video.py` | Places a new video into the loop from one observed playback time |
 | `build_playlist.py` | One-off conversion of the original playlist sheet |
-| `tools/probe_station.py` | Experiment: checks whether the YouTube API reveals which video the Station is playing (it does not) |
-| `.github/workflows/refresh-data.yml` | Weekly automatic refresh with a sanity check |
+| `.github/workflows/` | Daily data refresh and the "Place new video" job |
 | `CHANGELOG.md` | What changed in each version and why |
 
-## Keeping up with new videos
-A daily GitHub Actions job refreshes durations and checks the channel for new public uploads. New ones appear in a banner on the site (and as a GitHub issue) but are **not** added to the timeline automatically, because the radio does not publish where a video sits in the loop. When a new video is seen playing on the radio, the "Place new video" workflow works out the position from that single observation. Videos on the Station that are not public cannot be detected through the API.
-
-## Run locally
+Run it locally:
 
 ```
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. To refresh the data yourself, set a `YT_API_KEY` environment variable and run `python fetch_durations.py`.
+Then open http://localhost:8000. Refreshing the data needs a YouTube Data API key in the `YT_API_KEY` environment variable: `python fetch_durations.py`.
 
-## Notes
-
-- The page asks public time servers for the current time to correct your device clock; fonts come from Google Fonts.
-- If you spot a mismatch with the real radio, please open an issue and mention the video number and the time you observed.
+The page asks public time servers for the current time to correct your device clock, and loads fonts from Google Fonts. Video information comes from the YouTube Data API.
 
 ## Full track list
 
