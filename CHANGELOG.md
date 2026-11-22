@@ -3,6 +3,11 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v45
+- One-tap sync now has two buttons, "⏱ Just switched to this one" and "⏱ Just switched to the next: …", so it works whether the page is ahead of or behind the radio (v43–v44 guessed the direction from the nearest switch, which failed when the card still showed the previous video). Differences over 3 minutes are rejected as a likely wrong button.
+- The sync tip popup has its own language menu; changing it also changes the page language.
+- In videos with several songs (concerts, compilations) the buttons switch to "this song / next song" and align on the song change, using the known track starts. Songs whose start is unknown are skipped (the next known start, or the next video, is used).
+
 ## v44
 - New videos awaiting confirmation now also appear at the bottom of "All tracks", with the song name guessed from 『』 in the title (marked as a guess) or "(unknown)". They stay out of the schedule until placed, so existing times are unaffected. `tools/place_new_video.py` uses the same guess; renaming a track in edit mode confirms it.
 - The "⏱ The radio just switched videos" button is now the first, highlighted item on the pinned card, and a sync tip pops up on entry (with "Don't show again" and a shortcut to the player).
