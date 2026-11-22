@@ -3,6 +3,10 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v43
+- New "⏱ The radio just switched videos" button on the pinned card: pressed the moment the radio changes videos, it snaps the nearest predicted switch (within 90 s) to now, so each visitor can match the page to their own player delay in one tap. Stored only in that browser, like ±1/±5. A one-line note explains the live-stream delay until the visitor has adjusted once.
+- Fix: "Export data.json" now writes the reference point the page is really using (the latest record) as `anchor`. Before, it wrote the old anchor and put the new one in an unused `effAnchor` field, so a calibration made by recording only worked in the browser that recorded it, and other devices stayed off.
+
 ## v42
 - New-video detection: the data refresh now runs daily and compares the channel's public uploads with what it has already seen. New ones go to `new_videos.json` (pending) and the site shows a banner; a GitHub issue is opened so GitHub emails the owner. The first run only records the current uploads as the baseline (no alert). Videos that are not part of the radio can be listed in `ignored_videos.json`.
 - Pending videos never touch the radio timeline: where a new video sits in the loop is not published anywhere, so guessing could shift everything after it.

@@ -58,3 +58,5 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 .dtf .ap[hidden]{display:none}
 @media(min-width:900px){body.wide main,body.wide footer{max-width:1280px}}
 li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px solid var(--acc);border-bottom:1px solid var(--line);color:var(--acc);font-weight:700;font-size:.9rem}li.nowitem b{color:var(--acc)}
+
+#stick .nudge #stk-sync{margin-left:8px}#stk-hint{font-size:.8rem;margin-top:4px}body:has(#stick .nudge) #stk-hint:empty{display:none}

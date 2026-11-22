@@ -1,0 +1,66 @@
+# Daily refresh of data.json (video durations) and detection of NEW channel uploads. Needs the Actions secret YT_API_KEY.
+name: Refresh YouTube data
+on:
+  schedule:
+    - cron: "0 3 * * *"       # every day 03:00 UTC (11:00 Taiwan time)
+  workflow_dispatch:           # can also be run by hand from the Actions page
+permissions:
+  contents: write              # commit the refreshed files
+  issues: write                # open an issue (GitHub emails you) when a new video appears
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Run fetch_durations.py (--nosearch saves quota)
+        env:
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
+        run: python fetch_durations.py --nosearch
+      - name: Safety check (durations must add up to the loop length, otherwise data.json is not committed)
+        id: safety
+        run: |
+          python - <<'PY'
+          import json, os
+          d = json.load(open("data.json", encoding="utf-8"))
+          total = sum(v["duration"] or 0 for v in d["videos"])
+          missing = [v["id"] for v in d["videos"] if not v["duration"]]
+          print("sum", total, "loop", d.get("loop"), "missing", missing)
+          ok = not missing and abs(total - d["loop"]) <= 30
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"ok={'true' if ok else 'false'}\n")
+          PY
+      - name: Open an issue for new videos
+        if: hashFiles('new_added.txt') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "New public videos appeared on the channel. They are NOT in the radio timeline yet."; echo; cat new_added.txt; echo
+            echo "When you see one of them playing on the radio, run the 'Place new video' workflow (Actions tab) with its YouTube ID and the time you saw it."
+            echo "If a video is not part of the radio, add its ID to ignored_videos.json."; } > issue.md
+          gh issue create --title "New channel video(s) detected $(date -u +%F)" --body-file issue.md
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add new_videos.json seen_uploads.json 2>/dev/null || true
+          if [ "${{ steps.safety.outputs.ok }}" = "true" ]; then
+            python - <<'PY' > /tmp/decision
+          import json, subprocess, datetime as dt
+          new = json.load(open("data.json", encoding="utf-8"))
+          old = json.loads(subprocess.check_output(["git", "show", "HEAD:data.json"]).decode("utf-8"))
+          t = lambda d: dt.datetime.fromisoformat(d.get("fetched_at") or "1970-01-01T00:00:00+00:00")
+          strip = lambda d: {k: v for k, v in d.items() if k != "fetched_at"}
+          print("commit" if strip(new) != strip(old) or (t(new) - t(old)).days >= 14 else "skip")
+          PY
+            [ "$(cat /tmp/decision)" = "commit" ] && git add data.json
+          fi
+          if ! git diff --cached --quiet; then
+            git commit -m "Auto-refresh YouTube data $(date -u +%F)"
+            git push
+          else
+            echo "nothing to commit"
+          fi
+      - name: Fail loudly if the safety check failed
+        if: steps.safety.outputs.ok != 'true'
+        run: echo "Durations look wrong (missing, or the sum differs from the loop by more than 30 s); data.json was not committed." && exit 1
