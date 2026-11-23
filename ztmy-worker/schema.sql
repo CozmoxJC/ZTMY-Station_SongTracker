@@ -1,0 +1,29 @@
+-- Run once: npx wrangler d1 execute ztmy-radio --remote --file=schema.sql
+
+-- Small key/value store for the Worker's own state (live chat id, next page token, DM channel, last alert).
+CREATE TABLE IF NOT EXISTS state (
+  k TEXT PRIMARY KEY,
+  v TEXT
+);
+
+-- Channel-owner messages. Kept for 30 days only (YouTube API policy for data read without user login).
+CREATE TABLE IF NOT EXISTS owner_messages (
+  id TEXT PRIMARY KEY,          -- YouTube message id, so the same message is never stored twice
+  published_at TEXT NOT NULL,   -- ISO time from YouTube
+  author TEXT,                  -- display name
+  text TEXT NOT NULL,           -- original message
+  tr TEXT,                      -- translations as JSON: {"zh-TW": "...", "en": "...", ...}
+  created_at INTEGER NOT NULL   -- when we stored it (ms)
+);
+CREATE INDEX IF NOT EXISTS idx_owner_published ON owner_messages (published_at);
+
+-- Anonymous "sync" reports from the website: how far a visitor had to shift the schedule.
+-- No IP, no account: only a random id generated in the visitor's browser, so one visitor is counted once.
+CREATE TABLE IF NOT EXISTS sync_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,          -- ms
+  visitor TEXT NOT NULL,        -- random id from the browser
+  video_id INTEGER,             -- which video the visitor synced on
+  offset_s INTEGER NOT NULL     -- total shift in seconds (+ = radio is later than the page)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_at ON sync_reports (at);
