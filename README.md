@@ -17,6 +17,7 @@ See what is playing right now, browse every track in the loop, and find out when
 - **Watch along**: open the radio and its live chat right on the page (privacy mode or with your YouTube account; nothing loads until you press a button).
 - **One-tap sync**: press **⏱ The radio just switched videos** the moment the radio changes videos, and the page lines up with your player.
 - **Your time zone and language**: any time zone, 12/24-hour clock; Traditional Chinese, Simplified Chinese, English, Japanese and Korean. Song and video titles stay in their original language.
+- **Owner's messages**: what the ZTMY TV channel account says in the radio's live chat, with an AI translation (kept for 30 days).
 - **Light and dark themes**, phone and desktop layouts. No sign-in and no tracking.
 
 ## How accurate is it?
@@ -33,6 +34,10 @@ If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTM
 
 The channel is checked every day for new public videos. New ones are listed on the site as **awaiting confirmation**, with the song name guessed from the title, and are kept out of the schedule until their place in the loop is confirmed, so the times you see are never shifted by a guess. Videos that only appear on the radio cannot be detected automatically.
 
+## Privacy
+
+The site has no accounts and no tracking. Your settings stay in your browser. When you press a sync button, the site sends the number of seconds you adjusted, the video number and a random id stored in your browser, so that the maintainer is alerted if the radio changes. Nothing else is sent.
+
 ## For developers
 
 A static site (plain HTML, CSS and JavaScript; no build step, no server).
@@ -45,6 +50,7 @@ A static site (plain HTML, CSS and JavaScript; no build step, no server).
 | `tools/place_new_video.py` | Places a new video into the loop from one observed playback time |
 | `build_playlist.py` | One-off conversion of the original playlist sheet |
 | `.github/workflows/` | Daily data refresh and the "Place new video" job |
+| `ztmy-worker/` | Cloudflare Worker: owner's chat messages, sync reports and the Discord bot |
 | `CHANGELOG.md` | What changed in each version and why |
 
 Run it locally:
