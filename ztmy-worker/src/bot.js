@@ -13,7 +13,7 @@ const S = {
     nextHead: "🔎 **{s}** 接下來的播出時間", playing: "▶ 現在正在播", notFound: "找不到「{q}」。可以從輸入時跳出的選單挑選歌名。",
     listHead: "📜 **電台曲目**（第 {p}/{n} 頁，從現在播的這支開始）", listMore: "下一頁：`/list page:{p}`", nowTag: "▶ 播放中",
     owner: "老闆", noOwner: "還沒有記錄到老闆的發言。（從 Worker 開始運作後才會記錄，最多保存 30 天）", unknown: "不認得這個指令。",
-    error: "暫時讀不到電台資料，請稍後再試。", approx: "這首在影片中的起點未知，顯示的是影片開始時間", unknownTrack: "（未知）",
+    error: "暫時讀不到電台資料，請稍後再試。", help: "📻 **ZTMY Radio Bot 指令**\n`/now`　現在播什麼、下一首是什麼\n`/next 歌名`　某首歌接下來的播出時間（輸入時可挑選歌名，`count` 指定次數）\n`/list`　電台曲目清單，從現在播的這支開始（`page` 換頁）\n`/recent`　老闆最近在聊天室的發言（`lang` 選翻譯語言）\n`/help`　這份說明\n-# 時間會自動顯示成你的時區；Bot 顯示離線是正常的。非官方、粉絲自製。", approx: "這首在影片中的起點未知，顯示的是影片開始時間", unknownTrack: "（未知）",
   },
   "zh-CN": {
     now: "📻 **现在播放**", next: "接着播", inSong: "当前这首", only: "电台限定", tracks: "{n} 首",
@@ -21,7 +21,7 @@ const S = {
     nextHead: "🔎 **{s}** 接下来的播出时间", playing: "▶ 正在播放", notFound: "找不到“{q}”。可以从输入时弹出的菜单选择歌名。",
     listHead: "📜 **电台曲目**（第 {p}/{n} 页，从正在播的这个开始）", listMore: "下一页：`/list page:{p}`", nowTag: "▶ 播放中",
     owner: "老板", noOwner: "还没有记录到老板的发言。（从 Worker 开始运行后才会记录，最多保存 30 天）", unknown: "不认识这个指令。",
-    error: "暂时读不到电台数据，请稍后再试。", approx: "这首在视频中的起点未知，显示的是视频开始时间", unknownTrack: "（未知）",
+    error: "暂时读不到电台数据，请稍后再试。", help: "📻 **ZTMY Radio Bot 指令**\n`/now`　现在播什么、下一首是什么\n`/next 歌名`　某首歌接下来的播出时间（输入时可选择歌名，`count` 指定次数）\n`/list`　电台曲目列表，从正在播的这个开始（`page` 换页）\n`/recent`　老板最近在聊天室的发言（`lang` 选翻译语言）\n`/help`　这份说明\n-# 时间会自动显示成你的时区；Bot 显示离线是正常的。非官方、粉丝自制。", approx: "这首在视频中的起点未知，显示的是视频开始时间", unknownTrack: "（未知）",
   },
   en: {
     now: "📻 **Now playing**", next: "Up next", inSong: "Current song", only: "Radio only", tracks: "{n} songs",
@@ -29,7 +29,7 @@ const S = {
     nextHead: "🔎 Upcoming plays of **{s}**", playing: "▶ Playing now", notFound: "No song matches “{q}”. Pick a name from the list that appears while you type.",
     listHead: "📜 **Radio tracks** (page {p}/{n}, starting from the current video)", listMore: "Next page: `/list page:{p}`", nowTag: "▶ Playing",
     owner: "Channel owner", noOwner: "No messages from the channel owner recorded yet. (Recording started when the Worker went live; messages are kept for 30 days.)", unknown: "Unknown command.",
-    error: "Could not read the radio data. Please try again later.", approx: "start of this song in the video is unknown; showing when the video starts", unknownTrack: "(unknown)",
+    error: "Could not read the radio data. Please try again later.", help: "📻 **ZTMY Radio Bot commands**\n`/now`　what is playing now and what comes next\n`/next song`　when a song plays next (pick the name while typing; `count` sets how many)\n`/list`　the track list, starting from the current video (`page` to turn pages)\n`/recent`　the channel owner's latest chat messages (`lang` picks the translation)\n`/help`　this message\n-# Times appear in your own time zone. The bot showing as offline is normal. Unofficial, fan-made.", approx: "start of this song in the video is unknown; showing when the video starts", unknownTrack: "(unknown)",
   },
   ja: {
     now: "📻 **再生中**", next: "次", inSong: "いまの曲", only: "ラジオ限定", tracks: "{n} 曲",
@@ -37,7 +37,7 @@ const S = {
     nextHead: "🔎 **{s}** の次の放送時刻", playing: "▶ いま再生中", notFound: "「{q}」は見つかりませんでした。入力中に出る候補から選んでください。",
     listHead: "📜 **ラジオの曲目**（{p}/{n} ページ、いまの動画から）", listMore: "次のページ：`/list page:{p}`", nowTag: "▶ 再生中",
     owner: "チャンネル主", noOwner: "チャンネル主の発言はまだ記録されていません。（Worker の稼働開始から記録、保存は最大 30 日）", unknown: "不明なコマンドです。",
-    error: "ラジオのデータを読み込めませんでした。しばらくしてからお試しください。", approx: "動画内でこの曲が始まる位置は不明のため、動画の開始時刻です", unknownTrack: "（不明）",
+    error: "ラジオのデータを読み込めませんでした。しばらくしてからお試しください。", help: "📻 **ZTMY Radio Bot コマンド**\n`/now`　いま流れている曲と次の曲\n`/next 曲名`　曲が次に流れる時刻（入力中に曲名を選択、`count` で回数）\n`/list`　いまの動画から始まる曲目（`page` でページ切替）\n`/recent`　チャンネル主の最近のチャット発言（`lang` で翻訳言語）\n`/help`　この説明\n-# 時刻はあなたのタイムゾーンで表示されます。Bot がオフライン表示なのは正常です。非公式のファンメイドです。", approx: "動画内でこの曲が始まる位置は不明のため、動画の開始時刻です", unknownTrack: "（不明）",
   },
   ko: {
     now: "📻 **지금 재생 중**", next: "다음", inSong: "지금 곡", only: "라디오 한정", tracks: "{n}곡",
@@ -45,7 +45,7 @@ const S = {
     nextHead: "🔎 **{s}** 다음 방송 시간", playing: "▶ 지금 재생 중", notFound: "\"{q}\"와(과) 일치하는 곡이 없습니다. 입력할 때 나오는 목록에서 골라 주세요.",
     listHead: "📜 **라디오 곡 목록** ({p}/{n} 페이지, 지금 영상부터)", listMore: "다음 페이지: `/list page:{p}`", nowTag: "▶ 재생 중",
     owner: "채널 주인", noOwner: "아직 기록된 채널 주인의 발언이 없습니다. (Worker 가동 후부터 기록하며 최대 30일 보관)", unknown: "알 수 없는 명령어입니다.",
-    error: "라디오 데이터를 읽지 못했습니다. 잠시 후 다시 시도해 주세요.", approx: "영상 안에서 이 곡의 시작 위치를 몰라 영상 시작 시간을 표시합니다", unknownTrack: "(알 수 없음)",
+    error: "라디오 데이터를 읽지 못했습니다. 잠시 후 다시 시도해 주세요.", help: "📻 **ZTMY Radio Bot 명령어**\n`/now`　지금 나오는 곡과 다음 곡\n`/next 곡이름`　곡이 다음에 나오는 시간 (입력 중 곡 이름 선택, `count`로 횟수)\n`/list`　지금 영상부터 시작하는 곡 목록 (`page`로 페이지 이동)\n`/recent`　채널 주인의 최근 채팅 발언 (`lang`으로 번역 언어)\n`/help`　이 안내\n-# 시간은 내 시간대로 표시됩니다. Bot이 오프라인으로 보이는 것은 정상입니다. 비공식 팬 제작.", approx: "영상 안에서 이 곡의 시작 위치를 몰라 영상 시작 시간을 표시합니다", unknownTrack: "(알 수 없음)",
   },
 };
 

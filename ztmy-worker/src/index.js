@@ -13,6 +13,8 @@
 // Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY
 // Settings: see [vars] in wrangler.toml
 
+import { langOf, t as tr_, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
+
 const DAY = 86400000;
 const LANGS = ["zh-TW", "zh-CN", "en", "ja", "ko"];
 
@@ -69,7 +71,9 @@ async function pollChat(env) {
     throw new Error(`liveChat/messages ${r.status}: ${(await r.text()).slice(0, 300)}`);
   }
   const data = await r.json();
-  const owner = (data.items || []).filter(m => m.authorDetails && m.authorDetails.isChatOwner && m.snippet && m.snippet.displayMessage);
+  // The channel account itself (isChatOwner), plus any extra accounts listed in WATCH_CHANNEL_IDS (e.g. a member's personal account).
+  const extra = new Set((env.WATCH_CHANNEL_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
+  const owner = (data.items || []).filter(m => m.authorDetails && (m.authorDetails.isChatOwner || extra.has(m.authorDetails.channelId)) && m.snippet && m.snippet.displayMessage);
   for (const m of owner) {
     // INSERT OR IGNORE + the YouTube id as primary key: a message already stored is skipped (changes === 0).
     const res = await env.DB.prepare("INSERT OR IGNORE INTO owner_messages (id, published_at, author, text, created_at) VALUES (?, ?, ?, ?, ?)")
@@ -86,7 +90,7 @@ async function pollChat(env) {
 async function findLiveChatId(env) {
   const q = new URLSearchParams({ part: "liveStreamingDetails", id: env.VIDEO_ID, key: env.YT_API_KEY });
   const r = await fetch(`${yt(env)}/videos?${q}`);
-  if (!r.ok) throw new Error(`videos ${r.status}`);
+  if (!r.ok) throw new Error(`videos ${r.status}: ${(await r.text()).slice(0, 300)}`);   // YouTube explains the reason in the body
   const v = (await r.json()).items?.[0];
   return v?.liveStreamingDetails?.activeLiveChatId || null;
 }
@@ -139,9 +143,10 @@ async function dm(env, content) {
   await discord(env, `/channels/${ch}/messages`, { content: content.slice(0, 2000) });
 }
 
+// <t:unix:f> is a Discord timestamp: each reader sees it in their own time zone.
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
-  const t = new Date(publishedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
-  const lines = [`📢 **${author || "頻道主"}** (${t})`, `> ${text}`];
+  const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
+  const lines = [`📢 **${author || "老闆"}** ${t}`, `> ${text}`];
   if (tr && tr[lang] && tr[lang] !== text) lines.push(`🌐 ${tr[lang]}`);
   return lines.join("\n");
 }
@@ -152,15 +157,28 @@ async function interactions(request, env) {
   if (!ok) return new Response("Bad signature", { status: 401 });   // Discord requires rejecting unsigned requests
   const i = JSON.parse(body);
   if (i.type === 1) return json({ type: 1 });   // PING when you save the Interactions Endpoint URL
-  if (i.type === 2 && i.data.name === "recent") {
-    const lang = (i.data.options || []).find(o => o.name === "lang")?.value || "zh-TW";
-    const rows = await recentOwnerMessages(env, 30, 5);
-    const content = rows.length
-      ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n")
-      : "最近 30 天頻道主沒有在聊天室發言。";
-    return json({ type: 4, data: { content: content.slice(0, 2000) } });
+  const L = langOf(i), opt = name => (i.data.options || []).find(o => o.name === name)?.value;   // L: the user's Discord language
+  const reply = content => json({ type: 4, data: { content: String(content).slice(0, 2000) } });
+  try {
+    // Autocomplete (type 4): Discord asks for song choices while the user types /next
+    if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || "")) } });
+    if (i.type !== 2) return reply(tr_(L, "unknown"));
+    switch (i.data.name) {
+      case "help": return reply(tr_(L, "help"));
+      case "now": return reply(await cmdNow(env, L));
+      case "next": return reply(await cmdNext(env, L, String(opt("song") || ""), Math.min(10, Math.max(1, opt("count") || 3))));
+      case "list": return reply(await cmdList(env, L, opt("page") || 1));
+      case "recent": {
+        const lang = opt("lang") || L;   // translation language: the option, otherwise the user's language
+        const rows = await recentOwnerMessages(env, 30, 5);
+        return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : tr_(L, "noOwner"));
+      }
+      default: return reply(tr_(L, "unknown"));
+    }
+  } catch (e) {
+    console.error("interaction failed:", e && e.stack || e);
+    return reply(tr_(L, "error"));
   }
-  return json({ type: 4, data: { content: "不認得這個指令。" } });
 }
 
 // Discord signs every request with Ed25519; we check it with the app's public key.
