@@ -1,52 +1,22 @@
-// Registers the slash commands (/now, /next, /list, /recent) with Discord. Run once (and again only if you change the command):
+// Registers the /recent slash command with Discord. Run once (and again only if you change the command):
 //   PowerShell:  $env:DISCORD_TOKEN="your bot token"; node register-commands.mjs
 // The token is read from the environment so it never ends up in a file.
 const APP_ID = "1574418270784590005";
 const token = process.env.DISCORD_TOKEN;
 if (!token) { console.error("Set DISCORD_TOKEN first (see the comment at the top)."); process.exit(1); }
 
-// description_localizations: Discord shows the description in each user's own language.
-const loc = (zhTW, zhCN, ja, ko) => ({ "zh-TW": zhTW, "zh-CN": zhCN, ja, ko });
-const commands = [
-  {
-    name: "now",
-    description: "What ZTMY TV is playing now, and what comes next",
-    description_localizations: loc("ZTMY TV 現在播什麼、下一首是什麼", "ZTMY TV 现在播什么、下一首是什么", "ZTMY TV でいま流れている曲と次の曲", "ZTMY TV에서 지금 나오는 곡과 다음 곡"),
-  },
-  {
-    name: "next",
-    description: "When a song plays next on ZTMY TV",
-    description_localizations: loc("某首歌下一次在 ZTMY TV 播出的時間", "某首歌下一次在 ZTMY TV 播出的时间", "曲が次に ZTMY TV で流れる時刻", "곡이 다음에 ZTMY TV에서 나오는 시간"),
-    options: [
-      { name: "song", description: "Song name (pick from the list while typing)", type: 3, required: true, autocomplete: true,
-        description_localizations: loc("歌名（輸入時從選單挑選）", "歌名（输入时从菜单选择）", "曲名（入力中の候補から選択）", "곡 이름(입력 중 목록에서 선택)") },
-      { name: "count", description: "How many times to show (1–10, default 3)", type: 4, required: false, min_value: 1, max_value: 10,
-        description_localizations: loc("顯示幾次（1～10，預設 3）", "显示几次（1～10，默认 3）", "表示する回数（1～10、既定 3）", "표시할 횟수(1~10, 기본 3)") },
+const commands = [{
+  name: "recent",
+  description: "Latest messages from the ZTMY TV channel owner (last 30 days)",
+  description_localizations: { "zh-TW": "ZTMY TV 頻道主最近的發言（30 天內）", "zh-CN": "ZTMY TV 频道主最近的发言（30 天内）", ja: "ZTMY TV チャンネル主の最近の発言（30日以内）", ko: "ZTMY TV 채널 주인의 최근 발언(30일 이내)" },
+  options: [{
+    name: "lang", description: "Translation language", type: 3, required: false,
+    choices: [
+      { name: "繁體中文", value: "zh-TW" }, { name: "简体中文", value: "zh-CN" }, { name: "English", value: "en" },
+      { name: "日本語", value: "ja" }, { name: "한국어", value: "ko" },
     ],
-  },
-  {
-    name: "list",
-    description: "The radio's track list, starting from the current video",
-    description_localizations: loc("電台曲目清單，從現在播的這支開始", "电台曲目列表，从正在播的这个开始", "いまの動画から始まるラジオの曲目", "지금 영상부터 시작하는 라디오 곡 목록"),
-    options: [
-      { name: "page", description: "Page number", type: 4, required: false, min_value: 1,
-        description_localizations: loc("頁碼", "页码", "ページ番号", "페이지 번호") },
-    ],
-  },
-  {
-    name: "recent",
-    description: "Latest messages from the ZTMY TV channel owner (kept 30 days)",
-    description_localizations: loc("老闆最近在 ZTMY TV 聊天室的發言", "老板最近在 ZTMY TV 聊天室的发言", "ZTMY TV チャンネル主の最近の発言（30日以内）", "ZTMY TV 채널 주인의 최근 발언(30일 이내)"),
-    options: [{
-      name: "lang", description: "Translation language", type: 3, required: false,
-      description_localizations: loc("翻譯語言", "翻译语言", "翻訳の言語", "번역 언어"),
-      choices: [
-        { name: "繁體中文", value: "zh-TW" }, { name: "简体中文", value: "zh-CN" }, { name: "English", value: "en" },
-        { name: "日本語", value: "ja" }, { name: "한국어", value: "ko" },
-      ],
-    }],
-  },
-];
+  }],
+}];
 
 const r = await fetch(`https://discord.com/api/v10/applications/${APP_ID}/commands`, {
   method: "PUT",   // PUT replaces the whole command list with this one

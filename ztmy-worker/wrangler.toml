@@ -11,7 +11,7 @@ crons = ["* * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "ztmy-radio"
-database_id = "e0601445-3970-4cad-a4ee-50951a2be08a"
+database_id = "PASTE-YOUR-DATABASE-ID-HERE"
 
 # Public settings (not secrets). Secrets (YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY) are set with `npx wrangler secret put`.
 [vars]
