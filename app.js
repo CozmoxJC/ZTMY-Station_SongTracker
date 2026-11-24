@@ -532,8 +532,10 @@ const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^R
 let EDIT = false, NEWV = [];   // NEWV: new channel videos not yet placed in the loop (new_videos.json)
 function calcEdit() {
   if (location.hash === "#edit") localStorage.setItem("ztmy_edit", "1");
-  if (location.hash === "#view") localStorage.removeItem("ztmy_edit");
-  EDIT = ["localhost", "127.0.0.1"].includes(location.hostname) || localStorage.getItem("ztmy_edit") === "1";
+  if (location.hash === "#view") localStorage.setItem("ztmy_edit", "0");
+  // On localhost the page opens in edit mode unless #view / "Leave edit mode" stored "0" (to test what visitors see)
+  const ed = localStorage.getItem("ztmy_edit");
+  EDIT = ed === "1" || (["localhost", "127.0.0.1"].includes(location.hostname) && ed !== "0");
   document.querySelectorAll(".edit-only").forEach(b => b.hidden = !EDIT);
 }
 const $ = id => document.getElementById(id);
@@ -1058,7 +1060,7 @@ async function main() {
   // "The radio is playing this one now": copies the time and opens the workflow that places the video in the loop
   $("banner").addEventListener("click", e => { const b = e.target.closest("button[data-newv]"); if (!b) return; const t = new Date().toISOString();
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.resolve()).catch(() => {}); window.open("https://github.com/CozmoxJC/ZTMY-Station_SongTracker/actions/workflows/place-new-video.yml", "_blank", "noopener"); alert(T("已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。", { t, id: b.dataset.newv })); });
-  $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.removeItem("ztmy_edit"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
+  $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.setItem("ztmy_edit", "0"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
   // Floating "back to top" button, shown after scrolling down
   const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); document.body.appendChild(tp);
   tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });

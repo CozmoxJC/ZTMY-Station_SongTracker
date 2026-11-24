@@ -10,12 +10,14 @@
 //  4. GET /api/owner-messages: the last 30 days of owner messages for the website.
 //  5. Once an hour: deletes owner messages older than 30 days and sync reports older than 7 days.
 //
-// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY
+// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional)
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
+import { loadRadio } from "./radio.js";
 
 const DAY = 86400000;
+const TR_NAME = { gemini: "Gemini", deepl: "DeepL", "workers-ai": "Workers AI" };   // shown next to a translation
 const LANGS = ["zh-TW", "zh-CN", "en", "ja", "ko"];
 
 // Base URLs can be overridden in tests (env.YT_BASE etc.); in production the real services are used.
@@ -102,41 +104,140 @@ async function findLiveChatId(env) {
 // ============================================================================================
 // 2. Translation (Gemini). Returns {"zh-TW": ..., ...} or null; a failed translation never blocks storing/notifying.
 // ============================================================================================
+// Translation chain: TRANSLATORS lists the services in order (default "deepl,gemini,workers-ai"); a service without its
+// key / binding is skipped, and the next one is tried when one fails. The result records which service made it ("_by").
 async function translate(env, text) {
-  if (!env.GEMINI_API_KEY) return null;
-  const prompt = `Translate this live-chat message by the Japanese band ZUTOMAYO into Traditional Chinese (Taiwan), Simplified Chinese, English, Japanese and Korean.
-Keep emoji, names and song titles as they are. If the message is already in a target language, copy it unchanged for that language.
+  const chain = String(env.TRANSLATORS || "deepl,gemini,workers-ai").split(",").map(x => x.trim()).filter(Boolean);
+  const services = { gemini: viaGemini, deepl: viaDeepL, "workers-ai": viaWorkersAI };
+  const titles = await songTitlesIn(env, text);   // song titles in the message, kept untranslated
+  for (const name of chain) {
+    const fn = services[name];
+    if (!fn) continue;
+    try {
+      const out = await fn(env, text, titles);
+      if (out === undefined) continue;   // not configured
+      if (LANGS.every(l => typeof out[l] === "string" && out[l])) return { ...out, _by: name };
+      throw new Error("incomplete result");
+    } catch (e) {
+      console.error(`translate failed (${name}):`, e.message || e);
+    }
+  }
+  return null;
+}
+
+// Song titles from the site's data.json (known_songs) that appear in the message. Titles of 3+ characters are matched
+// anywhere; shorter ones (e.g. 正義, 残機) only inside quotes, since they are also ordinary words.
+async function songTitlesIn(env, text) {
+  try {
+    const songs = (await loadRadio(env)).D.known_songs || [];
+    return songs.filter(s => s.length >= 3 ? text.includes(s) : ["『" + s + "』", "「" + s + "」"].some(q => text.includes(q)))
+      .sort((a, b) => b.length - a.length);
+  } catch (e) {
+    return [];
+  }
+}
+
+const PROMPT = (text, titles = []) => `Translate this live-chat message by the Japanese band ZUTOMAYO into Traditional Chinese (Taiwan), Simplified Chinese, English, Japanese and Korean.
+It was posted by the band in the chat of their 24/7 radio stream, talking to the viewers.
+Keep emoji, names and song titles as they are. If the message is already in a target language, copy it unchanged for that language.${titles.length ? `
+These are ZUTOMAYO song titles: keep them exactly as written, in quotes in the translations: ${titles.join(", ")}` : ""}
 Reply with JSON only, keys exactly: ${LANGS.join(", ")}.
 
 Message:
 ${text}`;
-  // GEMINI_MODEL may list several models, comma-separated: the next one is tried when one fails.
-  // Free models are often briefly overloaded (503) or rate limited (429), so each gets one more try after 2 s.
+// The JSON object inside a model's reply. Reasoning models may first write <think>…</think>: that part is dropped.
+const pickJson = s => { const t = String(s).replace(/<think>[\s\S]*?<\/think>/g, ""); return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); };
+
+// Gemini: GEMINI_MODEL may list several models (comma-separated). Free models are often briefly overloaded (503) or
+// rate limited (429), so each gets one more try after 2 s.
+async function viaGemini(env, text, titles) {
+  if (!env.GEMINI_API_KEY) return undefined;
   const models = String(env.GEMINI_MODEL || "").split(",").map(x => x.trim()).filter(Boolean);
+  let last;
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const r = await fetch(`${gemini(env)}/models/${model}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } }),
-        });
-        if (!r.ok) {
-          const err = new Error(`gemini ${model} ${r.status}: ${(await r.text()).slice(0, 200)}`);
-          err.retry = r.status === 503 || r.status === 429 || r.status >= 500;
-          throw err;
-        }
+      const r = await fetch(`${gemini(env)}/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ parts: [{ text: PROMPT(text, titles) }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } }),
+      });
+      if (r.ok) {
         const parts = (await r.json()).candidates[0].content.parts.filter(x => !x.thought && x.text);   // skip "thinking" parts if any
-        const out = JSON.parse(parts[parts.length - 1].text);
-        return Object.fromEntries(LANGS.filter(l => typeof out[l] === "string").map(l => [l, out[l]]));
-      } catch (e) {
-        console.error("translate failed:", e.message || e);
-        if (!e.retry) break;   // not an overload: no point retrying this model
-        if (attempt === 0) await new Promise(res => setTimeout(res, 2000));
+        return pickJson(parts[parts.length - 1].text);
       }
+      last = new Error(`gemini ${model} ${r.status}: ${(await r.text()).slice(0, 160)}`);
+      console.error(last.message);
+      if (!(r.status === 429 || r.status >= 500)) break;   // not an overload: try the next model
+      if (attempt === 0) await new Promise(res => setTimeout(res, 2000));
     }
   }
-  return null;
+  throw last || new Error("no GEMINI_MODEL set");
+}
+
+// DeepL API Free: one request per target language. Song titles are wrapped in <keep> tags that DeepL leaves untranslated
+// (tag_handling xml + ignore_tags) and, when the message has no quotes around them, in 『』 so DeepL reads them as a name.
+// `context` tells DeepL who wrote the message and which words are song titles (it is not translated itself).
+// A target in the message's own language reuses the original.
+const DEEPL_TARGET = { "zh-TW": "ZH-HANT", "zh-CN": "ZH-HANS", en: "EN-US", ja: "JA", ko: "KO" };
+const xmlEsc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const xmlUnesc = s => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+function protectTitles(text, titles) {
+  let x = xmlEsc(text);
+  titles.forEach((t, n) => { x = x.split(xmlEsc(t)).join(`\u0000${n}\u0000`); });   // longest first, no overlaps
+  return x.replace(/(.?)\u0000(\d+)\u0000(.?)/gu, (_, a, n, b) => {
+    const quoted = /[『「〈《"“]/.test(a) && /[』」〉》"”]/.test(b);
+    return a + (quoted ? "" : "『") + `<keep>${xmlEsc(titles[+n])}</keep>` + (quoted ? "" : "』") + b;
+  });
+}
+function restoreTitles(x, lang, titles) {
+  let s = xmlUnesc(x.replace(/<\/?keep>/g, ""));
+  if (lang === "en") titles.forEach(t => { s = s.split(`『${t}』`).join(`“${t}”`).split(`「${t}」`).join(`“${t}”`); });   // English quotes
+  return s;
+}
+async function viaDeepL(env, text, titles = []) {
+  if (!env.DEEPL_API_KEY) return undefined;
+  const base = env.DEEPL_BASE || "https://api-free.deepl.com/v2";
+  const context = "Posted by the Japanese band ZUTOMAYO in the live chat of their 24/7 radio stream, talking to the viewers." +
+    (titles.length ? ` ${titles.map(t => `『${t}』`).join("")} ${titles.length > 1 ? "are ZUTOMAYO song titles" : "is a ZUTOMAYO song title"}.` : "");
+  const body = titles.length ? { text: [protectTitles(text, titles)], tag_handling: "xml", ignore_tags: ["keep"], context } : { text: [text], context };
+  const out = {};
+  let source = null;
+  for (const l of LANGS) {
+    if (source && source === DEEPL_TARGET[l].slice(0, 2)) { out[l] = text; continue; }   // e.g. Japanese message -> ja is the original
+    const r = await fetch(`${base}/translate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `DeepL-Auth-Key ${env.DEEPL_API_KEY}` },
+      body: JSON.stringify({ ...body, target_lang: DEEPL_TARGET[l] }),
+    });
+    if (!r.ok) throw new Error(`deepl ${l} ${r.status}: ${(await r.text()).slice(0, 160)}`);
+    const tr = (await r.json()).translations[0];
+    source = source || (tr.detected_source_language || "").slice(0, 2).toUpperCase();
+    out[l] = titles.length ? restoreTitles(tr.text, l, titles) : tr.text;
+  }
+  return out;
+}
+
+// Workers AI (Cloudflare's own models, in this account): needs the [ai] binding and WORKERS_AI_MODEL in wrangler.toml.
+// WORKERS_AI_MODEL may list several models, comma-separated: the next one is tried when one fails.
+async function viaWorkersAI(env, text, titles) {
+  const models = String(env.WORKERS_AI_MODEL || "").split(",").map(x => x.trim()).filter(Boolean);
+  if (!env.AI || !models.length) return undefined;
+  let last;
+  for (const model of models) {
+    try {
+      const r = await env.AI.run(model, { messages: [
+        { role: "system", content: "You are a precise translator. Reply with a single JSON object and nothing else." },
+        { role: "user", content: PROMPT(text, titles) },
+      ] });
+      // Models answer in one of two shapes: { response } or OpenAI-style { choices: [{ message: { content } }] }
+      const reply = typeof r === "string" ? r : r.response ?? r.choices?.[0]?.message?.content;
+      return typeof reply === "object" ? reply : pickJson(reply);
+    } catch (e) {
+      last = new Error(`workers-ai ${model}: ${e.message || e}`);
+      console.error(last.message);
+    }
+  }
+  throw last;
 }
 
 // Messages made only of emoji / YouTube emoji codes (":face-red-heart-shape:") have nothing to translate.
@@ -144,12 +245,13 @@ function needsTranslation(text) {
   return /[\p{L}\p{N}]/u.test(text.replace(/:[a-z0-9_-]+:/gi, ""));
 }
 
-// Owner messages whose translation failed (e.g. the model was overloaded): try again each minute, up to 10 times,
-// and add the translation to the DM that was already sent.
+// Owner messages whose translation failed (every service down or overloaded): try again with growing gaps
+// (1, 2, 5, 10, 20, 30 min, 1, 2, 4, 8, 12, 24 h after the message), and add the translation to the DM already sent.
+const RETRY_AFTER_MIN = [1, 2, 5, 10, 20, 30, 60, 120, 240, 480, 720, 1440];
 async function retryTranslations(env) {
-  const { results } = await env.DB.prepare("SELECT id, published_at, author, text, dm_msg FROM owner_messages WHERE tr IS NULL AND tr_tries < 10 AND created_at > ? ORDER BY created_at LIMIT 3")
-    .bind(Date.now() - DAY).all();
-  for (const m of results) {
+  const { results } = await env.DB.prepare("SELECT id, published_at, author, text, dm_msg, tr_tries, created_at FROM owner_messages WHERE tr IS NULL AND tr_tries < ? AND created_at > ? ORDER BY created_at LIMIT 10")
+    .bind(RETRY_AFTER_MIN.length, Date.now() - 2 * DAY).all();
+  for (const m of results.filter(m => Date.now() - m.created_at >= RETRY_AFTER_MIN[m.tr_tries] * 60000).slice(0, 3)) {
     const tr = await translate(env, m.text);
     if (!tr) { await env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run(); continue; }
     await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
@@ -184,10 +286,15 @@ async function editDm(env, messageId, content) {
 }
 
 // <t:unix:f> is a Discord timestamp: each reader sees it in their own time zone.
+// Layout: the original in large bold (quote block), the translation underneath in Discord's small grey subtext (-#).
+const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
-  const lines = [`📢 **${author || "老闆"}** ${t}`, `> ${text}`];
-  if (tr && tr[lang] && tr[lang] !== text) lines.push(`🌐 ${tr[lang]}`);
+  const lines = [`📢 ${mdEsc(author || "老闆")}　${t}`, ...String(text).split("\n").map(x => `> ## ${mdEsc(x)}`)];
+  if (tr && tr[lang] && tr[lang] !== text) {
+    const by = tr._by ? `（${TR_NAME[tr._by] || tr._by}）` : "";
+    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`-# 🌐 ${mdEsc(x)}${k === a.length - 1 ? `　${by}` : ""}`));
+  }
   return lines.join("\n");
 }
 

@@ -6,6 +6,7 @@
 ## v47
 - New "Owner's messages" tab: messages the ZTMY TV channel account posts in the radio's live chat, with an AI translation in the page language. Recorded by the Cloudflare Worker in `ztmy-worker/` and kept for 30 days (YouTube API policy).
 - The sync buttons now report, anonymously, how far the visitor had to shift the schedule (seconds and video number, plus a random browser id so one visitor counts once; no personal data). When several visitors need the same large shift, the Worker alerts the maintainer that the radio may have changed. Visitors in edit mode or with their own records do not report. The sync tip says so.
+- On localhost the page can now be switched to visitor mode (`#view` or "Leave edit mode"), to test what visitors see.
 - Navigation buttons keep their labels on one line and wrap as a row when space runs out.
 
 ## v46
