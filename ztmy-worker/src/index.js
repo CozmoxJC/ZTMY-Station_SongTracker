@@ -290,7 +290,7 @@ async function editDm(env, messageId, content) {
 const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
-  const lines = [`📢 ${mdEsc(author || "老闆")}　${t}`, ...String(text).split("\n").map(x => `> ## ${mdEsc(x)}`)];
+  const lines = [`📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").map(x => `> ## ${mdEsc(x)}`)];
   if (tr && tr[lang] && tr[lang] !== text) {
     const by = tr._by ? `（${TR_NAME[tr._by] || tr._by}）` : "";
     String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`-# 🌐 ${mdEsc(x)}${k === a.length - 1 ? `　${by}` : ""}`));

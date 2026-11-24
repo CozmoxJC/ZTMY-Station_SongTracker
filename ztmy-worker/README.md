@@ -2,7 +2,7 @@
 
 A Cloudflare Worker (with a D1 database) that runs next to the static site:
 
-- Every minute it reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel owner**. Each one is translated (Gemini), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM. Other viewers' messages are never stored.
+- Every minute it reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel account (ACAね)**. Each one is translated (Gemini), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM. Other viewers' messages are never stored.
 - Discord slash commands, answered in each user's Discord language, with times shown in each reader's own time zone:
   - **/now**: what the radio is playing now and what comes next
   - **/next song:** when a song plays next (song names autocomplete while typing)

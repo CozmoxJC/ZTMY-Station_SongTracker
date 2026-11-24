@@ -40,8 +40,8 @@ const commands = [
   },
   {
     name: "recent",
-    description: "Latest messages from the ZTMY TV channel owner (kept 30 days)",
-    description_localizations: loc("老闆最近在 ZTMY TV 聊天室的發言", "老板最近在 ZTMY TV 聊天室的发言", "ZTMY TV チャンネル主の最近の発言（30日以内）", "ZTMY TV 채널 주인의 최근 발언(30일 이내)"),
+    description: "ACAね in chat: her latest messages in the ZTMY TV chat (kept 30 days)",
+    description_localizations: loc("ACAね in chat：ZTMY TV 聊天室最近的發言", "ACAね in chat：ZTMY TV 聊天室最近的发言", "ACAね in chat：ZTMY TV チャットでの最近の発言（30日以内）", "ACAね in chat: ZTMY TV 채팅의 최근 발언(30일 이내)"),
     options: [{
       name: "lang", description: "Translation language", type: 3, required: false,
       description_localizations: loc("翻譯語言", "翻译语言", "翻訳の言語", "번역 언어"),
