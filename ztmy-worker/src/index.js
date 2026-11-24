@@ -15,6 +15,7 @@
 
 import { langOf, t as tr_, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
 import { loadRadio } from "./radio.js";
+import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
 const DAY = 86400000;
 const TR_NAME = { gemini: "Gemini", deepl: "DeepL", "workers-ai": "Workers AI" };   // shown next to a translation
@@ -31,8 +32,8 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return cors(env, new Response(null, { status: 204 }), request);
     if (url.pathname === "/interactions" && request.method === "POST") return interactions(request, env);
-    if (url.pathname === "/api/owner-messages" && request.method === "GET") return cors(env, json(await recentOwnerMessages(env, 30, 100)), request);
     if (url.pathname === "/api/sync" && request.method === "POST") return cors(env, await saveSync(request, env), request);
+    if (url.pathname.startsWith("/api") && request.method === "GET") return publicApi(url, env);
     if (url.pathname === "/") return new Response("ZTMY TV helper is running.");
     return new Response("Not found", { status: 404 });
   },
@@ -444,7 +445,37 @@ async function setState(env, k, v) {
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 }
-// CORS: lets only the website (SITE_ORIGIN) call the API from a browser.
+// Public read-only API: any website or program may call it (CORS *). Short caching keeps repeated calls cheap.
+async function publicApi(url, env) {
+  const q = name => (url.searchParams.get(name) || "").trim();
+  const out = (body, status = 200, maxAge = 15) => {
+    const r = json(body, status);
+    r.headers.set("Access-Control-Allow-Origin", "*");
+    r.headers.set("Cache-Control", `public, max-age=${maxAge}`);
+    return r;
+  };
+  try {
+    switch (url.pathname.replace(/\/+$/, "")) {
+      case "/api": return out(API_INDEX, 200, 3600);
+      case "/api/now": return out(await apiNow(env));
+      case "/api/next": {
+        if (!q("song")) return out({ error: "missing ?song=" }, 400);
+        const count = Math.min(10, Math.max(1, parseInt(q("count"), 10) || 3));
+        const r = await apiNext(env, q("song"), count);
+        return r ? out(r) : out({ error: "no song matches", query: q("song") }, 404);
+      }
+      case "/api/songs": return out(await apiSongs(env, q("q")), 200, 300);
+      case "/api/list": return out(await apiList(env), 200, 60);
+      case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
+      default: return out({ error: "unknown endpoint", see: "/api" }, 404, 3600);
+    }
+  } catch (e) {
+    console.error("api failed:", e && e.stack || e);
+    return out({ error: "could not read the radio data, try again later" }, 503, 0);
+  }
+}
+
+// CORS for the site-only endpoint (/api/sync): lets only the website (SITE_ORIGIN) call it from a browser.
 // SITE_ORIGIN may list several origins, comma-separated (e.g. the site plus http://localhost:8000 for local testing).
 function cors(env, res, request) {
   const h = new Headers(res.headers), allowed = (env.SITE_ORIGIN || "").split(",").map(x => x.trim()), origin = request && request.headers.get("Origin");
