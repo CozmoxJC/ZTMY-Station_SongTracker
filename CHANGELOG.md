@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v47
+- New "ACAね in chat" tab (the same name in every language): messages the ZTMY TV channel account posts in the radio's live chat, with an AI translation in the page language. Recorded by the Cloudflare Worker in `ztmy-worker/` and kept for 30 days (YouTube API policy).
+- The sync buttons now report, anonymously, how far the visitor had to shift the schedule (seconds and video number, plus a random browser id so one visitor counts once; no personal data). When several visitors need the same large shift, the Worker alerts the maintainer that the radio may have changed. Visitors in edit mode or with their own records do not report. The sync tip says so.
+- Sync reports are counted once per network: the Worker stores a one-way, daily-changing network code (never the IP address) so one person cannot pose as several visitors, and the alert lists what it is based on (each shift, report times, videos). The privacy notes say so.
+- Privacy notes shortened across the page (player modes, chat, footer, sync tip, ACAね in chat) and in the README; translations are labelled "machine translation".
+- On localhost the page can now be switched to visitor mode (`#view` or "Leave edit mode"), to test what visitors see.
+- Navigation buttons keep their labels on one line and wrap as a row when space runs out.
+
 ## v46
 - The language menu in the sync tip is now labelled "🌐 Language" (in every UI language) and sits on its own line, so it is recognisable as a language switch.
 - Removed a stray space between sentences in the Chinese and Japanese sync texts.

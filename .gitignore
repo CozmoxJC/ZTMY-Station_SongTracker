@@ -16,3 +16,6 @@ station_log.csv
 History/
 ztmy-records.json
 *-app.js.txt
+
+# Files downloaded from Claude (zips, copies); not part of the project
+Claude outputs/
