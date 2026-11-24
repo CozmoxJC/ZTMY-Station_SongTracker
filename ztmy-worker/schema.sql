@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   published_at TEXT NOT NULL,   -- ISO time from YouTube
   author TEXT,                  -- display name
   text TEXT NOT NULL,           -- original message
-  tr TEXT,                      -- translations as JSON: {"zh-TW": "...", "en": "...", ...}
+  tr TEXT,                      -- translations as JSON: {"zh-TW": "...", "en": "...", ...}; {} = nothing to translate
+  tr_tries INTEGER DEFAULT 0,   -- failed translation attempts (retried each minute, up to 10)
+  dm_msg TEXT,                  -- id of the Discord DM about this message, so a late translation can be added to it
   created_at INTEGER NOT NULL   -- when we stored it (ms)
 );
 CREATE INDEX IF NOT EXISTS idx_owner_published ON owner_messages (published_at);
