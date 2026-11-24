@@ -10,7 +10,7 @@
 //  4. GET /api/owner-messages: the last 30 days of owner messages for the website.
 //  5. Once an hour: deletes owner messages older than 30 days and sync reports older than 7 days.
 //
-// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional)
+// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional), SYNC_SALT (optional)
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
@@ -355,13 +355,24 @@ async function saveSync(request, env) {
   try { b = await request.json(); } catch (e) { return json({ error: "bad json" }, 400); }
   const visitor = String(b.visitor || "").slice(0, 40), offset = Math.round(Number(b.offset)), video = Number.isInteger(b.video) ? b.video : null;
   if (!/^[A-Za-z0-9-]{8,40}$/.test(visitor) || !Number.isFinite(offset) || Math.abs(offset) > 6 * 3600) return json({ error: "bad data" }, 400);
-  // Simple spam guard: at most 60 reports per minute in total, and one per visitor per minute.
-  const minAgo = Date.now() - 60000;
+  // Spam guard: at most 60 reports per minute in total, and one per visitor and one per network per minute.
+  const net = await netTag(env, request), minAgo = Date.now() - 60000;
   const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM sync_reports WHERE at > ?").bind(minAgo).first();
-  const { m } = await env.DB.prepare("SELECT COUNT(*) AS m FROM sync_reports WHERE at > ? AND visitor = ?").bind(minAgo, visitor).first();
+  const { m } = await env.DB.prepare("SELECT COUNT(*) AS m FROM sync_reports WHERE at > ? AND (visitor = ? OR net = ?)").bind(minAgo, visitor, net).first();
   if (n >= 60 || m >= 1) return json({ ok: false, reason: "rate limited" }, 429);
-  await env.DB.prepare("INSERT INTO sync_reports (at, visitor, video_id, offset_s) VALUES (?, ?, ?, ?)").bind(Date.now(), visitor, video, offset).run();
+  await env.DB.prepare("INSERT INTO sync_reports (at, visitor, net, video_id, offset_s) VALUES (?, ?, ?, ?, ?)").bind(Date.now(), visitor, net, video, offset).run();
   return json({ ok: true });
+}
+
+// A short one-way tag for the visitor's network, so one person cannot count as several visitors by making up ids.
+// The IP address itself is never stored: only the first 12 hex digits of SHA-256(secret | today's UTC date | IP).
+// The tag cannot be turned back into the IP, changes every day (so it cannot follow anyone across days), and is
+// deleted with the report after 7 days. SYNC_SALT is an optional secret; without it a value from the settings is used.
+async function netTag(env, request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "";
+  const data = new TextEncoder().encode(`${env.SYNC_SALT || env.DISCORD_PUBLIC_KEY}|${new Date().toISOString().slice(0, 10)}|${ip}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return [...hash.slice(0, 6)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ============================================================================================
@@ -370,23 +381,46 @@ async function saveSync(request, env) {
 // Ordinary player delay is seconds to about a minute, so only shifts of 2+ minutes count. If at least 3 different
 // visitors in the last 6 hours needed roughly the same shift (within 60 s of each other), something changed.
 async function detectDrift(env) {
-  const { results } = await env.DB.prepare("SELECT visitor, offset_s FROM sync_reports WHERE at > ? AND abs(offset_s) >= 120 ORDER BY at DESC")
+  const { results } = await env.DB.prepare("SELECT at, visitor, net, video_id, offset_s FROM sync_reports WHERE at > ? AND abs(offset_s) >= 120 ORDER BY at DESC")
     .bind(Date.now() - 6 * 3600000).all();
-  const latest = new Map();   // one (latest) report per visitor
-  for (const r of results) if (!latest.has(r.visitor)) latest.set(r.visitor, r.offset_s);
-  const offs = [...latest.values()].sort((a, b) => a - b);
+  // One (latest) report per network, and per visitor for old rows without a network tag
+  const latest = new Map();
+  for (const r of results) { const k = r.net || "v:" + r.visitor; if (!latest.has(k)) latest.set(k, r); }
+  const reps = [...latest.values()].sort((a, b) => a.offset_s - b.offset_s);
   let best = [];
-  for (let i = 0; i < offs.length; i++) {   // largest group of offsets that fit in a 60 s window
-    const g = offs.filter(o => o >= offs[i] && o <= offs[i] + 60);
+  for (const r of reps) {   // largest group of reports whose offsets fit in a 60 s window
+    const g = reps.filter(x => x.offset_s >= r.offset_s && x.offset_s <= r.offset_s + 60);
     if (g.length > best.length) best = g;
   }
   if (best.length < 3) return;
-  const median = best[Math.floor(best.length / 2)];
+  const median = best[Math.floor(best.length / 2)].offset_s;
   const last = JSON.parse((await getState(env, "lastDrift")) || "null");
   if (last && Date.now() - last.at < 12 * 3600000 && Math.abs(last.offset - median) < 60) return;   // already told you
   await setState(env, "lastDrift", JSON.stringify({ at: Date.now(), offset: median }));
-  const mm = `${Math.floor(Math.abs(median) / 60)}:${String(Math.abs(median) % 60).padStart(2, "0")}`;
-  await dm(env, `⚠️ 電台可能有變動：最近 6 小時內有 ${best.length} 位訪客按對時按鈕時，都需要調整約 ${median > 0 ? "+" : "−"}${mm}（分:秒）。\n請看一下電台（是否重新開播、新增或調換影片），並記錄一筆新的開始時間。`);
+  await dm(env, driftText(best, median, await videoNames(env, best.map(r => r.video_id))));
+}
+
+// The alert lists what it is based on, so a real change can be told from a stray or made-up report at a glance.
+const ms = s => `${s > 0 ? "+" : "−"}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, "0")}`;
+function driftText(best, median, names) {
+  const times = best.map(r => r.at).sort((a, b) => a - b), span = times[times.length - 1] - times[0];
+  const ts = t => `<t:${Math.floor(t / 1000)}:t>`;
+  return [
+    `⚠️ **電台可能有變動**`,
+    `最近 6 小時內，有 ${best.length} 個不同網路的訪客按對時按鈕後，都需要調整約 **${ms(median)}**（分:秒；+ 代表電台比網站快）。`,
+    `・各回報的調整量：${best.map(r => ms(r.offset_s)).join("、")}`,
+    `・回報時間：${ts(times[0])} ～ ${ts(times[times.length - 1])}`,
+    `・對時時播放的影片：${names.join("、") || "（未知）"}`,
+    span < 10 * 60000 ? `-# 這些回報集中在 ${Math.max(1, Math.round(span / 60000))} 分鐘內，也有可能是同一人刻意送出，請以實際電台為準。` : `-# 回報分散在不同時間，比較像是真的變動。`,
+    `請看一下電台（是否重新開播、新增或調換影片），並記錄一筆新的開始時間。`,
+  ].join("\n");
+}
+async function videoNames(env, ids) {
+  const uniq = [...new Set(ids.filter(x => x != null))];
+  try {
+    const D = (await loadRadio(env)).D;
+    return uniq.map(id => { const v = D.videos.find(x => x.id === id); return v ? `#${id} ${v.title.slice(0, 30)}` : `#${id}`; });
+  } catch (e) { return uniq.map(id => `#${id}`); }
 }
 
 // ============================================================================================

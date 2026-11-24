@@ -20,11 +20,13 @@ CREATE TABLE IF NOT EXISTS owner_messages (
 CREATE INDEX IF NOT EXISTS idx_owner_published ON owner_messages (published_at);
 
 -- Anonymous "sync" reports from the website: how far a visitor had to shift the schedule.
--- No IP, no account: only a random id generated in the visitor's browser, so one visitor is counted once.
+-- No IP, no account: a random id generated in the visitor's browser and a one-way, daily-changing network tag,
+-- so one person is counted once.
 CREATE TABLE IF NOT EXISTS sync_reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at INTEGER NOT NULL,          -- ms
   visitor TEXT NOT NULL,        -- random id from the browser
+  net TEXT,                     -- one-way, daily-changing tag of the visitor's network (never the IP itself)
   video_id INTEGER,             -- which video the visitor synced on
   offset_s INTEGER NOT NULL     -- total shift in seconds (+ = radio is later than the page)
 );

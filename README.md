@@ -36,7 +36,11 @@ The channel is checked every day for new public videos. New ones are listed on t
 
 ## Privacy
 
-The site has no accounts and no tracking. Your settings stay in your browser. When you press a sync button, the site sends the number of seconds you adjusted, the video number and a random id stored in your browser, so that the maintainer is alerted if the radio changes. Nothing else is sent.
+- No accounts and no tracking. Your settings stay in your browser.
+- YouTube loads only when you press a watch or chat button. Privacy mode does not use your YouTube account; account mode and the chat do.
+- The page checks the time with public time servers and loads fonts from Google Fonts.
+- A sync button anonymously sends the seconds you adjusted and the video number, to spot changes on the radio. Your IP address is never stored (only a one-way code that changes daily, so one person counts once), and reports are deleted after 7 days.
+- "ACAね in chat" keeps only the ZTMY TV channel account's chat messages, for 30 days.
 
 ## For developers
 
