@@ -44,6 +44,8 @@ The channel is checked every day for new public videos. New ones are listed on t
 
 ## For developers
 
+**Public API**: other programs can read the schedule as JSON, e.g. `https://ztmy-radio-worker.cozmoxjcapi.workers.dev/api/now`. See [ztmy-worker/README.md](ztmy-worker/README.md#public-api) for all endpoints.
+
 A static site (plain HTML, CSS and JavaScript; no build step, no server).
 
 | Path | What it is |
@@ -54,7 +56,7 @@ A static site (plain HTML, CSS and JavaScript; no build step, no server).
 | `tools/place_new_video.py` | Places a new video into the loop from one observed playback time |
 | `build_playlist.py` | One-off conversion of the original playlist sheet |
 | `.github/workflows/` | Daily data refresh and the "Place new video" job |
-| `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, sync reports and the Discord bot |
+| `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, sync reports, the Discord bot and the public API |
 | `CHANGELOG.md` | What changed in each version and why |
 
 Run it locally:
