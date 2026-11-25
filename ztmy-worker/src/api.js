@@ -1,6 +1,6 @@
 // Public JSON API for other programs (Discord bots, widgets...). Same schedule maths as the site and the bot (radio.js).
 // All times are ISO 8601 in UTC; the caller converts them to its own time zone.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly } from "./radio.js";
+import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong } from "./radio.js";
 
 const iso = ms => new Date(Math.round(ms)).toISOString();
 const vInfo = v => ({ id: v.id, title: v.title, group: v.group || null, youtube_id: v.youtube_id || null, radio_only: isOnly(v), duration: v.duration, duration_estimated: !!v.est, tracks: v.tracks.length });
@@ -22,11 +22,11 @@ export const API_INDEX = {
 export async function apiNow(env) {
   const R = await loadRadio(env), now = Date.now(), c = locate(R, now), v = c.v, D = R.D;
   const videoStart = now - c.within * 1000;
-  const song = c.track ? { index: c.k + 1, name: c.track.name || null, started_at: c.track.start != null ? iso(videoStart + c.track.start * 1000) : null } : null;
+  const song = c.track ? { index: c.k + 1, name: c.track.name || null, is_song: isSong(c.track), started_at: c.track.start != null ? iso(videoStart + c.track.start * 1000) : null } : null;
   const ni = c.k >= 0 ? v.tracks.findIndex((x, j) => j > c.k && x.start != null) : -1;
   const nv = D.videos[(c.i + 1) % D.videos.length];
   const next = ni >= 0
-    ? { type: "song", index: ni + 1, name: v.tracks[ni].name || null, starts_at: iso(videoStart + v.tracks[ni].start * 1000) }
+    ? { type: "song", index: ni + 1, name: v.tracks[ni].name || null, is_song: isSong(v.tracks[ni]), starts_at: iso(videoStart + v.tracks[ni].start * 1000) }
     : { type: "video", video: vInfo(nv), starts_at: iso(videoStart + v.duration * 1000) };
   return {
     now: iso(now),

@@ -23,7 +23,7 @@ Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC i
 | Endpoint | Returns |
 |---|---|
 | `GET /api` | this list |
-| `GET /api/now` | current video and song, seconds played, and what comes next with its start time |
+| `GET /api/now` | current video and song, seconds played, and what comes next with its start time; `is_song: false` marks intros, MC and interludes |
 | `GET /api/next?song=NAME&count=3` | the next `count` (1–10) times a song plays; `NAME` can be part of the title. 404 if nothing matches |
 | `GET /api/songs?q=TEXT` | song names matching `TEXT`, for autocomplete |
 | `GET /api/list` | every video in loop order, starting from the one playing now, with its next start time |

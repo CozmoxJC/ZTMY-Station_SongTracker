@@ -7,7 +7,7 @@ let cache = null;                 // { at, R } kept while this Worker instance s
 
 // Same Japanese names as the site (NAME_JA in app.js)
 const NAME_JA = { "傳雷歌單": "文禍伝雷 プレイリスト", "開會式": "開会式", "備菜": "下ごしらえ", "切菜": "野菜カット", "開吃": "いただきます", "烤肉(菜": "焼き野菜", "[外送Pizza]": "[出前ピザ]", "序 (走路)": "序（歩く）", "序(走進場)": "序（入場）" };
-const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク)|aboutsongwriting|^(序|終)$/;
+const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク|間奏)|aboutsongwriting|^(序|終)$/;
 export const nS = x => String(x || "").normalize("NFKC").toLowerCase().replace(/[\s『』「」()（）\[\]【】・\-–—_.,，。:：]/g, "");
 const mod = (a, n) => ((a % n) + n) % n;
 
@@ -57,6 +57,9 @@ export function nextAt(R, ms, loopOff) {
   const base = R.ANCH.ms + (loopOff - R.ANCH.off) * 1000, L = R.TOTAL * 1000;
   return base + Math.ceil((ms - base) / L) * L;
 }
+
+// Whether a track is a song (false for intros, MC, interludes and anything marked "kind": "other" in data.json).
+export const isSong = t => t.kind !== "other" && !NON_SONG.test(nS(t.song || t.name));
 
 export const isOnly = v => !v.youtube_id || v.station_only === true;
 

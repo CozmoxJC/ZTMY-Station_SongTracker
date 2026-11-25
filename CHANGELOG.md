@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v48
+- ACAね in chat: each translation now shows the service that made it (DeepL, Gemini or Workers AI) instead of "machine translation"; the note above the list says so.
+- "間奏" (interlude) is treated as a non-song segment everywhere, like intros and MC.
+- Worker: the sync-report alert is renamed "schedule shift alert" and now needs 5 networks instead of 3, since it was too easy to trigger; it will be replaced by the live-title detection.
+- Worker API: `/api/now` marks whether the current and next segment is a song (`is_song`), so other bots can skip interludes and MC.
+
 ## Worker: public API (site unchanged, still v47)
 - New read-only JSON API on the Worker for other sites, bots and widgets: `/api/now`, `/api/next?song=`, `/api/songs?q=`, `/api/list`, `/api/owner-messages`, and `/api` for the list. Open to any origin (CORS `*`), cached for 15–60 s. Uses the same schedule maths as the site and the Discord bot, so all three agree. `/api/sync` stays limited to the site.
 

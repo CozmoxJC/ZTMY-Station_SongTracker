@@ -377,10 +377,11 @@ async function netTag(env, request) {
 }
 
 // ============================================================================================
-// 5. Radio-change detection from sync reports
+// 5. Schedule-shift alert from sync reports (to be replaced by the live-title detection in the live-watch branch)
 // ============================================================================================
-// Ordinary player delay is seconds to about a minute, so only shifts of 2+ minutes count. If at least 3 different
-// visitors in the last 6 hours needed roughly the same shift (within 60 s of each other), something changed.
+// Ordinary player delay is seconds to about a minute, so only shifts of 2+ minutes count. If at least SHIFT_MIN_NETWORKS
+// different networks in the last 6 hours needed roughly the same shift (within 60 s of each other), something changed.
+const SHIFT_MIN_NETWORKS = 5;
 async function detectDrift(env) {
   const { results } = await env.DB.prepare("SELECT at, visitor, net, video_id, offset_s FROM sync_reports WHERE at > ? AND abs(offset_s) >= 120 ORDER BY at DESC")
     .bind(Date.now() - 6 * 3600000).all();
@@ -393,7 +394,7 @@ async function detectDrift(env) {
     const g = reps.filter(x => x.offset_s >= r.offset_s && x.offset_s <= r.offset_s + 60);
     if (g.length > best.length) best = g;
   }
-  if (best.length < 3) return;
+  if (best.length < SHIFT_MIN_NETWORKS) return;
   const median = best[Math.floor(best.length / 2)].offset_s;
   const last = JSON.parse((await getState(env, "lastDrift")) || "null");
   if (last && Date.now() - last.at < 12 * 3600000 && Math.abs(last.offset - median) < 60) return;   // already told you
@@ -407,7 +408,7 @@ function driftText(best, median, names) {
   const times = best.map(r => r.at).sort((a, b) => a - b), span = times[times.length - 1] - times[0];
   const ts = t => `<t:${Math.floor(t / 1000)}:t>`;
   return [
-    `⚠️ **電台可能有變動**`,
+    `⚠️ **時刻表偏移警報**`,
     `最近 6 小時內，有 ${best.length} 個不同網路的訪客按對時按鈕後，都需要調整約 **${ms(median)}**（分:秒；+ 代表電台比網站快）。`,
     `・各回報的調整量：${best.map(r => ms(r.offset_s)).join("、")}`,
     `・回報時間：${ts(times[0])} ～ ${ts(times[times.length - 1])}`,
