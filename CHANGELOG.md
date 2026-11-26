@@ -3,6 +3,20 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v50
+- Page layout reworked so "now playing" is near the top, especially on phones:
+  - Time zone, language, theme and time format moved into a "⚙ Time zone / Language" panel; the page still picks them from the device on first visit.
+  - The date/time field is behind a "🕒 Look up a time" button; most visitors only need "now". It starts at the current time and applies only when "Look up" (or Enter) is pressed, so picking just the date no longer jumps the card.
+  - The three watch buttons and two links became one "▶ Watch the radio" button with a menu. One line about privacy is always shown; the details are behind ⓘ.
+  - The first-visit sync tip is a bar above the card instead of a pop-up covering the page. "Go to the player" now really opens the player.
+  - On the card: the sync buttons keep short labels (the next title used to be cut off) and the full next title is shown below them; the long explanation is behind "❓ How to sync?"; the ±1/±5 buttons are folded into "Fine-tune".
+  - On phones the tabs are fixed at the bottom of the screen.
+  - "Up next" shows the song name in bold and the full YouTube title in small text.
+  - The footer shows only the "unofficial fan site" line; the other notes fold into "About this site".
+  - ACAね in chat: the translation service name now follows the translated text.
+- The yellow notices (estimated durations, missing track starts, new channel videos, API data age) are shown only in edit mode; visitors cannot act on them.
+- Fixed: since v49 dates and times did not follow the chosen language (the locale line had ended up inside a comment).
+
 ## v49
 - The schedule maths (which video and track plays at a given time, when a position plays next, song grouping, default names, duration estimates) moved to `shared/radio.js`. The web app and the Worker (Discord bot and API) now load the same file, so they can no longer drift apart; the bot and the API also gained the "track may be inaccurate" flag the site already had. Checked: old and new code give identical results for every 5 minutes over two days.
 - Translations moved out of `app.js` into `i18n/<language>.json`; the page downloads only the language in use. `app.js` went from about 209 KB to about 92 KB.

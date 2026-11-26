@@ -60,7 +60,30 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px solid var(--acc);border-bottom:1px solid var(--line);color:var(--acc);font-weight:700;font-size:.9rem}li.nowitem b{color:var(--acc)}
 
 #stick .syncrow{margin-bottom:6px}#stick .syncrow{display:flex;flex-wrap:wrap;gap:6px}#stick .nudge .syncrow button{margin-left:0;padding:6px 12px;background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}#stick .syncrow #stk-hint{flex-basis:100%;margin-top:0}#stk-hint{display:block;margin-top:6px;color:var(--text);font-size:.85rem}#stk-hint:empty{display:none}
-#synctip{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}#synctip .box{background:var(--panel);border:1px solid var(--acc);border-radius:12px;max-width:440px;padding:16px 18px}#synctip h2{margin:0 0 8px;font-size:1.1rem;color:var(--acc)}#synctip p{margin:6px 0}#synctip .bar{justify-content:flex-end;margin-top:10px}
-#synctip .tiphead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}#synctip .tiphead h2{margin:0}
-#synctip .tiplang{display:flex;align-items:center;gap:6px;font-size:.85rem;color:var(--mute);white-space:nowrap}
 .omsg{padding:10px 0;border-bottom:1px solid var(--line)}.omsg blockquote{margin:4px 0;padding:6px 12px;border-left:3px solid var(--acc);white-space:pre-wrap}.omsg p{margin:2px 0;font-size:.82rem;color:var(--mute)}.omsg p .tag{font-size:.75rem}
+
+/* v50 layout: header tools, settings / time panels, one "Watch" button, tip bar, card help and fine-tune, bottom tabs on phones */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:.2rem 0 .6rem}.top h1{margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:6px}.tools button{padding:4px 10px;font-size:.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}.panel[hidden]{display:none}
+#sbox:not([hidden]){display:grid;gap:8px}.srow{display:grid;grid-template-columns:8.5em minmax(0,16em);align-items:center;gap:10px}.srow>span{color:var(--mute);font-size:.9rem}.srow select{width:100%}
+#watch>.wmenu,#watch>.wpriv,#watch>.wnote{grid-column:1/-1;order:0}
+.wmenu{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.wmenu[hidden]{display:none}.wlinks{flex-basis:100%;margin:2px 0 0}
+.wmain{font-weight:700;border-color:var(--acc)}
+.wpriv{margin:0;font-size:.8rem}.wnote{margin-top:0}
+.ib{background:none;border:0;padding:0 4px;color:var(--acc);font-size:.95rem}.ib:hover{text-decoration:underline}
+.tipbar{background:var(--panel);border:1px solid var(--acc);border-left-width:4px;border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:.88rem}.tipbar[hidden]{display:none}.tipbar b{color:var(--acc)}
+.tipbtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:6px}.tipbtns button{padding:3px 12px}
+#stick .syncrow{align-items:center}#stick .nudge .syncrow button.help{background:none;border:0;color:var(--acc);font-weight:400;padding:6px 4px}#stick .nudge .syncrow button.help:hover{text-decoration:underline}
+#stk-nx{margin:4px 0 0;font-size:.82rem;overflow-wrap:anywhere}
+#stk-hint.hint{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--acc);font-size:.85rem;color:var(--text)}#stk-hint p{margin:2px 0}#stk-hint[hidden]{display:none}
+.finerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
+#stk-fine summary{font-size:.85rem}#stk-fine[open] summary{margin-bottom:4px}#stk-fine button{padding:2px 8px;margin:0 3px 0 0}
+#next .vt{color:var(--mute);font-size:.8rem}
+section{scroll-margin-top:calc(var(--stick-h,0px) + 8px)}
+@media(max-width:759px){
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:4px;flex-wrap:nowrap;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
+  nav button{flex:1 0 auto;padding:6px 8px;font-size:.88rem}
+  body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
+}
+footer details summary{color:var(--acc);margin:4px 0}footer details[open] summary{margin-bottom:6px}
