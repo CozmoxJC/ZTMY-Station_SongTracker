@@ -57,7 +57,6 @@ This is a static site: plain HTML, CSS and JavaScript, with no build step and no
 | `data.json` | Videos, tracks, durations, loop length and the reference time |
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
 | `tools/place_new_video.py` | Places a new video in the loop, given one time it was seen playing |
-| `build_playlist.py` | One-off script that converted the original playlist spreadsheet |
 | `.github/workflows/` | The daily data refresh and the "Place new video" job |
 | `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, sync reports, the Discord bot and the public API |
 | `CHANGELOG.md` | What changed in each version, and why |

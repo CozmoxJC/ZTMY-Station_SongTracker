@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## Repository cleanup (site unchanged, still v50)
+- Removed `build_playlist.py`. It was a one-off script that turned the original playlist spreadsheet into `data.json`; the spreadsheet is not in the project, and running it again would overwrite everything added to `data.json` since then. It is still in the Git history if it is ever needed.
+
 ## v50
 - Page layout reworked so "now playing" is near the top, especially on phones:
   - Time zone, language, theme and time format moved into a "⚙ Time zone / Language" panel; the page still picks them from the device on first visit.
