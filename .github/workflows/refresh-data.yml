@@ -1,8 +1,9 @@
-# Daily refresh of data.json (video durations) and detection of NEW channel uploads. Needs the Actions secret YT_API_KEY.
+# Weekly refresh of data.json from the YouTube Data API (durations, titles and track starts of the public channel videos)
+# and detection of NEW channel uploads. Needs the Actions secret YT_API_KEY.
 name: Refresh YouTube data
 on:
   schedule:
-    - cron: "0 3 * * *"       # every day 03:00 UTC (11:00 Taiwan time)
+    - cron: "0 3 * * 1"       # every Monday 03:00 UTC (11:00 Taiwan time); YouTube asks for API data to be refreshed at least every 30 days
   workflow_dispatch:           # can also be run by hand from the Actions page
 permissions:
   contents: write              # commit the refreshed files

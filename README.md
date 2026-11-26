@@ -33,14 +33,13 @@ If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTM
 
 ## When the radio changes
 
-The channel is checked once a day for new public videos. A new video is kept out of the schedule until its place in the loop has been confirmed, so the times on the site are never thrown off by a guess. Videos that are played only on the radio can't be detected automatically.
+The channel is checked once a week for new public videos. A new video is kept out of the schedule until its place in the loop has been confirmed, so the times on the site are never thrown off by a guess. Videos that are played only on the radio can't be detected automatically.
 
 ## Privacy
 
-- No accounts and no tracking. Your settings are kept in your own browser.
+- No accounts and no tracking. Your settings and sync adjustments are kept in your own browser and are never sent anywhere.
 - Nothing is loaded from YouTube until you press a watch or chat button. Privacy mode doesn't use your YouTube account; account mode and the chat do.
 - The page checks the time against public time servers and loads its fonts from Google Fonts.
-- Pressing a sync button anonymously sends how many seconds you adjusted and which video was playing, which helps spot changes on the radio. Your IP address is never stored; only a one-way code that changes every day is kept, so that one person is counted once. Reports are deleted after 7 days.
 - "ACAね in chat" stores only the chat messages from the ZTMY TV channel account, for 30 days.
 
 ## For developers
@@ -58,7 +57,7 @@ This is a static site: plain HTML, CSS and JavaScript, with no build step and no
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
 | `tools/place_new_video.py` | Places a new video in the loop, given one time it was seen playing |
 | `.github/workflows/` | The daily data refresh and the "Place new video" job |
-| `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, sync reports, the Discord bot and the public API |
+| `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, the Discord bot and the public API |
 | `CHANGELOG.md` | What changed in each version, and why |
 
 To run it locally:

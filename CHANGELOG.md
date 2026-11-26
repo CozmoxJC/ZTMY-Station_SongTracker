@@ -3,6 +3,11 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v51
+- The sync buttons no longer send anything. They used to report, anonymously, how many seconds a visitor adjusted, to warn the maintainer when many visitors needed the same large shift; those reports turned out not to be a reliable sign that the radio had changed, so both the reports and the alert are gone. Adjustments stay in your browser only, and the privacy notes say so.
+- Worker: removed `POST /api/sync`, the schedule-shift alert and the network tags used for it. Reports already stored are deleted within 7 days. The `SYNC_SALT` secret and the `SITE_ORIGIN` setting are no longer used.
+- The YouTube data for the public channel videos (durations, titles, track starts) and the check for new uploads now run once a week instead of every day. Public video durations do not change, and YouTube asks only that API data be refreshed at least every 30 days.
+
 ## Worker: webhooks and keyword search (site unchanged, still v50)
 - New `/webhook add | list | remove`, for the bot owner only: a server that does not want to add the bot can create a webhook in its channel and hand over the URL, and ACAね's messages are sent there in the chosen language. Adding it posts a confirmation first, so a wrong URL is caught at once. The list shows only the webhook ID and a name, never the URL, since anyone holding it can post in that channel. A webhook deleted on their side is removed automatically; a late translation is added to these messages too.
 - `/recent` has a `keyword` option that searches both the original messages and their translations (the last 30 days, up to 5 results).

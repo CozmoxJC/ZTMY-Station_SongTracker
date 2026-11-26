@@ -4,15 +4,12 @@
 //  1. Every minute: reads the radio's live chat through the YouTube Data API and keeps only messages written by the
 //     channel owner. Each new owner message is translated (Gemini), stored in D1 and sent to you as a Discord DM.
 //  2. Discord slash command /recent: shows the latest owner messages (with translation) inside Discord.
-//  3. POST /api/sync: the website reports, anonymously, how much a visitor had to shift the schedule. Every 10 minutes
-//     the Worker checks whether several different visitors needed the same large shift; if so the radio has probably
-//     changed (new video, restart...) and you get a DM.
-//  4. GET /api/owner-messages: the last 30 days of owner messages for the website.
-//  5. Once an hour: deletes owner messages older than 30 days and sync reports older than 7 days.
-//  6. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
-//  7. Discord /webhook (bot owner only): the same, for a server that does not want the bot, through a webhook URL it gives.
+//  3. GET /api/...: the public read-only API (schedule, songs, owner messages); see api.js and the README.
+//  4. Once an hour: deletes owner messages older than 30 days (and any sync reports left from before v51).
+//  5. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
+//  6. Discord /webhook (bot owner only): the same, for a server that does not want the bot, through a webhook URL it gives.
 //
-// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional), SYNC_SALT (optional)
+// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional)
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
@@ -32,9 +29,8 @@ export default {
   // ---- HTTP requests: website API and Discord interactions ----
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return cors(env, new Response(null, { status: 204 }), request);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" } });
     if (url.pathname === "/interactions" && request.method === "POST") return interactions(request, env);
-    if (url.pathname === "/api/sync" && request.method === "POST") return cors(env, await saveSync(request, env), request);
     if (url.pathname.startsWith("/api") && request.method === "GET") return publicApi(url, env);
     if (url.pathname === "/") return new Response("ZTMY TV helper is running.");
     return new Response("Not found", { status: 404 });
@@ -46,7 +42,6 @@ export default {
     ctx.waitUntil((async () => {
       await run("pollChat", () => pollChat(env));
       await run("retryTranslations", () => retryTranslations(env));
-      if (minute % 10 === 0) await run("detectDrift", () => detectDrift(env));
       if (minute === 0) await run("cleanup", () => cleanup(env));
     })());
   },
@@ -461,86 +456,12 @@ async function recentOwnerMessages(env, days, limit, keyword = "") {
   return results.map(r => ({ ...r, tr: r.tr ? JSON.parse(r.tr) : null }));
 }
 
-async function saveSync(request, env) {
-  let b;
-  try { b = await request.json(); } catch (e) { return json({ error: "bad json" }, 400); }
-  const visitor = String(b.visitor || "").slice(0, 40), offset = Math.round(Number(b.offset)), video = Number.isInteger(b.video) ? b.video : null;
-  if (!/^[A-Za-z0-9-]{8,40}$/.test(visitor) || !Number.isFinite(offset) || Math.abs(offset) > 6 * 3600) return json({ error: "bad data" }, 400);
-  // Spam guard: at most 60 reports per minute in total, and one per visitor and one per network per minute.
-  const net = await netTag(env, request), minAgo = Date.now() - 60000;
-  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM sync_reports WHERE at > ?").bind(minAgo).first();
-  const { m } = await env.DB.prepare("SELECT COUNT(*) AS m FROM sync_reports WHERE at > ? AND (visitor = ? OR net = ?)").bind(minAgo, visitor, net).first();
-  if (n >= 60 || m >= 1) return json({ ok: false, reason: "rate limited" }, 429);
-  await env.DB.prepare("INSERT INTO sync_reports (at, visitor, net, video_id, offset_s) VALUES (?, ?, ?, ?, ?)").bind(Date.now(), visitor, net, video, offset).run();
-  return json({ ok: true });
-}
-
-// A short one-way tag for the visitor's network, so one person cannot count as several visitors by making up ids.
-// The IP address itself is never stored: only the first 12 hex digits of SHA-256(secret | today's UTC date | IP).
-// The tag cannot be turned back into the IP, changes every day (so it cannot follow anyone across days), and is
-// deleted with the report after 7 days. SYNC_SALT is an optional secret; without it a value from the settings is used.
-async function netTag(env, request) {
-  const ip = request.headers.get("CF-Connecting-IP") || "";
-  const data = new TextEncoder().encode(`${env.SYNC_SALT || env.DISCORD_PUBLIC_KEY}|${new Date().toISOString().slice(0, 10)}|${ip}`);
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  return [...hash.slice(0, 6)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
 // ============================================================================================
-// 5. Schedule-shift alert from sync reports (to be replaced by the live-title detection in the live-watch branch)
-// ============================================================================================
-// Ordinary player delay is seconds to about a minute, so only shifts of 2+ minutes count. If at least SHIFT_MIN_NETWORKS
-// different networks in the last 6 hours needed roughly the same shift (within 60 s of each other), something changed.
-const SHIFT_MIN_NETWORKS = 5;
-async function detectDrift(env) {
-  const { results } = await env.DB.prepare("SELECT at, visitor, net, video_id, offset_s FROM sync_reports WHERE at > ? AND abs(offset_s) >= 120 ORDER BY at DESC")
-    .bind(Date.now() - 6 * 3600000).all();
-  // One (latest) report per network, and per visitor for old rows without a network tag
-  const latest = new Map();
-  for (const r of results) { const k = r.net || "v:" + r.visitor; if (!latest.has(k)) latest.set(k, r); }
-  const reps = [...latest.values()].sort((a, b) => a.offset_s - b.offset_s);
-  let best = [];
-  for (const r of reps) {   // largest group of reports whose offsets fit in a 60 s window
-    const g = reps.filter(x => x.offset_s >= r.offset_s && x.offset_s <= r.offset_s + 60);
-    if (g.length > best.length) best = g;
-  }
-  if (best.length < SHIFT_MIN_NETWORKS) return;
-  const median = best[Math.floor(best.length / 2)].offset_s;
-  const last = JSON.parse((await getState(env, "lastDrift")) || "null");
-  if (last && Date.now() - last.at < 12 * 3600000 && Math.abs(last.offset - median) < 60) return;   // already told you
-  await setState(env, "lastDrift", JSON.stringify({ at: Date.now(), offset: median }));
-  await dm(env, driftText(best, median, await videoNames(env, best.map(r => r.video_id))));
-}
-
-// The alert lists what it is based on, so a real change can be told from a stray or made-up report at a glance.
-const ms = s => `${s > 0 ? "+" : "−"}${Math.floor(Math.abs(s) / 60)}:${String(Math.abs(s) % 60).padStart(2, "0")}`;
-function driftText(best, median, names) {
-  const times = best.map(r => r.at).sort((a, b) => a - b), span = times[times.length - 1] - times[0];
-  const ts = t => `<t:${Math.floor(t / 1000)}:t>`;
-  return [
-    `⚠️ **時刻表偏移警報**`,
-    `最近 6 小時內，有 ${best.length} 個不同網路的訪客按對時按鈕後，都需要調整約 **${ms(median)}**（分:秒；+ 代表電台比網站快）。`,
-    `・各回報的調整量：${best.map(r => ms(r.offset_s)).join("、")}`,
-    `・回報時間：${ts(times[0])} ～ ${ts(times[times.length - 1])}`,
-    `・對時時播放的影片：${names.join("、") || "（未知）"}`,
-    span < 10 * 60000 ? `-# 這些回報集中在 ${Math.max(1, Math.round(span / 60000))} 分鐘內，也有可能是同一人刻意送出，請以實際電台為準。` : `-# 回報分散在不同時間，比較像是真的變動。`,
-    `請看一下電台（是否重新開播、新增或調換影片），並記錄一筆新的開始時間。`,
-  ].join("\n");
-}
-async function videoNames(env, ids) {
-  const uniq = [...new Set(ids.filter(x => x != null))];
-  try {
-    const D = (await loadRadio(env)).D;
-    return uniq.map(id => { const v = D.videos.find(x => x.id === id); return v ? `#${id} ${v.title.slice(0, 30)}` : `#${id}`; });
-  } catch (e) { return uniq.map(id => `#${id}`); }
-}
-
-// ============================================================================================
-// 6. Cleanup (YouTube API policy: data read without user login may be kept 30 days at most)
+// 5. Cleanup (YouTube API policy: data read without user login may be kept 30 days at most)
 // ============================================================================================
 async function cleanup(env) {
   await env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(Date.now() - 30 * DAY).toISOString()).run();
-  await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();
+  await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();   // reports stopped in v51; this empties what is left
   await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
 }
 
@@ -587,13 +508,3 @@ async function publicApi(url, env) {
   }
 }
 
-// CORS for the site-only endpoint (/api/sync): lets only the website (SITE_ORIGIN) call it from a browser.
-// SITE_ORIGIN may list several origins, comma-separated (e.g. the site plus http://localhost:8000 for local testing).
-function cors(env, res, request) {
-  const h = new Headers(res.headers), allowed = (env.SITE_ORIGIN || "").split(",").map(x => x.trim()), origin = request && request.headers.get("Origin");
-  h.set("Access-Control-Allow-Origin", origin && allowed.includes(origin) ? origin : allowed[0]);
-  h.set("Vary", "Origin");
-  h.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  h.set("Access-Control-Allow-Headers", "Content-Type");
-  return new Response(res.body, { status: res.status, headers: h });
-}

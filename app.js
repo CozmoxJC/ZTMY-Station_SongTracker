@@ -1,4 +1,4 @@
-// Version: v50
+// Version: v51
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -167,7 +167,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v50";
+const VERSION = "v51";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -553,7 +553,7 @@ function renderFix() {
   dtUi("ot");
   markPlayingFix();
 }
-// ---- Cloudflare Worker (owner-chat branch): channel owner's chat messages and anonymous sync reports ----
+// ---- Cloudflare Worker: the channel owner's chat messages ("ACAね in chat") ----
 // Name of the service that made each translation (the Worker records it as "_by"); older rows without it say "machine translation".
 const TR_BY = { deepl: "DeepL", gemini: "Gemini", "workers-ai": "Workers AI" };
 const WORKER = "https://ztmy-radio-worker.cozmoxjcapi.workers.dev";
@@ -573,13 +573,6 @@ async function renderOwner() {
       : rows.map(m => { const tr = m.tr && m.tr[LANG];
           return `<div class="omsg"><div class="mute num">${fmt(Date.parse(m.published_at))}　${esc(m.author || "")}</div><blockquote lang="ja">${esc(m.text)}</blockquote>` +
             (tr && tr !== m.text ? `<p>${esc(tr)} <span class="tag">（${esc(TR_BY[m.tr._by] || T("機器翻譯"))}）</span></p>` : "") + "</div>"; }).join(""));
-}
-// After a sync button: send how far this visitor had to shift (seconds, + = the radio is ahead of the page) and on which video.
-// Only plain visitors report: in edit mode, or with own records / calibration, the shift says nothing about the radio itself.
-function reportSync(videoId) {
-  if (EDIT || D.effAnchor || localStorage.getItem("ztmy_anchor")) return;
-  let id = null; try { id = localStorage.getItem("ztmy_vid"); if (!id) { id = crypto.randomUUID(); localStorage.setItem("ztmy_vid", id); } } catch (e) { return; }   // random id, so one visitor counts once
-  fetch(WORKER + "/api/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitor: id, offset: Math.round(NUDGE_S), video: videoId }), keepalive: true }).catch(() => {});
 }
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
@@ -707,7 +700,7 @@ function applyLang() {
     $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("怎麼對時？");
     $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
     // The full explanation is behind ❓ (it used to be shown on the card all the time)
-    $("stk-hint").innerHTML = [T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"), T("按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。")].map(t => `<p>${esc(t)}</p>`).join("");
+    $("stk-hint").innerHTML = `<p>${esc(T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"))}</p>`;
   }
   // Header buttons and the labels inside the settings panel (elements with data-k hold their original Chinese text as the key)
   $("qbtn").textContent = "🕒 " + T("查指定時間"); $("sbtn").textContent = "⚙ " + T("時區／語言"); $("sbtn").title = T("時區、語言、外觀、時間格式");
@@ -743,7 +736,7 @@ async function main() {
       if (!ready()) return; const L = locate(now());
       const sg = syncSeg(L), d = Math.round(b.dataset.n === "sync-cur" ? sg.cur - L.within : sg.next - L.within);   // card already on the new song/video -> move back; card still on the previous one -> move forward
       if (Math.abs(d) > 180) { alert(T("差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。", { d: Math.abs(d) })); return; }
-      ANCH.ms -= d * 1000; NUDGE_S += d; localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); reportSync(locate(now()).v.id); return; }
+      ANCH.ms -= d * 1000; NUDGE_S += d; localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); return; }
     const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"); if (vs) vs.textContent = VERSION;

@@ -225,7 +225,6 @@
  "暫時讀不到ACAね 的發言，請稍後再試。": "Could not load ACAね's messages. Please try again later.",
  "讀取中…": "Loading…",
  "機器翻譯": "Machine translation",
- "按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。": "Pressing a sync button anonymously sends the seconds you adjusted, to help spot changes on the radio.",
  "⏱ 剛換到這首": "⏱ Just switched to this song",
  "⏱ 剛換到下一首：{t}": "⏱ Just switched to the next song: {t}",
  "多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。": "In videos with several songs (such as concerts) it also works when the song changes; the buttons then say \"this song / next song\".",
