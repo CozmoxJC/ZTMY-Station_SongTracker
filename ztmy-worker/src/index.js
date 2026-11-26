@@ -9,11 +9,12 @@
 //     changed (new video, restart...) and you get a DM.
 //  4. GET /api/owner-messages: the last 30 days of owner messages for the website.
 //  5. Once an hour: deletes owner messages older than 30 days and sync reports older than 7 days.
+//  6. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
 //
 // Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional), SYNC_SALT (optional)
 // Settings: see [vars] in wrangler.toml
 
-import { langOf, t as tr_, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
+import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
 import { loadRadio } from "./radio.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
@@ -89,6 +90,7 @@ async function pollChat(env) {
     // Notify right away, even without a translation; retryTranslations() adds it to this DM later.
     const dmId = await dm(env, ownerMessageText(text, tr, m.snippet.publishedAt, m.authorDetails.displayName));
     await env.DB.prepare("UPDATE owner_messages SET dm_msg = ? WHERE id = ?").bind(dmId, m.id).run();
+    await run("broadcast", () => broadcast(env, m.id, text, tr, m.snippet.publishedAt, m.authorDetails.displayName));   // subscribed server channels
   }
   // Only the other viewers' messages are dropped here: they are never stored.
   if (data.nextPageToken) await setState(env, "pageToken", data.nextPageToken);
@@ -257,6 +259,7 @@ async function retryTranslations(env) {
     if (!tr) { await env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run(); continue; }
     await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
     if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessageText(m.text, tr, m.published_at, m.author));
+    await run("editPosts", () => editPosts(env, m.id, m.text, tr, m.published_at, m.author));
   }
 }
 
@@ -269,9 +272,16 @@ async function discord(env, path, body, method = "POST") {
     headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_TOKEN}` },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`discord ${path} ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) {
+    const txt = await r.text(), e = new Error(`discord ${path} ${r.status}: ${txt.slice(0, 200)}`);
+    e.status = r.status; try { e.code = JSON.parse(txt).code; } catch (x) {}
+    throw e;
+  }
   return r.json();
 }
+// Chat text is posted as typed, so "@everyone" or a role mention in it must never ping anyone
+const NO_PINGS = { parse: [] };
+const post = (env, ch, content) => discord(env, `/channels/${ch}/messages`, { content: content.slice(0, 2000), allowed_mentions: NO_PINGS });
 
 async function dm(env, content) {
   let ch = await getState(env, "dmChannel");
@@ -279,7 +289,7 @@ async function dm(env, content) {
     ch = (await discord(env, "/users/@me/channels", { recipient_id: env.NOTIFY_USER_ID })).id;
     await setState(env, "dmChannel", ch);
   }
-  return (await discord(env, `/channels/${ch}/messages`, { content: content.slice(0, 2000) })).id;   // message id, to edit it later
+  return (await post(env, ch, content)).id;   // message id, to edit it later
 }
 async function editDm(env, messageId, content) {
   const ch = await getState(env, "dmChannel");
@@ -299,6 +309,51 @@ function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   return lines.join("\n");
 }
 
+// ---- Server channels that subscribed with /subscribe ----
+// Discord answers 403 / 404 when the bot was removed, lost its permissions or the channel was deleted: that subscription
+// is then dropped, so it is not retried every minute. Other errors (Discord down, rate limit) leave it in place.
+const GONE = e => e && (e.status === 403 || e.status === 404);
+async function broadcast(env, msgId, text, tr, publishedAt, author) {
+  const { results } = await env.DB.prepare("SELECT channel_id, lang FROM subscriptions").all();
+  for (const s of results) {
+    try {
+      const p = await post(env, s.channel_id, ownerMessageText(text, tr, publishedAt, author, s.lang));
+      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, s.channel_id, p.id, s.lang, Date.now()).run();
+    } catch (e) {
+      if (GONE(e)) { await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(s.channel_id).run(); console.log("subscription removed:", s.channel_id, e.message); }
+      else console.error("post to", s.channel_id, "failed:", e.message);
+    }
+  }
+}
+// A translation that arrived late is added to the messages already posted in those channels.
+async function editPosts(env, msgId, text, tr, publishedAt, author) {
+  const { results } = await env.DB.prepare("SELECT channel_id, discord_msg, lang FROM posts WHERE msg_id = ?").bind(msgId).all();
+  for (const p of results) {
+    try { await discord(env, `/channels/${p.channel_id}/messages/${p.discord_msg}`, { content: ownerMessageText(text, tr, publishedAt, author, p.lang).slice(0, 2000), allowed_mentions: NO_PINGS }, "PATCH"); }
+    catch (e) { console.error("edit in", p.channel_id, "failed:", e.message); }
+  }
+}
+// /subscribe and /unsubscribe. Only members who can manage channels see them (set in register-commands.mjs); checked here too.
+const MANAGE_CHANNELS = 16n;
+async function cmdSubscribe(env, i, L, lang) {
+  if (!i.guild_id) return tr_(L, "guildOnly");
+  if (!((BigInt(i.member?.permissions || "0") & MANAGE_CHANNELS) === MANAGE_CHANNELS)) return tr_(L, "needManage");
+  lang = BOT_LANGS.includes(lang) ? lang : "zh-TW";
+  // Post the confirmation first: if the bot cannot write here, nothing is saved and the person is told why.
+  try { await post(env, i.channel_id, tr_(lang, "subHello")); }
+  catch (e) { return GONE(e) ? tr_(L, "subNoAccess") : tr_(L, "subFail"); }
+  await env.DB.prepare("INSERT OR REPLACE INTO subscriptions (channel_id, guild_id, lang, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(i.channel_id, i.guild_id, lang, i.member?.user?.id || "", Date.now()).run();
+  return tr_(L, "subDone", { lang: LANG_NAME[lang] });
+}
+async function cmdUnsubscribe(env, i, L) {
+  if (!i.guild_id) return tr_(L, "guildOnly");
+  if (!((BigInt(i.member?.permissions || "0") & MANAGE_CHANNELS) === MANAGE_CHANNELS)) return tr_(L, "needManage");
+  const r = await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(i.channel_id).run();
+  return tr_(L, r.meta && r.meta.changes ? "unsubDone" : "unsubNone");
+}
+const LANG_NAME = { "zh-TW": "繁體中文", "zh-CN": "简体中文", en: "English", ja: "日本語", ko: "한국어" };
+
 async function interactions(request, env) {
   const body = await request.text();
   const ok = await verifyDiscord(env.DISCORD_PUBLIC_KEY, request.headers.get("X-Signature-Ed25519"), request.headers.get("X-Signature-Timestamp"), body);
@@ -307,6 +362,7 @@ async function interactions(request, env) {
   if (i.type === 1) return json({ type: 1 });   // PING when you save the Interactions Endpoint URL
   const L = langOf(i), opt = name => (i.data.options || []).find(o => o.name === name)?.value;   // L: the user's Discord language
   const reply = content => json({ type: 4, data: { content: String(content).slice(0, 2000) } });
+  const quiet = content => json({ type: 4, data: { content: String(content).slice(0, 2000), flags: 64 } });   // only the person who typed it sees it
   try {
     // Autocomplete (type 4): Discord asks for song choices while the user types /next
     if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || "")) } });
@@ -321,6 +377,8 @@ async function interactions(request, env) {
         const rows = await recentOwnerMessages(env, 30, 5);
         return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : tr_(L, "noOwner"));
       }
+      case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
+      case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
       default: return reply(tr_(L, "unknown"));
     }
   } catch (e) {
@@ -431,6 +489,7 @@ async function videoNames(env, ids) {
 async function cleanup(env) {
   await env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(Date.now() - 30 * DAY).toISOString()).run();
   await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();
+  await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
 }
 
 // ============================================================================================
