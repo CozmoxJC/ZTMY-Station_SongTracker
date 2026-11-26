@@ -1,4 +1,4 @@
-// Version: v49
+// Version: v50
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -167,7 +167,7 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v49";
+const VERSION = "v50";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -238,7 +238,9 @@ function renderNext() {
   const rest = v.tracks.length > 1 && L.k >= 0 ? v.tracks.slice(L.k + 1) : [];
   const restHtml = rest.length ? `<li><b>${T("這支影片接下來的曲目")}</b><ul class="sub">${trs(rest, curStart)}</ul></li>` : "";
   const nx = [];
-  for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>#${w.id} ${esc(w.title)}${onlyTag(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
+  // The song name is in bold and the full YouTube title in small text below it (titles are long); multi-track videos keep the title as the heading
+  const head = w => w.tracks.length === 1 ? `<b>${nm(w.tracks[0])}</b>${onlyTag(w)}<br><span class="vt">#${w.id} ${esc(w.title)}</span>` : `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}`;
+  for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>${head(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
   box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
 }
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
@@ -246,9 +248,11 @@ function renderStick() {
   const st = $("stick"); if (!st) return;
   if (!ready()) { st.hidden = true; return; }
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
-  const sg = syncSeg(L), cut = x => x.length > 22 ? x.slice(0, 22) + "…" : x, sc = $("stk-sc"), sn = $("stk-sn");
-  const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首：{t}", { t: cut(sg.name) }) : T("⏱ 剛換到下一支：{t}", { t: cut(sg.name) });
-  if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT;   // labels follow the card (song or video)
+  const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
+  // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
+  const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
+  const nxT = sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name });
+  if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT; if (nxl && nxl.textContent !== nxT) nxl.textContent = nxT;   // labels follow the card (song or video)
   // When a time other than "now" was picked, say so and offer a way back to live
   const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button></div>`;
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
@@ -568,7 +572,7 @@ async function renderOwner() {
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
       : rows.map(m => { const tr = m.tr && m.tr[LANG];
           return `<div class="omsg"><div class="mute num">${fmt(Date.parse(m.published_at))}　${esc(m.author || "")}</div><blockquote lang="ja">${esc(m.text)}</blockquote>` +
-            (tr && tr !== m.text ? `<p><span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span> ${esc(tr)}</p>` : "") + "</div>"; }).join(""));
+            (tr && tr !== m.text ? `<p>${esc(tr)} <span class="tag">（${esc(TR_BY[m.tr._by] || T("機器翻譯"))}）</span></p>` : "") + "</div>"; }).join(""));
 }
 // After a sync button: send how far this visitor had to shift (seconds, + = the radio is ahead of the page) and on which video.
 // Only plain visitors report: in edit mode, or with own records / calibration, the shift says nothing about the radio itself.
@@ -580,7 +584,7 @@ function reportSync(videoId) {
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
-function tick() { if (isLive) { qms = now(); dtSet("dt", toInput(qms, tz)); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } }
+function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } }
 // Recombines all data and redraws; called after every change to the records
 function init() {
   let ov = null; try { ov = JSON.parse(localStorage.getItem("ztmy_anchor")); } catch (e) {}
@@ -599,6 +603,7 @@ function init() {
 }
 /* ===== Notices (yellow box) and footer disclaimers ===== */
 function renderBanner() {
+  if (!EDIT) { $("banner").innerHTML = ""; return; }   // the notices are for the maintainer; visitors cannot do anything about them
   const ids = a => a.slice(0, 12).map(v => "#" + v.id).join(T("、")) + (a.length > 12 ? `…(${a.length})` : ""), out = [];
   const est = D.videos.filter(v => v.est), noTs = D.videos.filter(v => v.tracks.length > 1 && v.tracks.some(t => t.start == null));
   if (EDIT && !RAW.loop) out.push(T("data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。", { v: RAW.loop }));
@@ -622,12 +627,12 @@ function applyTheme() {
 }   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
-let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below", watchMode = "nc";   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
+let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below", watchMode = "nc", watchMenu = false, watchInfo = false;   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
 function renderWatch() {
   const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
   if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
-  if (!x.firstChild) x.innerHTML = '<div class="mute wnote" hidden></div>';
+  if (!w.querySelector(".wpriv")) w.querySelector(".wbar").insertAdjacentHTML("afterend", '<div class="wmenu" hidden></div><p class="mute wpriv"></p><div class="mute wnote" hidden></div>');
   if (!$("wchat")) { const c = document.createElement("div"); c.id = "wchat"; c.className = "wchat"; c.hidden = true; w.appendChild(c); }   // lives in #watch so it can sit next to the player (CSS grid) without being reloaded
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
   // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
@@ -639,27 +644,38 @@ function renderWatch() {
   w.classList.toggle("side", chatOpen && chatSide); document.body.classList.toggle("wide", chatOpen && chatSide && watchOpen && !pinned);   // the page is only widened while the chat sits to the right of the player
    w.classList.toggle("noplayer", !(watchOpen && !pinned));
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
-  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button><button data-w="${playerPinned ? "unpin" : "pin"}">${playerPinned ? "📍 " + esc(T("取消固定")) : "📌 " + esc(T("固定在上方"))}</button>` : `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>`)
-    + (chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button><button data-w="chatpos">${chatSide ? "↓ " + esc(T("聊天室放到下方")) : "→ " + esc(T("聊天室放到右邊"))}</button>` : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + " " + link;
+  // Closed: a single "Watch" button that opens a small menu (privacy mode, account mode, chat, links). Open: the player / chat controls.
+  const chatBtns = chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button><button data-w="chatpos">${chatSide ? "↓ " + esc(T("聊天室放到下方")) : "→ " + esc(T("聊天室放到右邊"))}</button>` : "";
+  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button><button data-w="${playerPinned ? "unpin" : "pin"}">${playerPinned ? "📍 " + esc(T("取消固定")) : "📌 " + esc(T("固定在上方"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`)
+    : `<button data-w="menu" class="wmain" aria-expanded="${watchMenu}">▶ ${esc(T("收看電台"))} ${watchMenu ? "▴" : "▾"}</button>`) + chatBtns;
+  const menu = w.querySelector(".wmenu"); menu.hidden = watchOpen || !watchMenu;
+  if (!menu.hidden) menu.innerHTML = `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + `<div class="wlinks">${link}</div>`;
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
   if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://${watchMode === "acc" ? "www.youtube.com" : "www.youtube-nocookie.com"}/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   if (!watchOpen) pb.innerHTML = "";
   if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
-  // Tell the visitor what each option means for their privacy before they choose (the texts are shown while the player/chat is closed, and kept while open)
-  const lines = [];
-  if (!watchOpen) lines.push(T("隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。"), T("帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。"), T("本站看不到你的帳號或觀看資料。"));
-  else lines.push(watchMode === "acc" ? T("帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。") : T("隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。"));
-  lines.push(T("聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。"));
-  const nt = x.querySelector(".wnote"); nt.hidden = false; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("");
+  // One line about privacy is always shown; ⓘ opens the details (what each mode means), so visitors can read them before choosing
+  w.querySelector(".wpriv").innerHTML = `${esc(T("按下按鈕才會載入 YouTube；本站看不到你的帳號或觀看資料。"))} <button class="ib" data-w="info" aria-expanded="${watchInfo}" aria-label="${esc(T("隱私說明"))}" title="${esc(T("隱私說明"))}">ⓘ</button>`;
+  const lines = [T("隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。"), T("帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。"), T("本站看不到你的帳號或觀看資料。"), T("聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。")];
+  const nt = w.querySelector(".wnote"); nt.hidden = !watchInfo; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("") + (watchOpen || watchMenu ? "" : `<p class="wlinks">${link}</p>`);
+  renderTip();
 }
-function renderFoot() {
-  $("foot").innerHTML = `<p>${T("非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
+function renderTip() {
+  const tip = $("tipbar"); if (!tip) return;
+  let off = false; try { off = localStorage.getItem("ztmy_synctip") === "off"; } catch (e) {}
+  tip.hidden = off; if (off) return;
+  tip.innerHTML = `<b>⏱ ${T("對時小提醒")}</b> ${esc(T("這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。"))} ${esc(T("打開播放器，在電台換影片的瞬間按卡片上的「⏱ 剛換到這支」或「⏱ 剛換到下一支」，就會對齊。"))}
+    <div class="tipbtns">${watchOpen ? "" : `<button data-tip="go">▶ ${T("去打開播放器")}</button>`}<button data-tip="ok">${T("知道了")}</button></div>`;
+}
+function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
+  $("foot").innerHTML = `<p>${T("粉絲自製的非官方網站，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
+  <details><summary>${T("說明與聲明")}</summary>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
-  <p>${T("觀看和聊天室要按下按鈕才會載入 YouTube。")}</p>
+  <p>${T("觀看和聊天室要按下按鈕才會載入 YouTube。")}</p></details>
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")} <button id="exitEdit">${T("離開編輯模式")}</button></p>` : ""}`;
 }
 
@@ -678,15 +694,25 @@ function exportData() {
 function applyLang() {
   const pref = localStorage.getItem("ztmy_lang") || "auto";
   LANG = wantLang();
-  if (!I18N[LANG] && LANG !== "zh-TW") { loadLang(LANG).then(() => { applyLang(); if (RAW) { init(); tick(); } }); }   // not downloaded yet: redraw once it arrives LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
+  if (!I18N[LANG] && LANG !== "zh-TW") { loadLang(LANG).then(() => { applyLang(); if (RAW) { init(); tick(); } }); }   // not downloaded yet: redraw once it arrives
+  LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
   document.documentElement.lang = LANG; document.title = T("ZTMY TV 電台時刻表");
   const h = document.querySelector("h1"); if (h && h.firstChild) h.firstChild.nodeValue = T("ZTMY TV 電台時刻表") + " ";
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.textContent = T(k); });
-  $("live").textContent = T("即時"); dtLabel("dt");
+  $("live").textContent = T("即時"); $("qgo").textContent = "🔍 " + T("查詢"); dtLabel("dt");
   const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "外觀：自動（依裝置）"], ["dark", "外觀：深色"], ["light", "外觀：淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  if ($("stk-nl")) { $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合"); $("stk-hint").textContent = localStorage.getItem("ztmy_nudge") != null ? "" : T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"); }
+  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
+  if ($("stk-nl")) {
+    $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("怎麼對時？");
+    $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
+    // The full explanation is behind ❓ (it used to be shown on the card all the time)
+    $("stk-hint").innerHTML = [T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"), T("按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。")].map(t => `<p>${esc(t)}</p>`).join("");
+  }
+  // Header buttons and the labels inside the settings panel (elements with data-k hold their original Chinese text as the key)
+  $("qbtn").textContent = "🕒 " + T("查指定時間"); $("sbtn").textContent = "⚙ " + T("時區／語言"); $("sbtn").title = T("時區、語言、外觀、時間格式");
+  document.querySelectorAll("[data-k]").forEach(e => e.textContent = T(e.dataset.k));
+  renderTip();
   renderWatch();
   showClk();
 }
@@ -707,16 +733,18 @@ async function main() {
   const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px")).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
-  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k.startsWith("open-")) { watchOpen = true; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") playerPinned = k === "pin"; else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else chatOpen = k === "chat-open"; renderWatch(); };
-  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button><span id="stk-hint"></span></div><span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button> <button data-n="min" id="stk-min"></button></div>';
+  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") playerPinned = k === "pin"; else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
+  // Card controls: the two sync buttons (short labels, the next name below them), ❓ for the explanation, and the ±1/±5 nudge folded into "Fine-tune"
+  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button><button class="ib help" data-n="help" id="stk-help" aria-expanded="false" aria-controls="stk-hint">❓ <span id="stk-hl"></span></button></div><div id="stk-nx" class="mute"></div><div id="stk-hint" class="hint" hidden></div><div class="finerow"><details id="stk-fine"><summary><span id="stk-fl"></span> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></summary><button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></details><button data-n="min" id="stk-min"></button></div></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
+    if (b.dataset.n === "help") { const h = $("stk-hint"); h.hidden = !h.hidden; b.setAttribute("aria-expanded", !h.hidden); return; }
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work
       if (!ready()) return; const L = locate(now());
       const sg = syncSeg(L), d = Math.round(b.dataset.n === "sync-cur" ? sg.cur - L.within : sg.next - L.within);   // card already on the new song/video -> move back; card still on the previous one -> move forward
       if (Math.abs(d) > 180) { alert(T("差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。", { d: Math.abs(d) })); return; }
-      ANCH.ms -= d * 1000; NUDGE_S += d; localStorage.setItem("ztmy_nudge", NUDGE_S); $("stk-hint").textContent = ""; tick(); reportSync(locate(now()).v.id); return; }
-    const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); $("stk-hint").textContent = ""; tick(); };
+      ANCH.ms -= d * 1000; NUDGE_S += d; localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); reportSync(locate(now()).v.id); return; }
+    const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"); if (vs) vs.textContent = VERSION;
   calcEdit(); addEventListener("hashchange", () => { calcEdit(); if (RAW) init(); renderWatch(); });
@@ -730,38 +758,40 @@ async function main() {
   tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
   addEventListener("scroll", () => { tp.hidden = window.scrollY < 400; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title); }, { passive: true });
   $("tz").innerHTML = (Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [tz]).map(z => `<option ${z === tz ? "selected" : ""}>${z}</option>`).join("");
-  const lsel = document.createElement("select"); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language"); $("tz").after(lsel);
-  const tsel = document.createElement("select"); tsel.id = "theme"; lsel.after(tsel);
-  const hsel = document.createElement("select"); hsel.id = "hfmt"; tsel.after(hsel);
+  // Settings panel (⚙ button): each select on its own labelled row; the clock-sync status stays at the bottom
+  const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-k="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
+  const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
+  const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
+  const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
+  // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings
+  const panel = (btn, box) => { $(btn).onclick = () => { const open = $(box).hidden; $(box).hidden = !open; $(btn).setAttribute("aria-expanded", open); $(btn).classList.toggle("on", open); }; };
+  panel("qbtn", "qbox"); panel("sbtn", "sbox");
+  $("qbtn").addEventListener("click", () => { if (!$("qbox").hidden && isLive) dtSet("dt", toInput(now(), tz), true); });   // opening it starts from the current time
   hsel.onchange = e => { setHour12(e.target.value === "12"); applyLang(); if (RAW) { init(); tick(); } };
   tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };
   if (mqDark && mqDark.addEventListener) mqDark.addEventListener("change", () => { if ((localStorage.getItem("ztmy_theme") || "auto") === "auto") applyTheme(); });
   lsel.onchange = async e => { localStorage.setItem("ztmy_lang", e.target.value); await loadLang(wantLang()); applyLang(); if (RAW) { init(); tick(); } };
   $("tz").onchange = e => { tz = e.target.value; applyLang(); init(); tick(); };
-  $("dt").addEventListener("change", () => { const v = dtGet("dt"); if (!v) return; isLive = false; $("live").classList.remove("on"); qms = parseInTZ(v, tz); render(); });
-  $("live").onclick = () => { isLive = true; $("live").classList.add("on"); tick(); render(); };
+  // "Look up a time": the field starts at the current time; nothing changes until "Look up" (or Enter), so picking only the date does not jump the card
+  const lookUp = () => { const v = dtGet("dt"); if (!v) return alert(T("請先選時間")); isLive = false; $("live").classList.remove("on"); qms = parseInTZ(v, tz); render(); };
+  $("qgo").onclick = lookUp; $("dt").addEventListener("keydown", e => { if (e.key === "Enter") lookUp(); });
+  $("live").onclick = () => { isLive = true; $("live").classList.add("on"); dtSet("dt", toInput(now(), tz), true); tick(); render(); };
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
     tab = b.dataset.t; if (tab !== "fix" && playerPinned) { playerPinned = false; renderWatch(); }   // leaving "Edit data": give the player its full size back
     document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-    ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); render(); });
+    ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); render();
+    // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
+    const sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--stick-h")) || 0)) sec.scrollIntoView({ block: "start" }); });
   RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   await loadLang(wantLang());
   applyLang();
-  // Sync tip popup on entry (until "Don't show again"): explains the live delay and the one-tap alignment
-  if (localStorage.getItem("ztmy_synctip") !== "off") {
-    const dlg = document.createElement("div"); dlg.id = "synctip"; dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-modal", "true");
-    const draw = () => { const off = !!dlg.querySelector("#tipoff:checked");
-      dlg.innerHTML = `<div class="box"><div class="tiphead"><h2>⏱ ${T("對時小提醒")}</h2><label class="tiplang">🌐 ${T("語言")}${LANG === "en" ? "" : " / Language"} <select id="tiplang">${$("lang") ? $("lang").innerHTML : ""}</select></label></div><p>${T("這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。")}</p><p>${T("對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。")}${sp()}${T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。")}</p>
-      <p class="mute">${T("按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。")}</p>
-      <label class="mute"><input type="checkbox" id="tipoff" ${off ? "checked" : ""}> ${T("不再顯示")}</label><div class="bar"><button data-tip="go">▶ ${T("去打開播放器")}</button><button data-tip="ok" class="on">${T("知道了")}</button></div></div>`;
-      dlg.querySelector("#tiplang").value = localStorage.getItem("ztmy_lang") || "auto"; };   // dlg may not be in the page yet, so query inside it
-    draw(); document.body.append(dlg);
-    dlg.onchange = async e => { if (e.target.id === "tiplang" && $("lang")) { localStorage.setItem("ztmy_lang", e.target.value); await loadLang(wantLang()); $("lang").value = e.target.value; applyLang(); if (RAW) { init(); tick(); } draw(); } };   // the page behind the popup changes language too
-    const close = () => { if ($("tipoff").checked) localStorage.setItem("ztmy_synctip", "off"); dlg.remove(); };
-    dlg.onclick = e => { const b = e.target.closest("button[data-tip]"); if (e.target === dlg || b) { close(); if (b && b.dataset.tip === "go") $("watch").scrollIntoView({ behavior: "smooth", block: "center" }); } };
-    addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("synctip")) close(); });
-  }
+  // Sync tip on entry: a bar above the card (it used to be a pop-up covering the page), shown until "Got it"
+  const tip = document.createElement("div"); tip.id = "tipbar"; tip.className = "tipbar"; $("pin").before(tip);
+  tip.onclick = e => { const b = e.target.closest("button[data-tip]"); if (!b) return;
+    if (b.dataset.tip === "go") { watchOpen = true; watchMode = "nc"; watchMenu = false; renderWatch(); $("watch").scrollIntoView({ behavior: "smooth", block: "start" }); }   // really opens the player (privacy mode)
+    else { try { localStorage.setItem("ztmy_synctip", "off"); } catch (e) {} renderTip(); } };
+  renderTip();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {
     const b = e.target.closest("button[data-a]"); if (!b) return; const P = getP(), a = b.dataset.a;
