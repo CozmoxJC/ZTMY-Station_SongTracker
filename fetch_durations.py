@@ -143,7 +143,7 @@ d.setdefault("loop", LOOP_SECONDS)
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 # ---- Detect new channel uploads -------------------------------------------------------------
-# Only writes new_videos.json / seen_uploads.json (and new_added.txt for the Actions issue). It NEVER touches the radio timeline in data.json:
+# Only writes new_videos.json / seen_uploads.json (the list shown in edit mode). It NEVER touches the radio timeline in data.json:
 # where a new video sits in the loop is unknown, so it stays "pending" until tools/place_new_video.py places it.
 def load_json(p, default):
     try: return json.load(open(p, encoding="utf-8"))
@@ -171,8 +171,6 @@ if seen is None: print(msg("new_base", n=len(uploads)))
 elif new_rows:
     print(msg("new_found", n=len(new_rows)))
     for r in new_rows: print(msg("new_row", t=r["title"], v=r["youtube_id"]))
-    open("new_added.txt", "w", encoding="utf-8").write("\n".join(f"- [{r['title']}](https://youtu.be/{r['youtube_id']}) ({r['duration']//60}:{r['duration']%60:02d})" for r in new_rows))
-elif os.path.exists("new_added.txt"): os.remove("new_added.txt")
 tot = sum(v["duration"] or 0 for v in d["videos"])
 print(msg("got", n=sum(1 for v in d["videos"] if v["duration"]), m=len(d["videos"]), h=tot // 3600, mi=tot % 3600 // 60, s=tot % 60))
 print(msg("fuzzy_h"))

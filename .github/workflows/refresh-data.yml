@@ -7,7 +7,6 @@ on:
   workflow_dispatch:           # can also be run by hand from the Actions page
 permissions:
   contents: write              # commit the refreshed files
-  issues: write                # open an issue (GitHub emails you) when a new video appears
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -31,15 +30,6 @@ jobs:
           ok = not missing and abs(total - d["loop"]) <= 30
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"ok={'true' if ok else 'false'}\n")
           PY
-      - name: Open an issue for new videos
-        if: hashFiles('new_added.txt') != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          { echo "New public videos appeared on the channel. They are NOT in the radio timeline yet."; echo; cat new_added.txt; echo
-            echo "When you see one of them playing on the radio, run the 'Place new video' workflow (Actions tab) with its YouTube ID and the time you saw it."
-            echo "If a video is not part of the radio, add its ID to ignored_videos.json."; } > issue.md
-          gh issue create --title "New channel video(s) detected $(date -u +%F)" --body-file issue.md
       - name: Commit changes
         run: |
           git config user.name "github-actions"
