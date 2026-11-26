@@ -1,79 +1,78 @@
 # ZTMY TV Radio Schedule
 
 An unofficial, fan-made schedule for **ZTMY TV**, ZUTOMAYO's 24/7 radio stream on YouTube.
-See what is playing right now, browse every track in the loop, and find out when a song comes up next, in your own time zone.
+See what's playing now, browse every track in the loop, and find out when a song comes up next, all in your own time zone.
 
 **▶ Open the site:** https://cozmoxjc.github.io/ZTMY-Station_SongTracker/
 
 **📻 The radio on YouTube:** https://www.youtube.com/watch?v=2zKW4oyYVZM
 
-> Not affiliated with ZUTOMAYO (ずっと真夜中でいいのに。), its related parties, or YouTube.
+> This site has no connection to ZUTOMAYO (ずっと真夜中でいいのに。), its related parties, or YouTube.
 
 ## Features
 
-- **Now playing & up next**: the current video and song, with a progress bar, and what follows.
-- **All tracks**: the whole loop with start times; the current song is highlighted.
-- **Find a song**: search a song or video title and see every upcoming time it plays, grouped into "the rest of this loop" and "the next loop", with a countdown.
-- **Watch along**: open the radio and its live chat right on the page (privacy mode or with your YouTube account; nothing loads until you press a button).
-- **One-tap sync**: press **⏱ The radio just switched videos** the moment the radio changes videos, and the page lines up with your player.
-- **Your time zone and language**: any time zone, 12/24-hour clock; Traditional Chinese, Simplified Chinese, English, Japanese and Korean. Song and video titles stay in their original language.
-- **ACAね in chat**: what the ZTMY TV channel account (ACAね) says in the radio's live chat, with an AI translation (kept for 30 days).
-- **Light and dark themes**, phone and desktop layouts. No sign-in and no tracking.
+- **Now playing and up next**: the current video and song with a progress bar, followed by what plays next.
+- **All tracks**: the whole loop with start times, with the current song highlighted.
+- **Find a song**: search by song or video title to see every time it will play, split into "later in this loop" and "next loop".
+- **Look up a time**: pick any date and time to see what will be playing then.
+- **Watch along**: open the radio and its live chat right on the page, either in privacy mode or with your YouTube account. Nothing loads from YouTube until you press a button.
+- **One-tap sync**: if the page is a little ahead of or behind your player, press **⏱ Just switched to this one** or **⏱ Just switched to the next** the moment the radio changes videos, and the page lines up with what you see.
+- **Your time zone and language**: any time zone, 12- or 24-hour clock, and the page in Traditional Chinese, Simplified Chinese, English, Japanese or Korean. Song and video titles stay in their original language.
+- **ACAね in chat**: messages that the ZTMY TV channel account (ACAね) posts in the radio's live chat, with a machine translation. Messages are kept for 30 days.
+- **Light and dark themes** and layouts for both phones and desktops. No sign-in, no tracking.
 
 ## How accurate is it?
 
-The radio plays a fixed list of videos on repeat, so the position at any moment can be calculated from the length of each video and one reference time. It is a **calculated schedule, not live data from YouTube**.
+The radio plays a fixed list of videos on repeat, so what's playing at any moment can be worked out from the length of each video and a single reference time. In other words, this is a **calculated schedule, not live data from YouTube**.
 
-- The live stream itself is delayed, by a few to tens of seconds depending on your player. Use the one-tap sync above to match your own player; it is remembered in your browser.
-- A few videos exist only on the radio (marked **Radio only**); their lengths were measured by hand.
-- When the radio adds a video, the schedule may be off until it is updated (see below).
+- Live streams lag behind real time by anywhere from a few seconds to about half a minute, depending on your player. Use the one-tap sync to match the page to your own player; the adjustment is saved in your browser only.
+- A few videos are played only on the radio (marked **Radio only**), so their lengths had to be measured by hand.
+- When a new video is added to the radio, the schedule may be off until it has been updated (see below).
 
-If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTMY-Station_SongTracker/issues) with the video number (`#`) and the time you saw it.
+If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTMY-Station_SongTracker/issues) and include the video number (`#`) and the time you saw it.
 
 ## When the radio changes
 
-The channel is checked every day for new public videos. New ones are listed on the site as **awaiting confirmation**, with the song name guessed from the title, and are kept out of the schedule until their place in the loop is confirmed, so the times you see are never shifted by a guess. Videos that only appear on the radio cannot be detected automatically.
+The channel is checked once a day for new public videos. A new video is kept out of the schedule until its place in the loop has been confirmed, so the times on the site are never thrown off by a guess. Videos that are played only on the radio can't be detected automatically.
 
 ## Privacy
 
-- No accounts and no tracking. Your settings stay in your browser.
-- YouTube loads only when you press a watch or chat button. Privacy mode does not use your YouTube account; account mode and the chat do.
-- The page checks the time with public time servers and loads fonts from Google Fonts.
-- A sync button anonymously sends the seconds you adjusted and the video number, to spot changes on the radio. Your IP address is never stored (only a one-way code that changes daily, so one person counts once), and reports are deleted after 7 days.
-- "ACAね in chat" keeps only the ZTMY TV channel account's chat messages, for 30 days.
+- No accounts and no tracking. Your settings are kept in your own browser.
+- Nothing is loaded from YouTube until you press a watch or chat button. Privacy mode doesn't use your YouTube account; account mode and the chat do.
+- The page checks the time against public time servers and loads its fonts from Google Fonts.
+- Pressing a sync button anonymously sends how many seconds you adjusted and which video was playing, which helps spot changes on the radio. Your IP address is never stored; only a one-way code that changes every day is kept, so that one person is counted once. Reports are deleted after 7 days.
+- "ACAね in chat" stores only the chat messages from the ZTMY TV channel account, for 30 days.
 
 ## For developers
 
-**Public API**: other programs can read the schedule as JSON, e.g. `https://ztmy-radio-worker.cozmoxjcapi.workers.dev/api/now`. See [ztmy-worker/README.md](ztmy-worker/README.md#public-api) for all endpoints.
+This is a static site: plain HTML, CSS and JavaScript, with no build step and no server of its own.
 
-A static site (plain HTML, CSS and JavaScript; no build step, no server).
+**Public API**: other programs can read the schedule as JSON, for example `https://ztmy-radio-worker.cozmoxjcapi.workers.dev/api/now`. See [ztmy-worker/README.md](ztmy-worker/README.md#public-api) for every endpoint.
 
 | Path | What it is |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The web app |
-| `shared/radio.js` | Schedule maths shared by the web app, the Discord bot and the API |
+| `shared/radio.js` | The schedule maths, shared by the web app, the Discord bot and the API |
 | `i18n/` | Translations of the web app (English, Japanese, Simplified Chinese, Korean) |
 | `data.json` | Videos, tracks, durations, loop length and the reference time |
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
-| `tools/place_new_video.py` | Places a new video into the loop from one observed playback time |
-| `build_playlist.py` | One-off conversion of the original playlist sheet |
-| `.github/workflows/` | Daily data refresh and the "Place new video" job |
+| `tools/place_new_video.py` | Places a new video in the loop, given one time it was seen playing |
+| `build_playlist.py` | One-off script that converted the original playlist spreadsheet |
+| `.github/workflows/` | The daily data refresh and the "Place new video" job |
 | `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, sync reports, the Discord bot and the public API |
-| `CHANGELOG.md` | What changed in each version and why |
+| `CHANGELOG.md` | What changed in each version, and why |
 
-Run it locally:
+To run it locally:
 
 ```
 python -m http.server 8000
 ```
 
-Then open http://localhost:8000. Refreshing the data needs a YouTube Data API key in the `YT_API_KEY` environment variable: `python fetch_durations.py`.
-
-The page asks public time servers for the current time to correct your device clock, and loads fonts from Google Fonts. Video information comes from the YouTube Data API.
+Then open http://localhost:8000. To refresh the data, put a YouTube Data API key in the `YT_API_KEY` environment variable and run `python fetch_durations.py`.
 
 ## Full track list
 
-Video numbers (`#`) match the numbers shown in the app. **Radio only** = played on the radio but not public on the channel. Click "N tracks" to expand the tracks of a video. Titles and song names are kept in their original language.
+The video numbers (`#`) match the numbers on the site. **Radio only** means the video is played on the radio but isn't public on the channel. Click "N tracks" to see the tracks in a video. Titles and song names are kept in their original language.
 
 | # | Video | Tracks | Note |
 |--:|---|---|---|
