@@ -3,6 +3,15 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## Worker: channel subscriptions (site unchanged, still v50)
+- New Discord commands `/subscribe` and `/unsubscribe`: a server channel can now receive ACAね's chat messages, with a translation in the language chosen there (Traditional or Simplified Chinese, English, Japanese, Korean). Until now the messages only went to the maintainer's DMs.
+  - Only members who can manage channels see the commands, and they work only in servers.
+  - Before saving, the bot posts a confirmation in the channel; if it cannot post there, the person is told why and nothing is saved.
+  - A translation that arrives late is added to the posted messages, as it already was for the DM.
+  - If a channel is deleted or the bot loses access, that subscription is removed instead of being retried every minute.
+  - Chat text never pings anyone (`@everyone` or role mentions in a message are shown but do nothing).
+- Database: new tables `subscriptions` and `posts` (`migrate-003.sql`).
+
 ## Repository cleanup (site unchanged, still v50)
 - Removed `build_playlist.py`. It was a one-off script that turned the original playlist spreadsheet into `data.json`; the spreadsheet is not in the project, and running it again would overwrite everything added to `data.json` since then. It is still in the Git history if it is ever needed.
 
