@@ -51,6 +51,8 @@ A static site (plain HTML, CSS and JavaScript; no build step, no server).
 | Path | What it is |
 |---|---|
 | `index.html`, `style.css`, `app.js` | The web app |
+| `shared/radio.js` | Schedule maths shared by the web app, the Discord bot and the API |
+| `i18n/` | Translations of the web app (English, Japanese, Simplified Chinese, Korean) |
 | `data.json` | Videos, tracks, durations, loop length and the reference time |
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
 | `tools/place_new_video.py` | Places a new video into the loop from one observed playback time |

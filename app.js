@@ -1,9 +1,10 @@
-// Version: v47 (if this line is not v28 you are running an old file)
+// Version: v49
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
  * Suggested reading order:
- *   1. The CORE block (between the CORE and ENDCORE markers): pure calculation, no UI. build / locate / nextAt answer "which video is playing at a given time".
+ *   1. shared/radio.js: the schedule maths shared with the Discord bot and the API (which video plays at a given time).
+ *      The CORE block below (between the CORE and ENDCORE markers) wraps it for this page.
  *   2. solveObs / applyPatch: derive missing video durations from the times you recorded.
  *   3. Functions starting with render: draw the data into each tab.
  *   4. init combines data.json + your records + calibration; main is what the page does on load.
@@ -12,6 +13,7 @@
  */
 /* ===== core (pure functions, testable on their own) ===== */
 //CORE
+const RADIO = globalThis.ZTMYRadio;   // shared/radio.js, loaded by index.html before this file
 let D, TOTAL = 0, ANCH = null, NUDGE_S = 0;   // NUDGE_S: manual fine-tuning (seconds) accumulated by the "Adjust ±N s" buttons (stored only in this browser)
 const parseHMS = x => { x = String(x).trim(); if (!/^\d+(:\d{1,2}){0,2}$/.test(x)) return null; return x.split(":").reduce((a, n) => a * 60 + +n, 0); };
 // Builds simultaneous equations from the reference point + the video start times you recorded + the loop length, and solves for the videos with missing durations.
@@ -48,15 +50,7 @@ function solveObs(vs, anchor, obs, Lest, loop) {
   return { rank, n, sol };
 }
 // Applies your extra data (manual durations, track starts, track order, records) to a copy of data.json; durations that cannot be derived get an estimate.
-// Default (Japanese) names for the group and for segment names that were typed in Chinese. Applied to every name that is shown or exported, including names typed in the "Edit data" tab.
-// To add more, put "name as typed": "default name" here.
-const NAME_JA = { "傳雷歌單": "文禍伝雷 プレイリスト", "開會式": "開会式", "備菜": "下ごしらえ", "切菜": "野菜カット", "開吃": "いただきます", "烤肉(菜": "焼き野菜", "[外送Pizza]": "[出前ピザ]", "序 (走路)": "序（歩く）", "序(走進場)": "序（入場）" };
-function localizeNames(d) {
-  d.videos.forEach(v => {
-    if (v.group && NAME_JA[v.group]) v.group = NAME_JA[v.group];
-    v.tracks.forEach(t => { const k = (t.name || "").trim(); if (NAME_JA[k]) { if (t.song === t.name) t.song = NAME_JA[k]; t.name = NAME_JA[k]; } });
-  });
-}
+// Default Japanese names (NAME_JA) are in shared/radio.js; they apply to every name shown or exported, including names typed in "Edit data".
 function applyPatch(raw, p, anchor) {
   const D2 = JSON.parse(JSON.stringify(raw)); p = p || {};
   D2.videos.forEach(v => {
@@ -69,30 +63,20 @@ function applyPatch(raw, p, anchor) {
   const r = solveObs(D2.videos, anchor || raw.anchor, p.o || [], raw.loop_est, loop);
   D2.solveInfo = r ? { rank: r.rank, n: r.n, solved: 0 } : null;
   if (r) D2.videos.forEach(v => { const x = r.sol[v.id]; if (x > 0 && x < 86400) { v.duration = x; v.solved = true; D2.solveInfo.solved++; } });
-  // Videos that still cannot be derived: split "loop length − known durations" by track count (multi-track videos are usually longer) and use that as the estimate
-  const unk = D2.videos.filter(v => !(v.duration > 0)), ks = D2.videos.reduce((a, v) => a + (v.duration > 0 ? v.duration : 0), 0);
-  const wt = v => Math.max(1, v.tracks.length), W = unk.reduce((a, v) => a + wt(v), 0);
-  unk.forEach(v => { v.est = true; v.duration = v.duration_est || (loop && loop > ks ? Math.round((loop - ks) * wt(v) / W) : 600 * wt(v)); });
-  localizeNames(D2); return D2;
+  RADIO.estimateMissing(D2, loop);   // videos that still cannot be derived get an estimate
+  RADIO.localizeNames(D2); return D2;
 }
-const mod = (a, n) => ((a % n) + n) % n;
+const mod = RADIO.mod;
 // Computes each video's start within the loop (off) and the loop length (TOTAL), and sets the reference point (ANCH).
 function build(data, override) {
-  D = data; let t = 0;
-  D.videos.forEach(v => { v.off = t; t += v.duration || 0; });
-  TOTAL = t;
-  const a = override || D.anchor, av = D.videos.find(v => v.id === a.video_id);
-  ANCH = { ms: Date.parse(a.start) - NUDGE_S * 1000, off: av ? av.off : 0, vid: a.video_id };
+  D = data; TOTAL = RADIO.layout(D);
+  ANCH = RADIO.anchorOf(D, override || D.anchor, NUDGE_S);
 }
 const ready = () => D.videos.every(v => v.duration > 0);
-function pos(ms) { return mod((ms - ANCH.ms) / 1000 + ANCH.off, TOTAL); }
+const curR = () => ({ D, TOTAL, ANCH });   // the current state, in the shape shared/radio.js expects
+function pos(ms) { return RADIO.pos(curR(), ms); }
 // Given a time, returns which video is playing, how many seconds in, and which track.
-function locate(ms) {
-  const p = pos(ms); let i = D.videos.length - 1;
-  while (D.videos[i].off > p) i--;
-  const v = D.videos[i], within = p - v.off, r = pickTrack(v, within);
-  return { i, v, within, k: r.k, track: r.k >= 0 ? v.tracks[r.k] : null, fuzzy: r.fuzzy };
-}
+function locate(ms) { return RADIO.locate(curR(), ms); }
 // Picks "which track is playing now" inside a video. Only tracks with a known start are used; if an unknown-start segment follows, the result is flagged fuzzy (it may be a later segment).
 // For the one-tap sync: the segment playing now (a track with a known start in a multi-song video, otherwise the whole video) and the next one.
 // cur / next are seconds from the start of the current video.
@@ -104,16 +88,8 @@ function syncSeg(L) {
   const nx = D.videos[(L.i + 1) % D.videos.length];
   return { multi, cur: multi ? t.start : 0, next: v.duration, nextSong: false, name: "#" + nx.id + " " + nx.title };
 }
-function pickTrack(v, w) {
-  if (v.tracks.length === 1) return { k: 0, fuzzy: false };
-  const known = []; v.tracks.forEach((t, i) => { if (t.start != null) known.push(i); });
-  if (!known.length) return { k: -1, fuzzy: false };
-  let best = -1; known.forEach(i => { if (v.tracks[i].start <= w) best = i; });
-  if (best < 0) return { k: 0, fuzzy: known[0] > 0 };        // Before the first known start
-  const nxt = known.find(i => i > best), end = nxt == null ? v.tracks.length : nxt;
-  return { k: best, fuzzy: end - best > 1 };
-}
-const nextAt = (ms, loopOff) => { const base = ANCH.ms + (loopOff - ANCH.off) * 1000, L = TOTAL * 1000; return base + Math.ceil((ms - base) / L) * L; };
+const pickTrack = RADIO.pickTrack;
+const nextAt = (ms, loopOff) => RADIO.nextAt(curR(), ms, loopOff);
 function tzOffset(ms, tz) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(new Date(ms)).map(x => [x.type, +x.value]));
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
@@ -191,333 +167,24 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v48";
+const VERSION = "v49";
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
-const I18N = {
-  en: {
-    "ZTMY TV 電台時刻表": "ZTMY TV Radio Schedule", "接下來": "Up next", "全曲目": "All tracks", "找曲子": "Find a song", "校準": "Calibrate", "補資料": "Edit data", "即時": "Live now", "自動（依時區）": "Auto (by time zone)",
-    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "Clock sync: your clock is {n}s fast, corrected automatically (±{e}ms)", "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "Clock sync: your clock is {n}s slow, corrected automatically (±{e}ms)", "校時失敗，使用電腦時鐘": "Clock sync failed; using your device clock",
-    "第 {a}/{b} 支影片（#{id}）": "Video {a}/{b} (#{id})", "曲目起點未知": "Track start unknown", "（或其後起點未記錄的片段）": "(or a later segment with no recorded start)", "（時長為估計值）": "(duration is an estimate)",
-    "以你最近一次記錄（{t}，#{id}）為基準推算": "Based on your latest record ({t}, #{id})", "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}   (loop {L}, position in loop {p})",
-    "校正": "Adjust", "秒": "s", "歸零": "Reset", "收合": "Collapse", "展開": "Expand", "電台限定": "Radio only", "只有電台播放，YouTube 頻道沒有公開這支影片": "Played only on the radio; not public on the YouTube channel",
-    "顯示接下來": "Show next", "支影片": "videos", "全部": "All", "這支影片接下來的曲目": "Rest of this video", "起點未知": "start unknown", "（片段）": "(segment)", "缺少影片時長，無法推算。": "Video durations are missing; cannot compute.",
-    "▶ 跳到正在播放": "▶ Jump to now playing", "下次開始：": "Next start: ", "時長 ": "Duration ", "（估計值）": "(estimate)", "（由紀錄推算）": "(derived from records)", "（手動）": "(manual)", "▶ 正在播放": "▶ Now playing", "：第 {k} 首 {n}": ": track {k} {n}", "（或其後片段）": "(or a later segment)", "（未知）": "(unknown)",
-    "搜尋曲名／影片名": "Search song / video title", "兩邊都有": "In both", "只有電台有（不在已知清單）": "Radio only (not in known list)", "只有已知清單有（電台沒播）": "Known list only (not on radio)", "含非曲目（MC、導覽、講座影片）": "Include non-songs (MC, navigation, talk videos)", "沒有符合的曲目": "No matching songs",
-    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "Dashed = in the known list but not played on the radio. {n} more radio tracks have unknown titles and can't be searched.  ◆ / Radio only = played only on the radio, not public on the channel. Search matches song and video titles.",
-    "已知曲目清單：{x}　電台：{y}": "Known-song list: {x}   Radio: {y}", "有": "yes", "沒有": "none", "播 {n} 個出處": "{n} source(s)", "輪內 {p}{u}　下次：{t}": "In loop {p}{u}   Next: {t}", "（影片開頭起算，曲目起點未知）": " (from video start; track start unknown)", "電台目前沒有收錄這首。": "Not on the radio at the moment.",
-    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "Durations of {n} videos are still estimates ({ids}); results may be off.", "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "{n} multi-track videos have incomplete track start times ({ids}); only the video, not the exact track, can be shown.",
-    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube API data has not been refreshed for over 30 days ({d} days). It must be refreshed periodically under YouTube API policy; data may be outdated.",
-    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "An unofficial fan-made site, not affiliated with ZUTOMAYO, its related parties, or YouTube.",
-    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "This is a schedule calculated from the radio's playback order and video durations, not live data. Playback latency, recording error and estimated durations can cause errors of seconds to minutes; please trust the actual YouTube playback.",
-    "影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。": "Video data comes from the YouTube Data API (last updated: {d}). The site checks the time with public time servers, and fonts come from Google Fonts.",
-    "未記錄": "not recorded", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆ / “Radio only” = played only on the radio and not public on the YouTube channel (durations and track starts can only come from recordings).",
-    "請到「補資料」補上。": "Add them in the “Edit data” tab.", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "For public videos, re-run fetch_durations.py to fetch them automatically; add the rest in the “Edit data” tab.", "請重跑 fetch_durations.py 並重新上傳。": "Re-run fetch_durations.py and upload again.", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "Edit mode: your records are stored only in this browser and vanish if you clear browsing data. Please download a backup regularly.",
-    "請先選影片": "Please choose a video first", "✔ 已記錄：「{n}」在 {t} 開始": "✔ Recorded: \"{n}\" started at {t}", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "This track is counted from the start of the video: first record \"Whole video just started\" right when the video begins, then come back and record this track.", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ Synced: \"{n}\" starts now (realigned using it)", "✔ 已記錄：「{n}」起點 {t}": "✔ Recorded: \"{n}\" starts at {t}", "沒有可復原的動作": "Nothing to undo", "↩ 已復原上一步": "↩ Last step undone", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ Recorded: #{id} ended at {t} (#{nx} started)", "；時長 {d}": "; duration {d}", "找不到正在播放的影片。": "The video playing now was not found.", "沒有電台限定影片可校正。": "There are no radio-only videos to recalibrate.", "目前的記錄還不足以校正，或已經很一致。": "There are not enough records to recalibrate yet, or they are already consistent.", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "{n} radio-only video durations will be adjusted (YouTube durations of public videos are not touched):", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ Some changes exceed 3 minutes; a record may be wrong, so please check first.", "之後可按「↩ 復原」。": "You can press \"↩ Undo\" afterwards.", "✔ 已校正 {n} 支電台限定影片的時長": "✔ Recalibrated the durations of {n} radio-only videos", "、": ", ", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json has no \"loop\" field, so the loop length cannot be applied (loop read = {v}).", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} videos are shorter than {s} seconds ({ids}). A shortened cut or trailer may have been fetched instead of the full version the radio plays, which would throw everything after it off. Check the fetch_durations.py report, or enter the correct duration in \"Edit data\".", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json has no fetched_at (API data refresh date). Run fetch_durations.py once to write it.", "✔ 已記錄：#{id} 在 {t} 開始": "✔ Recorded: #{id} started at {t}", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "Press \"This one just started\" right when this video begins, or wait until the page timeline matches this video.", "請先選時間": "Please choose a time first", "新增片段名稱（例如：開場走路、外送 Pizza）": "Name of the new segment (e.g. opening walk, pizza delivery)", "曲名／片段名稱": "Song / segment name", "刪除「{n}」？（可用「復原」救回）": "Delete \"{n}\"? (You can bring it back with Undo.)", "✔ 已更新曲目清單": "✔ Track list updated", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "Clear the extra data stored in this browser? (You can bring it back with Undo.)", "✔ 已還原備份": "✔ Backup restored", "備份檔格式不對": "The backup file has the wrong format", "時間格式：分:秒 或 時:分:秒（也可以留白）": "Time format: m:ss or h:mm:ss (or leave it blank)", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "Failed to load data.json: {m}. Open the page through a local server (python3 -m http.server) instead of double-clicking index.html.",
-    "到 YouTube 收看電台": "Watch the radio on YouTube", "在這裡收看電台（按下才載入 YouTube 播放器）": "Watch here (loads the YouTube player only when pressed)", "關閉播放器": "Close player", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "The player is provided by YouTube; Google may set cookies once it loads. If it says the video is unavailable, use the link instead.", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" button loads the YouTube player (youtube-nocookie.com) and Google may set cookies; nothing is loaded until you press it.",
-    "查詢中：{t}": "Viewing: {t}", "回到即時": "Back to live",
-    "開啟聊天室（新視窗）": "Open live chat (new window)",
-    "關閉聊天室": "Close chat", "在這裡顯示聊天室": "Show chat here", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "The chat is provided by YouTube. Posting requires signing in, and some browsers block third-party cookies so sign-in may fail; if so, use \"Open live chat (new window)\".", "離開編輯模式": "Leave edit mode", "回到頂端": "Back to top", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "The optional \"Watch here\" and \"Show chat here\" buttons load YouTube content and Google may set cookies; nothing is loaded until you press them.",
-    "隱私模式觀看（可能有廣告）": "Watch in privacy mode (may show ads)", "用我的 YouTube 帳號觀看（Premium 免廣告）": "Watch with my YouTube account (no ads for Premium)", "隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。": "Privacy mode: your YouTube account is not used, so ads may play.", "帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。": "Account mode: you watch with your signed-in YouTube account, so it goes into your watch history; Premium has no ads.", "本站看不到你的帳號或觀看資料。": "This site never sees your account or viewing data.", "聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。": "Posting in the chat needs your YouTube account; if you cannot sign in here, use \"Open live chat (new window)\".", "觀看和聊天室要按下按鈕才會載入 YouTube。": "YouTube is loaded only after you press a watch or chat button.",
-    "外觀": "Theme", "外觀：自動（依裝置）": "Theme: auto (device)", "外觀：深色": "Theme: dark", "外觀：淺色": "Theme: light",
-    "固定在上方": "Pin to top", "取消固定": "Unpin",
-    "影片開始": "Video start", "時長 {d}（手動／計時）": "Duration {d} (manual / timer)", "第 {k} 首「{n}」起點 {t}": "Track {k} \"{n}\" starts at {t}", "第 {k} 首「{n}」同步": "Track {k} \"{n}\" synced", "註銷": "Revoke", "我的紀錄 {n}": "My records {n}", "我記錄的時間（{n}）": "Times I recorded ({n})", "還沒有紀錄。": "No records yet.", "還沒有紀錄": "No records yet", "↩ 復原上一步": "↩ Undo last step", "↩ 復原": "↩ Undo", "差 {d}": "off by {d}", "#{a} → #{b}（中間：{list}）時長加總 {e}，你記錄的間隔 {g}，{diff}": "#{a} → #{b} (between: {list}) total duration {e}, your recorded interval {g}, {diff}", "這段包含電台限定影片，時長可能不準 → 可按下面「一鍵自動校正」。": "This span includes radio-only videos whose durations may be inaccurate → you can press \"Auto-recalibrate\" below.", "這段全是公開影片（時長來自 YouTube，應該準），比較可能是記錄時按早／按晚 → 可註銷可疑的那筆。": "This span is all public videos (durations come from YouTube and should be accurate), so a record was more likely pressed too early or late → you can revoke the suspicious one.", "註銷 #{id} 那筆": "Revoke the #{id} record", "紀錄一致性檢查": "Record consistency check", "每筆記錄是手按的（誤差約 1～3 秒），播放器延遲也會變動（幾秒到幾十秒），所以相鄰兩筆差十幾秒是正常的，不用處理；超過 {n} 秒才建議看。": "Each record is pressed by hand (error about 1–3 s) and player delay also varies (a few to tens of seconds), so a difference of ten-odd seconds between neighbouring records is normal and needs no action; only look at differences over {n} s.", "⚠ {n} 組偏大": "⚠ {n} pair(s) too far off", "，其餘 {m} 組正常。": ", the other {m} are normal.", "✔ 全部 {n} 組都在正常範圍。": "✔ All {n} pair(s) are within the normal range.", "🔧 一鍵自動校正（只調整電台限定影片的時長）": "🔧 Auto-recalibrate (adjusts only radio-only video durations)", "正常範圍的 {n} 組": "{n} pair(s) within the normal range", "在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。": "At the moment the radio has just switched to a video, choose that video and enter the current time (current time zone: {z}).", "現在": "Now", "儲存": "Save", "還原預設": "Reset to default", "目前基準：「{n}」開始於 {t}。校準只存在這個瀏覽器；要讓所有人生效，請改 data.json 的 anchor。": "Current reference: \"{n}\" starts at {t}. Calibration is stored only in this browser; for it to apply to everyone, edit the anchor in data.json.", "預計 {t}": "expected {t}", "待辦：建議再記錄的地方": "To do: places worth recording", "① 這些影片的時長還缺，請記錄它們的「開始」（{n}）：": "① The durations of these videos are still missing; please record their \"start\" ({n}):", "② 這些區段中間夾著時長不確定的影片（電台限定／估計值），又離最近一筆記錄很遠，誤差可能累積，建議在那附近記一筆：": "② These spans contain videos with uncertain durations (radio-only / estimated) and are far from the nearest record, so errors may accumulate; please record one near there:", "#{a} → #{b} 之間約 {m} 分鐘沒有記錄，其中 {n} 支時長不確定 → 記 {item}": "About {m} minutes between #{a} → #{b} have no record, and {n} of those videos have uncertain durations → record {item}", "③ 一輪總長驗證：": "③ Loop length check: ", "依你的記錄（{n} 筆、跨 {loops} 輪）推估約 {L}（± {se} 秒），目前使用 {cur}。": "Based on your records ({n} records over {loops} loop(s)) it is about {L} (± {se} s); currently using {cur}.", "差 {d} 秒，建議更新。": "Off by {d} s; updating is recommended.", "套用 {l} 並重新校正": "Apply {l} and recalibrate", "差異在誤差範圍內，不需要改。": "The difference is within the margin of error; no change needed.", "記錄還不夠（需要跨 2 輪以上、至少 3 筆）。同一支影片隔幾輪再記一次最有幫助。": "Not enough records yet (need at least 3 records spanning 2 or more loops). Recording the same video again a few loops later helps the most.", "現在：#{id} {title}": "Now: #{id} {title}", "／第 {k} 首 {n}": " / track {k} {n}", "起點": "Start", "這首剛開始（記錄）": "This track just started (record)", "＋前": "+ before", "在這首之前新增一段（例如開場、外送 Pizza）": "Add a segment before this track (e.g. opening, pizza delivery)", "改名": "Rename", "刪除": "Delete", "（時長未知）": "(duration unknown)", "留白＝未知": "blank = unknown", "▶ 這支剛開始": "▶ This one just started", "■ 這支剛結束": "■ This one just ended", "曲目依起點時間排序": "Sort tracks by start time", "＋新增片段（最後）": "+ Add segment (at the end)", "已於 {t} 開始計時": "Timer started at {t}", "已記錄的播放時間（{n}）": "Recorded playback times ({n})", "▶ 跳到現在播的曲目": "▶ Jump to the track playing now", "在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。": "Fill in missing durations and track starts here; they are stored in this browser. When you are happy, press \"Export data.json\" to save the result as data.json and upload it. Start format: m:ss or h:mm:ss.", "快速記錄：電台剛切到哪一支？": "Quick record: which video did the radio just switch to?", "看到電台切換的瞬間，按下面對應的那一顆，就會把「現在」記成它的開始時間（頁面目前推算正在播 #{id}，所以列出接下來的 3 支）。★＝還缺這筆紀錄。按錯可按「↩ 復原」。": "The moment you see the radio switch, press the matching button below to record \"now\" as its start time (the page currently thinks #{id} is playing, so the next 3 are listed). ★ = this record is still missing. If you press the wrong one, press \"↩ Undo\".", "一輪總長": "Loop length", "只缺一支影片時長時，可由總長自動推算": "When only one video duration is missing, it can be derived from the loop length", "記錄播放時間": "Record playback time", "電台切到某支影片的瞬間，選那支影片並按「記錄現在」。記錄越多，缺的時長越能自動算出（不限於缺時長的影片）。": "The moment the radio switches to a video, choose that video and press \"Record now\". The more records you have, the more missing durations can be derived automatically (not limited to videos with missing durations).", "— 先選影片 —": "— choose a video first —", "整支影片剛開始": "Whole video just started", "第 {k} 首剛開始：{n}": "Track {k} just started: {n}", "記錄現在": "Record now", "用這個時間記錄": "Record with this time", "步驟：① 選影片（電台正在播的那一支）② 按「記錄現在」。記的是你選的那支；按錯可按「復原」。（★＝時長還缺的影片　◆＝電台限定）": "Steps: ① choose the video (the one the radio is playing) ② press \"Record now\". It records the video you chose; if you press the wrong one, press \"Undo\". (★ = durations still missing　◆ = radio only)", "頁面目前推算正在播：": "The page currently thinks this is playing: ", "第 {a}/{b} 支 #{id}「{t}」{trk}": "Video {a}/{b} #{id} \"{t}\"{trk}", "，{n}": ", {n}", "（不在下方清單，取消勾選「只顯示缺資料的」可看到）": " (not in the list below; uncheck \"Only show missing data\" to see it)", "未知時長 {n} 支，已由紀錄算出 {s} 支（獨立約束 {r} 條）": "Unknown durations: {n}; derived from records: {s} (independent constraints: {r})", "；還缺：": "; still missing: ", "只顯示缺資料的": "Only show missing data", "匯出 data.json": "Export data.json", "備份紀錄": "Back up records", "還原紀錄": "Restore records", "清除本機補充資料": "Clear local extra data", "沒有缺資料的影片。": "No videos with missing data.",
-    "日期與時間": "Date and time",
-    "聊天室放到下方": "Chat below", "聊天室放到右邊": "Chat on the right",
-    "24 小時制": "24-hour", "12 小時制（上午／下午）": "12-hour (AM/PM)", "時間格式": "Time format",
-    "▶ 現在播放中": "▶ Playing now", "本輪接下來（本輪還剩 {d}）": "Rest of this loop ({d} left)", "下一輪（{t} 起）": "Next loop (from {t})", "（{d} 後）": "(in {d})", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "{n} new video(s) appeared on the channel; not in the radio timeline yet (the now-playing calculation is unaffected): ", "▶ 電台現在正在播這支": "▶ The radio is playing this one now", "⏱ 電台剛換影片": "⏱ The radio just switched videos", "ACAね in chat": "ACAね in chat", "只收錄 ZTMY TV 頻道帳號在聊天室的發言，保存 30 天；翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "Only messages from the ZTMY TV channel account in the chat, kept for 30 days. Translations are made automatically by services such as DeepL, for reference only.", "還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）": "No messages from ACAね recorded yet. (Recording started recently; messages are kept for 30 days.)", "暫時讀不到ACAね 的發言，請稍後再試。": "Could not load ACAね's messages. Please try again later.", "讀取中…": "Loading…", "機器翻譯": "Machine translation", "按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。": "Pressing a sync button anonymously sends the seconds you adjusted, to help spot changes on the radio.", "⏱ 剛換到這首": "⏱ Just switched to this song", "⏱ 剛換到下一首：{t}": "⏱ Just switched to the next song: {t}", "多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。": "In videos with several songs (such as concerts) it also works when the song changes; the buttons then say \"this song / next song\".", "⏱ 剛換到這支": "⏱ Just switched to this one", "⏱ 剛換到下一支：{t}": "⏱ Just switched to the next: {t}", "直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。": "The live stream is delayed, so the page may be a few to tens of seconds off from what you see. Press once the moment the radio changes videos: if the card already shows the new video, press \"Just switched to this one\"; if it still shows the previous one, press \"Just switched to the next\" (stored only in this browser).", "對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。": "How to sync: open the player (or YouTube) and, the moment the radio changes videos, press \"⏱ Just switched to this one\" or \"⏱ Just switched to the next\" on the card above (depending on which video the card shows). It aligns automatically. Once is enough; it is remembered in this browser.", "差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。": "The difference is over 3 minutes ({d} s); the wrong button may have been pressed. Press again right when the radio changes videos, or adjust with ±1 / ±5.", "語言": "Language", "（推測，待確認）": "(guessed, unconfirmed)", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "New videos awaiting confirmation (not in the radio timeline yet; the schedule above is unaffected)", "對時小提醒": "Sync tip", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "Times on this site are calculated. The live stream is delayed, so the page may be a few to tens of seconds off from what you see.", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "How to sync: open the player (or YouTube) and, the moment the radio switches to the next video, press \"⏱ The radio just switched videos\" on the card above. It aligns automatically. Once is enough; it is remembered in this browser.", "去打開播放器": "Go to the player", "知道了": "Got it", "不再顯示": "Don't show again", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "The live stream is delayed, so the page may be a few to tens of seconds off from what you see. Press \"⏱ The radio just switched videos\" the moment the radio changes videos and it aligns automatically (stored only in this browser).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "That is {d} s away from the expected switch, which is too far; it may not have just switched. Press again right when the picture changes, or adjust with ±1 / ±5.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "Time {t} copied. On the GitHub page that just opened press \"Run workflow\" and fill in the YouTube ID \"{id}\" and this time (also the seconds already played, if it did not just start).",
-  },
-  ja: {
-    "ZTMY TV 電台時刻表": "ZTMY TV ラジオ番組表", "接下來": "このあと", "全曲目": "全曲目", "找曲子": "曲を探す", "校準": "基準設定", "補資料": "データ補完", "即時": "リアルタイム", "自動（依時區）": "自動（タイムゾーン）",
-    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "時刻同期：端末の時計が{n}秒進んでいます（自動補正済み ±{e}ms）", "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "時刻同期：端末の時計が{n}秒遅れています（自動補正済み ±{e}ms）", "校時失敗，使用電腦時鐘": "時刻同期に失敗したため端末の時計を使用します",
-    "第 {a}/{b} 支影片（#{id}）": "{a}/{b} 本目の動画（#{id}）", "曲目起點未知": "曲の開始位置が不明", "（或其後起點未記錄的片段）": "（または開始位置が未記録の後続パート）", "（時長為估計值）": "（長さは推定値）",
-    "以你最近一次記錄（{t}，#{id}）為基準推算": "最新の記録（{t}、#{id}）を基準に推定", "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}　（1周 {L}、周内位置 {p}）",
-    "校正": "補正", "秒": "秒", "歸零": "リセット", "收合": "折りたたむ", "展開": "展開", "電台限定": "ラジオ限定", "只有電台播放，YouTube 頻道沒有公開這支影片": "ラジオでのみ再生。YouTubeチャンネルでは非公開",
-    "顯示接下來": "このあとの", "支影片": "本を表示", "全部": "すべて", "這支影片接下來的曲目": "この動画のこれからの曲", "起點未知": "開始位置不明", "（片段）": "（パート）", "缺少影片時長，無法推算。": "動画の長さが不足しているため計算できません。",
-    "▶ 跳到正在播放": "▶ 再生中へ移動", "下次開始：": "次回開始：", "時長 ": "長さ ", "（估計值）": "（推定）", "（由紀錄推算）": "（記録から算出）", "（手動）": "（手動）", "▶ 正在播放": "▶ 再生中", "：第 {k} 首 {n}": "：{k}曲目 {n}", "（或其後片段）": "（または後続パート）", "（未知）": "（不明）",
-    "搜尋曲名／影片名": "曲名・動画名で検索", "兩邊都有": "両方にある", "只有電台有（不在已知清單）": "ラジオのみ（既知リスト外）", "只有已知清單有（電台沒播）": "既知リストのみ（ラジオ未再生）", "含非曲目（MC、導覽、講座影片）": "曲以外（MC・ナビ・解説動画）も含める", "沒有符合的曲目": "該当する曲がありません",
-    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "点線＝既知リストにあるがラジオでは未再生。曲名が不明なラジオ曲が他に{n}件あり、検索できません。　◆／ラジオ限定＝ラジオでのみ再生され、チャンネルでは非公開の動画。検索は曲名と動画タイトルが対象です。",
-    "已知曲目清單：{x}　電台：{y}": "既知曲リスト：{x}　ラジオ：{y}", "有": "あり", "沒有": "なし", "播 {n} 個出處": "{n}件のソース", "輪內 {p}{u}　下次：{t}": "周内 {p}{u}　次回：{t}", "（影片開頭起算，曲目起點未知）": "（動画の先頭から。曲の開始位置は不明）", "電台目前沒有收錄這首。": "現在ラジオでは再生されていません。",
-    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "{n}本の動画の長さがまだ推定値です（{ids}）。計算結果がずれる可能性があります。", "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "{n}本の複数曲動画で曲の開始位置が不完全です（{ids}）。動画までは表示できますが、曲の特定はできません。",
-    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube APIのデータが30日以上更新されていません（{d}日）。YouTube APIポリシーにより定期的な更新が必要で、データが古い可能性があります。",
-    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "非公式のファン制作サイトです。ずっと真夜中でいいのに。（ZUTOMAYO）や関係者、YouTubeとは無関係です。",
-    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "ラジオの再生順と動画の長さから「計算」した番組表で、リアルタイムのデータではありません。再生の遅延・記録の誤差・推定値により数秒〜数分のずれが生じることがあります。実際のYouTubeの再生を優先してください。",
-    "影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。": "動画データは YouTube Data API から取得しています（最終更新：{d}）。時刻合わせに公開タイムサーバーを使い、フォントは Google Fonts を使用しています。",
-    "未記錄": "未記録", "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆／「ラジオ限定」＝ラジオでのみ再生され、YouTubeチャンネルでは非公開の動画（長さや曲の開始位置は記録からしか得られません）。",
-    "請到「補資料」補上。": "「データ補完」タブで追加してください。", "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "公開動画は fetch_durations.py を再実行すると自動取得できます。それ以外は「データ補完」タブで追加してください。", "請重跑 fetch_durations.py 並重新上傳。": "fetch_durations.py を再実行して再アップロードしてください。", "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "編集モード：記録はこのブラウザにのみ保存され、閲覧データを消去すると失われます。定期的に「バックアップ」でダウンロードしてください。",
-    "請先選影片": "先に動画を選んでください", "✔ 已記錄：「{n}」在 {t} 開始": "✔ 記録しました：「{n}」が {t} に開始", "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "この曲は動画の先頭から数えます。まず動画が始まった瞬間に「動画全体が開始」を選んで記録し、そのあとでこの曲を記録してください。", "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 同期しました：いま「{n}」が始まりました（これで位置を補正）", "✔ 已記錄：「{n}」起點 {t}": "✔ 記録しました：「{n}」の開始位置 {t}", "沒有可復原的動作": "元に戻せる操作がありません", "↩ 已復原上一步": "↩ 直前の操作を元に戻しました", "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 記録しました：#{id} が {t} に終了（#{nx} 開始）", "；時長 {d}": "；長さ {d}", "找不到正在播放的影片。": "再生中の動画が見つかりません。", "沒有電台限定影片可校正。": "補正できるラジオ限定動画がありません。", "目前的記錄還不足以校正，或已經很一致。": "記録がまだ足りないか、すでに十分一致しています。", "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "ラジオ限定動画 {n} 本の長さを調整します（公開動画の YouTube の長さは変更しません）：", "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 3分を超える調整があります。記録の誤りかもしれないので、先に確認してください。", "之後可按「↩ 復原」。": "あとで「↩ 元に戻す」を押せます。", "✔ 已校正 {n} 支電台限定影片的時長": "✔ ラジオ限定動画 {n} 本の長さを補正しました", "、": "、", "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json に \"loop\" がないため、1周の長さを適用できません（読み取った loop = {v}）。", "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "{n} 本の動画が {s} 秒未満です（{ids}）。ラジオで流れる完全版ではなく短縮版や予告を取得した可能性があり、以降がすべてずれます。fetch_durations.py のレポートを確認するか、「データ補完」で正しい長さを入力してください。", "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json に fetched_at（API データの更新日）がありません。fetch_durations.py を一度実行すると書き込まれます。", "✔ 已記錄：#{id} 在 {t} 開始": "✔ 記録しました：#{id} が {t} に開始", "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "この動画が始まった瞬間に「この動画が開始」を押すか、ページの時間軸がこの動画に合ってから押してください。", "請先選時間": "先に時刻を選んでください", "新增片段名稱（例如：開場走路、外送 Pizza）": "追加するパートの名前（例：オープニングの入場、ピザの出前）", "曲名／片段名稱": "曲名／パート名", "刪除「{n}」？（可用「復原」救回）": "「{n}」を削除しますか？（「元に戻す」で復元できます）", "✔ 已更新曲目清單": "✔ 曲リストを更新しました", "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "このブラウザに保存した補足データを消去しますか？（「元に戻す」で復元できます）", "✔ 已還原備份": "✔ バックアップを復元しました", "備份檔格式不對": "バックアップファイルの形式が正しくありません", "時間格式：分:秒 或 時:分:秒（也可以留白）": "時間の形式：分:秒 または 時:分:秒（空欄も可）", "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "data.json の読み込みに失敗しました：{m}。index.html を直接ダブルクリックせず、ローカルサーバー（python3 -m http.server）で開いてください。",
-    "到 YouTube 收看電台": "YouTubeでラジオを見る", "在這裡收看電台（按下才載入 YouTube 播放器）": "ここで視聴（押すと YouTube プレーヤーを読み込みます）", "關閉播放器": "プレーヤーを閉じる", "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "プレーヤーは YouTube が提供します。読み込み後、Google が Cookie を設定する場合があります。再生できない場合はリンクをご利用ください。", "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」ボタンは YouTube プレーヤー（youtube-nocookie.com）を読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
-    "查詢中：{t}": "表示中：{t}", "回到即時": "リアルタイムに戻る",
-    "開啟聊天室（新視窗）": "チャットを開く（新しいウィンドウ）",
-    "關閉聊天室": "チャットを閉じる", "在這裡顯示聊天室": "ここにチャットを表示", "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "チャットは YouTube が提供します。投稿にはログインが必要で、ブラウザによってはサードパーティ Cookie が遮断されログインできない場合があります。その場合は「チャットを開く（新しいウィンドウ）」をご利用ください。", "離開編輯模式": "編集モードを終了", "回到頂端": "ページの先頭へ", "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "任意の「ここで視聴」「ここにチャットを表示」ボタンは YouTube のコンテンツを読み込み、Google が Cookie を設定する場合があります。押すまで何も読み込まれません。",
-    "隱私模式觀看（可能有廣告）": "プライバシーモードで視聴（広告が出る場合あり）", "用我的 YouTube 帳號觀看（Premium 免廣告）": "YouTube アカウントで視聴（Premium は広告なし）", "隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。": "プライバシーモード：YouTube アカウントを使わないため、広告が流れることがあります。", "帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。": "アカウントモード：ログイン中の YouTube アカウントで視聴し、再生履歴に残ります。Premium なら広告はありません。", "本站看不到你的帳號或觀看資料。": "このサイトがあなたのアカウントや視聴データを見ることはありません。", "聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。": "チャットへの投稿には YouTube アカウントが必要です。ログインできない場合は「チャットを開く（新しいウィンドウ）」を使ってください。", "觀看和聊天室要按下按鈕才會載入 YouTube。": "YouTube は視聴・チャットのボタンを押したときだけ読み込まれます。",
-    "外觀": "テーマ", "外觀：自動（依裝置）": "テーマ：自動（端末に合わせる）", "外觀：深色": "テーマ：ダーク", "外觀：淺色": "テーマ：ライト",
-    "固定在上方": "上部に固定", "取消固定": "固定を解除",
-    "影片開始": "動画の開始", "時長 {d}（手動／計時）": "長さ {d}（手動／タイマー）", "第 {k} 首「{n}」起點 {t}": "{k}曲目「{n}」の開始 {t}", "第 {k} 首「{n}」同步": "{k}曲目「{n}」を同期", "註銷": "取り消し", "我的紀錄 {n}": "自分の記録 {n}", "我記錄的時間（{n}）": "記録した時刻（{n}）", "還沒有紀錄。": "まだ記録がありません。", "還沒有紀錄": "まだ記録がありません", "↩ 復原上一步": "↩ 直前の操作を元に戻す", "↩ 復原": "↩ 元に戻す", "差 {d}": "差 {d}", "#{a} → #{b}（中間：{list}）時長加總 {e}，你記錄的間隔 {g}，{diff}": "#{a} → #{b}（間：{list}）長さの合計 {e}、記録した間隔 {g}、{diff}", "這段包含電台限定影片，時長可能不準 → 可按下面「一鍵自動校正」。": "この区間にはラジオ限定動画が含まれ、長さが不正確な可能性があります → 下の「自動補正」を押せます。", "這段全是公開影片（時長來自 YouTube，應該準），比較可能是記錄時按早／按晚 → 可註銷可疑的那筆。": "この区間はすべて公開動画（長さは YouTube 由来で正確なはず）なので、記録を押すタイミングが早い／遅いのかもしれません → 怪しい記録を取り消せます。", "註銷 #{id} 那筆": "#{id} の記録を取り消す", "紀錄一致性檢查": "記録の整合性チェック", "每筆記錄是手按的（誤差約 1～3 秒），播放器延遲也會變動（幾秒到幾十秒），所以相鄰兩筆差十幾秒是正常的，不用處理；超過 {n} 秒才建議看。": "各記録は手で押したもの（誤差は約1～3秒）で、プレーヤーの遅延も数秒～数十秒変動します。隣り合う記録の差が十数秒でも正常で、対応は不要です。{n}秒を超える場合のみ確認をおすすめします。", "⚠ {n} 組偏大": "⚠ {n} 組がずれ大", "，其餘 {m} 組正常。": "、残り {m} 組は正常です。", "✔ 全部 {n} 組都在正常範圍。": "✔ 全 {n} 組が正常範囲内です。", "🔧 一鍵自動校正（只調整電台限定影片的時長）": "🔧 自動補正（ラジオ限定動画の長さのみ調整）", "正常範圍的 {n} 組": "正常範囲の {n} 組", "在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。": "ラジオがある動画に切り替わった瞬間に、その動画を選び、その時刻を入力します（現在のタイムゾーン：{z}）。", "現在": "現在", "儲存": "保存", "還原預設": "初期設定に戻す", "目前基準：「{n}」開始於 {t}。校準只存在這個瀏覽器；要讓所有人生效，請改 data.json 的 anchor。": "現在の基準：「{n}」は {t} に開始。補正はこのブラウザにのみ保存されます。全員に反映するには data.json の anchor を変更してください。", "預計 {t}": "予定 {t}", "待辦：建議再記錄的地方": "やること：追加で記録するとよい箇所", "① 這些影片的時長還缺，請記錄它們的「開始」（{n}）：": "① これらの動画は長さが不足しています。「開始」を記録してください（{n}）：", "② 這些區段中間夾著時長不確定的影片（電台限定／估計值），又離最近一筆記錄很遠，誤差可能累積，建議在那附近記一筆：": "② これらの区間には長さが不確かな動画（ラジオ限定／推定値）が含まれ、最も近い記録からも遠いため誤差が蓄積する可能性があります。その付近で1件記録してください：", "#{a} → #{b} 之間約 {m} 分鐘沒有記錄，其中 {n} 支時長不確定 → 記 {item}": "#{a} → #{b} の間は約 {m} 分記録がなく、そのうち {n} 本は長さが不確か → {item} を記録", "③ 一輪總長驗證：": "③ 1周の長さの検証：", "依你的記錄（{n} 筆、跨 {loops} 輪）推估約 {L}（± {se} 秒），目前使用 {cur}。": "記録（{n} 件、{loops} 周分）から約 {L}（± {se} 秒）と推定。現在は {cur} を使用中。", "差 {d} 秒，建議更新。": "{d} 秒のずれがあり、更新をおすすめします。", "套用 {l} 並重新校正": "{l} を適用して再補正", "差異在誤差範圍內，不需要改。": "差は誤差の範囲内で、変更は不要です。", "記錄還不夠（需要跨 2 輪以上、至少 3 筆）。同一支影片隔幾輪再記一次最有幫助。": "記録がまだ足りません（2周以上にまたがる記録が3件以上必要）。同じ動画を数周おいてもう一度記録するのが最も有効です。", "現在：#{id} {title}": "現在：#{id} {title}", "／第 {k} 首 {n}": "／{k}曲目 {n}", "起點": "開始位置", "這首剛開始（記錄）": "この曲が今始まった（記録）", "＋前": "＋前", "在這首之前新增一段（例如開場、外送 Pizza）": "この曲の前に区間を追加（例：オープニング、ピザ配達）", "改名": "名前を変更", "刪除": "削除", "（時長未知）": "（長さ不明）", "留白＝未知": "空欄＝不明", "▶ 這支剛開始": "▶ これが今始まった", "■ 這支剛結束": "■ これが今終わった", "曲目依起點時間排序": "曲を開始位置順に並べ替え", "＋新增片段（最後）": "＋区間を追加（最後）", "已於 {t} 開始計時": "{t} にタイマー開始", "已記錄的播放時間（{n}）": "記録済みの再生時刻（{n}）", "▶ 跳到現在播的曲目": "▶ 今流れている曲へ移動", "在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。": "ここで不足している長さや曲の開始位置を補います。内容はこのブラウザに保存されます。満足したら「data.json を書き出し」で data.json として保存し、アップロードしてください。開始位置の形式：分:秒 または 時:分:秒。", "快速記錄：電台剛切到哪一支？": "クイック記録：ラジオはどの動画に切り替わった？", "看到電台切換的瞬間，按下面對應的那一顆，就會把「現在」記成它的開始時間（頁面目前推算正在播 #{id}，所以列出接下來的 3 支）。★＝還缺這筆紀錄。按錯可按「↩ 復原」。": "ラジオが切り替わった瞬間に、下の該当ボタンを押すと「今」がその開始時刻として記録されます（ページは現在 #{id} が再生中と推定しているため、次の3本を表示）。★＝この記録がまだありません。押し間違えたら「↩ 元に戻す」を押してください。", "一輪總長": "1周の長さ", "只缺一支影片時長時，可由總長自動推算": "動画1本の長さだけが不足している場合は、1周の長さから自動で算出できます", "記錄播放時間": "再生時刻を記録", "電台切到某支影片的瞬間，選那支影片並按「記錄現在」。記錄越多，缺的時長越能自動算出（不限於缺時長的影片）。": "ラジオがある動画に切り替わった瞬間に、その動画を選んで「今を記録」を押します。記録が増えるほど、不足している長さを自動で算出できます（長さが不足している動画に限りません）。", "— 先選影片 —": "— 先に動画を選択 —", "整支影片剛開始": "動画全体が今始まった", "第 {k} 首剛開始：{n}": "{k}曲目が今始まった：{n}", "記錄現在": "今を記録", "用這個時間記錄": "この時刻で記録", "步驟：① 選影片（電台正在播的那一支）② 按「記錄現在」。記的是你選的那支；按錯可按「復原」。（★＝時長還缺的影片　◆＝電台限定）": "手順：① 動画を選ぶ（ラジオが再生中のもの）② 「今を記録」を押す。選んだ動画が記録されます。押し間違えたら「元に戻す」を押してください。（★＝長さが不足している動画　◆＝ラジオ限定）", "頁面目前推算正在播：": "ページの推定では現在再生中：", "第 {a}/{b} 支 #{id}「{t}」{trk}": "{a}/{b} 本目 #{id}「{t}」{trk}", "，{n}": "、{n}", "（不在下方清單，取消勾選「只顯示缺資料的」可看到）": "（下のリストにはありません。「データ不足のみ表示」のチェックを外すと表示されます）", "未知時長 {n} 支，已由紀錄算出 {s} 支（獨立約束 {r} 條）": "長さ不明 {n} 本、記録から算出済み {s} 本（独立した制約 {r} 件）", "；還缺：": "；不足：", "只顯示缺資料的": "データ不足のみ表示", "匯出 data.json": "data.json を書き出し", "備份紀錄": "記録をバックアップ", "還原紀錄": "記録を復元", "清除本機補充資料": "ローカルの補足データを消去", "沒有缺資料的影片。": "データ不足の動画はありません。",
-    "日期與時間": "日付と時刻",
-    "聊天室放到下方": "チャットを下に", "聊天室放到右邊": "チャットを右に",
-    "24 小時制": "24時間制", "12 小時制（上午／下午）": "12時間制（午前/午後）", "時間格式": "時刻の表示形式",
-    "▶ 現在播放中": "▶ 再生中", "本輪接下來（本輪還剩 {d}）": "この周の残り（あと {d}）", "下一輪（{t} 起）": "次の周（{t} から）", "（{d} 後）": "（{d} 後）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "チャンネルに新着動画が {n} 本あります。まだラジオのタイムラインには入っていません（再生位置の計算には影響しません）：", "▶ 電台現在正在播這支": "▶ いまラジオでこの動画が流れている", "⏱ 電台剛換影片": "⏱ いま動画が切り替わった", "ACAね in chat": "ACAね in chat", "只收錄 ZTMY TV 頻道帳號在聊天室的發言，保存 30 天；翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "ZTMY TV チャンネルのアカウントによるチャット発言のみ、30 日間保存。翻訳は DeepL などの翻訳サービスによる自動翻訳で、参考用です。", "還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）": "ACAね の発言はまだ記録されていません。（記録開始以降のみ、保存は最大 30 日）", "暫時讀不到ACAね 的發言，請稍後再試。": "ACAね の発言を読み込めませんでした。しばらくしてからお試しください。", "讀取中…": "読み込み中…", "機器翻譯": "機械翻訳", "按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。": "時刻合わせのボタンを押すと、調整した秒数を匿名で送信し、ラジオの変化に気づくために使います。", "⏱ 剛換到這首": "⏱ いまこの曲に切り替わった", "⏱ 剛換到下一首：{t}": "⏱ いま次の曲に切り替わった：{t}", "多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。": "複数の曲が入った動画（ライブなど）では曲が変わったときにも使えます。ボタンが「この曲／次の曲」に変わります。", "⏱ 剛換到這支": "⏱ いまこの動画に切り替わった", "⏱ 剛換到下一支：{t}": "⏱ いま次の動画に切り替わった：{t}", "直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。": "ライブ配信には遅延があるため、見ている画面と数秒～数十秒ずれることがあります。ラジオの動画が切り替わった瞬間に一度押すと合わせられます。カードがすでに新しい動画なら「この動画に切り替わった」、まだ前の動画なら「次の動画に切り替わった」を押してください（このブラウザにのみ保存）。", "對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。": "合わせ方：プレーヤー（または YouTube）を開き、ラジオの動画が切り替わった瞬間に、上のカードの「⏱ いまこの動画に切り替わった」または「⏱ いま次の動画に切り替わった」（カードの表示に合わせて）を押すと自動で合わせます。一度で十分で、このブラウザに記憶されます。", "差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。": "差が3分を超えています（{d} 秒）。押すボタンを間違えたかもしれません。動画が切り替わった瞬間にもう一度押すか、±1／±5 で手動調整してください。", "語言": "言語", "（推測，待確認）": "（推定・未確認）", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "確認待ちの新着動画（まだラジオのタイムラインに入っていません。上の計算には影響しません）", "對時小提醒": "時刻合わせのヒント", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "このサイトの時刻は計算によるものです。ライブ配信には遅延があるため、見ている画面と数秒～数十秒ずれることがあります。", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "合わせ方：プレーヤー（または YouTube）を開き、ラジオが次の動画に切り替わった瞬間に、上のカードの「⏱ いま動画が切り替わった」を押すと自動で合わせます。一度で十分で、このブラウザに記憶されます。", "去打開播放器": "プレーヤーへ", "知道了": "OK", "不再顯示": "今後表示しない", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "ライブ配信には遅延があるため、ページの時刻は見ている画面と数秒～数十秒ずれることがあります。ラジオの動画が切り替わった瞬間に「⏱ いま動画が切り替わった」を押すと自動で合わせます（このブラウザにのみ保存）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "予想される切り替え時刻から {d} 秒離れていて、差が大きすぎます。切り替わった直後ではないかもしれません。画面が切り替わった瞬間にもう一度押すか、±1／±5 で手動調整してください。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "時刻 {t} をコピーしました。開いた GitHub のページで「Run workflow」を押し、YouTube ID「{id}」とこの時刻を入力してください（始まったばかりでない場合は再生済みの秒数も）。",
-  },
-  "zh-CN": {
-    "ZTMY TV 電台時刻表": "ZTMY TV 电台时刻表",
-    "接下來": "接下来",
-    "校準": "校准",
-    "補資料": "补数据",
-    "即時": "即时",
-    "自動（依時區）": "自动（依时区）",
-    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "校时：电脑时钟快 {n} 秒，已自动补正（±{e}ms）",
-    "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "校时：电脑时钟慢 {n} 秒，已自动补正（±{e}ms）",
-    "校時失敗，使用電腦時鐘": "校时失败，使用电脑时钟",
-    "第 {a}/{b} 支影片（#{id}）": "第 {a}/{b} 支视频（#{id}）",
-    "曲目起點未知": "曲目起点未知",
-    "（或其後起點未記錄的片段）": "（或其后起点未记录的片段）",
-    "（時長為估計值）": "（时长为估计值）",
-    "以你最近一次記錄（{t}，#{id}）為基準推算": "以你最近一次记录（{t}，#{id}）为基准推算",
-    "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}　（一轮 {L}，轮内位置 {p}）",
-    "歸零": "归零",
-    "展開": "展开",
-    "電台限定": "电台限定",
-    "只有電台播放，YouTube 頻道沒有公開這支影片": "只有电台播放，YouTube 频道没有公开这支视频",
-    "顯示接下來": "显示接下来",
-    "支影片": "支视频",
-    "這支影片接下來的曲目": "这支视频接下来的曲目",
-    "起點未知": "起点未知",
-    "缺少影片時長，無法推算。": "缺少视频时长，无法推算。",
-    "下次開始：": "下次开始：",
-    "時長 ": "时长 ",
-    "（估計值）": "（估计值）",
-    "（由紀錄推算）": "（由记录推算）",
-    "（手動）": "（手动）",
-    "（或其後片段）": "（或其后片段）",
-    "搜尋曲名／影片名": "搜索曲名／视频名",
-    "兩邊都有": "两边都有",
-    "只有電台有（不在已知清單）": "只有电台有（不在已知清单）",
-    "只有已知清單有（電台沒播）": "只有已知清单有（电台没播）",
-    "含非曲目（MC、導覽、講座影片）": "含非曲目（MC、导览、讲座视频）",
-    "沒有符合的曲目": "没有符合的曲目",
-    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "虚线 = 已知清单有、电台没播。电台另有 {n} 个曲名未知的曲目，无法搜索。　◆／电台限定＝只有电台播放、频道没有公开的视频。搜索会比对曲名与视频标题。",
-    "已知曲目清單：{x}　電台：{y}": "已知曲目清单：{x}　电台：{y}",
-    "沒有": "没有",
-    "播 {n} 個出處": "播 {n} 个出处",
-    "輪內 {p}{u}　下次：{t}": "轮内 {p}{u}　下次：{t}",
-    "（影片開頭起算，曲目起點未知）": "（视频开头起算，曲目起点未知）",
-    "電台目前沒有收錄這首。": "电台目前没有收录这首。",
-    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "有 {n} 支视频时长仍是估计值（{ids}），推算可能有误。",
-    "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "有 {n} 支多曲视频的曲目起点不完整（{ids}），这些视频只能显示到「哪一支视频」，无法指出是哪一首。",
-    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube API 数据已超过 30 天没有更新（{d} 天）。依 YouTube API 政策需定期刷新，数据可能过时。",
-    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "非官方粉丝制作，与ずっと真夜中でいいのに。（ZUTOMAYO）及其相关单位、YouTube 无关。",
-    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "这是依电台播放顺序与视频时长「推算」的时间表，不是即时数据。播放延迟、记录误差与部分时长为估计值，可能有数秒到数分钟的误差，请以 YouTube 实际播放为准。",
-    "影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。": "视频数据来自 YouTube Data API（最后更新：{d}）。网站会向公开时间服务器校正时间，字体来自 Google Fonts。",
-    "未記錄": "未记录",
-    "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆／「电台限定」＝只有电台播放、YouTube 频道没有公开的视频（时长与曲目起点只能靠记录取得）。",
-    "請到「補資料」補上。": "请到「补数据」补上。",
-    "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "公开视频可重跑 fetch_durations.py 自动抓取，其余请到「补数据」补上。",
-    "請重跑 fetch_durations.py 並重新上傳。": "请重跑 fetch_durations.py 并重新上传。",
-    "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "编辑模式：你的记录只存在这个浏览器，清除浏览数据就会消失，请定期用「备份记录」下载。",
-    "請先選影片": "请先选视频",
-    "✔ 已記錄：「{n}」在 {t} 開始": "✔ 已记录：「{n}」在 {t} 开始",
-    "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "这首要从视频开头起算：请先在这支视频刚开始时，选「整支视频刚开始」并按记录，再回来记这首。",
-    "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 已同步：现在是「{n}」开始（已用它重新对齐）",
-    "✔ 已記錄：「{n}」起點 {t}": "✔ 已记录：「{n}」起点 {t}",
-    "沒有可復原的動作": "没有可复原的动作",
-    "↩ 已復原上一步": "↩ 已复原上一步",
-    "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 已记录：#{id} 在 {t} 结束（#{nx} 开始）",
-    "；時長 {d}": "；时长 {d}",
-    "找不到正在播放的影片。": "找不到正在播放的视频。",
-    "沒有電台限定影片可校正。": "没有电台限定视频可校正。",
-    "目前的記錄還不足以校正，或已經很一致。": "目前的记录还不足以校正，或已经很一致。",
-    "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "将调整 {n} 支电台限定视频的时长（公开视频的 YouTube 时长不会动）：",
-    "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 有调整超过 3 分钟，可能是某笔记录记错了，建议先确认。",
-    "之後可按「↩ 復原」。": "之后可按「↩ 复原」。",
-    "✔ 已校正 {n} 支電台限定影片的時長": "✔ 已校正 {n} 支电台限定视频的时长",
-    "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json 里没有 \"loop\" 字段，一轮总长无法套用（读到的 loop = {v}）。",
-    "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "有 {n} 支视频时长不到 {s} 秒（{ids}），可能抓到缩短版／预告而不是电台播的完整版，会让后面全部对不上。请看 fetch_durations.py 的报告确认，或在「补数据」手动输入正确时长。",
-    "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json 没有 fetched_at（API 数据更新日期）。重跑一次 fetch_durations.py 就会写入。",
-    "✔ 已記錄：#{id} 在 {t} 開始": "✔ 已记录：#{id} 在 {t} 开始",
-    "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "请先在这支视频刚开始时按「这支刚开始」，或等页面时间轴对上这支视频再按。",
-    "請先選時間": "请先选时间",
-    "新增片段名稱（例如：開場走路、外送 Pizza）": "添加片段名称（例如：开场走路、外送 Pizza）",
-    "曲名／片段名稱": "曲名／片段名称",
-    "刪除「{n}」？（可用「復原」救回）": "删除「{n}」？（可用「复原」救回）",
-    "✔ 已更新曲目清單": "✔ 已更新曲目清单",
-    "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "清除这个浏览器里的补充数据？（可用「复原上一步」救回）",
-    "✔ 已還原備份": "✔ 已还原备份",
-    "備份檔格式不對": "备份文件格式不对",
-    "時間格式：分:秒 或 時:分:秒（也可以留白）": "时间格式：分:秒 或 时:分:秒（也可以留白）",
-    "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "读取 data.json 失败：{m}。请用本机服务器打开（python3 -m http.server），不要直接双击 index.html。",
-    "到 YouTube 收看電台": "到 YouTube 收看电台",
-    "在這裡收看電台（按下才載入 YouTube 播放器）": "在这里收看电台（按下才加载 YouTube 播放器）",
-    "關閉播放器": "关闭播放器",
-    "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "播放器由 YouTube 提供；加载后 Google 可能会设置 Cookie。若显示无法播放，请改用链接。",
-    "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "选用的「在这里收看」按钮会加载 YouTube 播放器（youtube-nocookie.com），Google 可能设置 Cookie；没按之前不会加载任何东西。",
-    "查詢中：{t}": "查询中：{t}",
-    "回到即時": "回到即时",
-    "開啟聊天室（新視窗）": "打开聊天室（新窗口）",
-    "關閉聊天室": "关闭聊天室",
-    "在這裡顯示聊天室": "在这里显示聊天室",
-    "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "聊天室由 YouTube 提供；发言需要登录，部分浏览器会拦截第三方 Cookie 而无法登录，这时请用「打开聊天室（新窗口）」。",
-    "離開編輯模式": "离开编辑模式",
-    "回到頂端": "回到顶端",
-    "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "选用的「在这里收看」与「在这里显示聊天室」按钮会加载 YouTube 内容，Google 可能设置 Cookie；没按之前不会加载任何东西。",
-    "隱私模式觀看（可能有廣告）": "隐私模式观看（可能有广告）",
-    "用我的 YouTube 帳號觀看（Premium 免廣告）": "用我的 YouTube 帐号观看（Premium 免广告）",
-    "隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。": "隐私模式：不会带入你的 YouTube 账号，所以可能会有广告。",
-    "帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。": "账号模式：用你登录的 YouTube 账号观看，会记入观看记录；Premium 不会有广告。",
-    "本站看不到你的帳號或觀看資料。": "本站看不到你的账号或观看数据。",
-    "聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。": "聊天室要用你的 YouTube 账号才能发言；无法登录时，请改用“打开聊天室（新窗口）”。",
-    "觀看和聊天室要按下按鈕才會載入 YouTube。": "观看和聊天室要点击按钮后才会加载 YouTube。",
-    "外觀": "外观",
-    "外觀：自動（依裝置）": "外观：自动（依设备）",
-    "外觀：深色": "外观：深色",
-    "外觀：淺色": "外观：浅色",
-    "固定在上方": "固定在上方", "取消固定": "取消固定",
-    "影片開始": "视频开始", "時長 {d}（手動／計時）": "时长 {d}（手动／计时）", "第 {k} 首「{n}」起點 {t}": "第 {k} 首「{n}」起点 {t}", "註銷": "注销", "我的紀錄 {n}": "我的记录 {n}", "我記錄的時間（{n}）": "我记录的时间（{n}）", "還沒有紀錄。": "还没有记录。", "還沒有紀錄": "还没有记录", "↩ 復原上一步": "↩ 复原上一步", "↩ 復原": "↩ 复原", "#{a} → #{b}（中間：{list}）時長加總 {e}，你記錄的間隔 {g}，{diff}": "#{a} → #{b}（中间：{list}）时长加总 {e}，你记录的间隔 {g}，{diff}", "這段包含電台限定影片，時長可能不準 → 可按下面「一鍵自動校正」。": "这段包含电台限定视频，时长可能不准 → 可按下面「一键自动校正」。", "這段全是公開影片（時長來自 YouTube，應該準），比較可能是記錄時按早／按晚 → 可註銷可疑的那筆。": "这段全是公开视频（时长来自 YouTube，应该准），比较可能是记录时按早／按晚 → 可注销可疑的那笔。", "註銷 #{id} 那筆": "注销 #{id} 那笔", "紀錄一致性檢查": "记录一致性检查", "每筆記錄是手按的（誤差約 1～3 秒），播放器延遲也會變動（幾秒到幾十秒），所以相鄰兩筆差十幾秒是正常的，不用處理；超過 {n} 秒才建議看。": "每笔记录是手按的（误差约 1～3 秒），播放器延迟也会变动（几秒到几十秒），所以相邻两笔差十几秒是正常的，不用处理；超过 {n} 秒才建议看。", "⚠ {n} 組偏大": "⚠ {n} 组偏大", "，其餘 {m} 組正常。": "，其余 {m} 组正常。", "✔ 全部 {n} 組都在正常範圍。": "✔ 全部 {n} 组都在正常范围。", "🔧 一鍵自動校正（只調整電台限定影片的時長）": "🔧 一键自动校正（只调整电台限定视频的时长）", "正常範圍的 {n} 組": "正常范围的 {n} 组", "在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。": "在电台刚切到某支视频的那一秒，选视频并填入当下时间（目前时区：{z}）。", "現在": "现在", "儲存": "保存", "還原預設": "还原缺省", "目前基準：「{n}」開始於 {t}。校準只存在這個瀏覽器；要讓所有人生效，請改 data.json 的 anchor。": "目前基准：「{n}」开始于 {t}。校准只存在这个浏览器；要让所有人生效，请改 data.json 的 anchor。", "預計 {t}": "预计 {t}", "待辦：建議再記錄的地方": "待办：建议再记录的地方", "① 這些影片的時長還缺，請記錄它們的「開始」（{n}）：": "① 这些视频的时长还缺，请记录它们的「开始」（{n}）：", "② 這些區段中間夾著時長不確定的影片（電台限定／估計值），又離最近一筆記錄很遠，誤差可能累積，建議在那附近記一筆：": "② 这些区段中间夹着时长不确定的视频（电台限定／估计值），又离最近一笔记录很远，误差可能累积，建议在那附近记一笔：", "#{a} → #{b} 之間約 {m} 分鐘沒有記錄，其中 {n} 支時長不確定 → 記 {item}": "#{a} → #{b} 之间约 {m} 分钟没有记录，其中 {n} 支时长不确定 → 记 {item}", "③ 一輪總長驗證：": "③ 一轮总长验证：", "依你的記錄（{n} 筆、跨 {loops} 輪）推估約 {L}（± {se} 秒），目前使用 {cur}。": "依你的记录（{n} 笔、跨 {loops} 轮）推估约 {L}（± {se} 秒），目前使用 {cur}。", "差 {d} 秒，建議更新。": "差 {d} 秒，建议更新。", "套用 {l} 並重新校正": "套用 {l} 并重新校正", "差異在誤差範圍內，不需要改。": "差异在误差范围内，不需要改。", "記錄還不夠（需要跨 2 輪以上、至少 3 筆）。同一支影片隔幾輪再記一次最有幫助。": "记录还不够（需要跨 2 轮以上、至少 3 笔）。同一支视频隔几轮再记一次最有帮助。", "現在：#{id} {title}": "现在：#{id} {title}", "起點": "起点", "這首剛開始（記錄）": "这首刚开始（记录）", "在這首之前新增一段（例如開場、外送 Pizza）": "在这首之前添加一段（例如开场、外送 Pizza）", "刪除": "删除", "（時長未知）": "（时长未知）", "▶ 這支剛開始": "▶ 这支刚开始", "■ 這支剛結束": "■ 这支刚结束", "曲目依起點時間排序": "曲目依起点时间排序", "＋新增片段（最後）": "＋添加片段（最后）", "已於 {t} 開始計時": "已于 {t} 开始计时", "已記錄的播放時間（{n}）": "已记录的播放时间（{n}）", "▶ 跳到現在播的曲目": "▶ 跳到现在播的曲目", "在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。": "在这里补上缺的时长与曲目起点，会存在这个浏览器；满意后按「导出」把结果存成 data.json 再上传。起点格式：分:秒 或 时:分:秒。", "快速記錄：電台剛切到哪一支？": "快速记录：电台刚切到哪一支？", "看到電台切換的瞬間，按下面對應的那一顆，就會把「現在」記成它的開始時間（頁面目前推算正在播 #{id}，所以列出接下來的 3 支）。★＝還缺這筆紀錄。按錯可按「↩ 復原」。": "看到电台切换的瞬间，按下面对应的那一颗，就会把「现在」记成它的开始时间（页面目前推算正在播 #{id}，所以列出接下来的 3 支）。★＝还缺这笔记录。按错可按「↩ 复原」。", "一輪總長": "一轮总长", "只缺一支影片時長時，可由總長自動推算": "只缺一支视频时长时，可由总长自动推算", "記錄播放時間": "记录播放时间", "電台切到某支影片的瞬間，選那支影片並按「記錄現在」。記錄越多，缺的時長越能自動算出（不限於缺時長的影片）。": "电台切到某支视频的瞬间，选那支视频并按「记录现在」。记录越多，缺的时长越能自动算出（不限于缺时长的视频）。", "— 先選影片 —": "— 先选视频 —", "整支影片剛開始": "整支视频刚开始", "第 {k} 首剛開始：{n}": "第 {k} 首刚开始：{n}", "記錄現在": "记录现在", "用這個時間記錄": "用这个时间记录", "步驟：① 選影片（電台正在播的那一支）② 按「記錄現在」。記的是你選的那支；按錯可按「復原」。（★＝時長還缺的影片　◆＝電台限定）": "步骤：① 选视频（电台正在播的那一支）② 按「记录现在」。记的是你选的那支；按错可按「复原」。（★＝时长还缺的视频　◆＝电台限定）", "頁面目前推算正在播：": "页面目前推算正在播：", "（不在下方清單，取消勾選「只顯示缺資料的」可看到）": "（不在下方清单，取消勾选「只显示缺数据的」可看到）", "未知時長 {n} 支，已由紀錄算出 {s} 支（獨立約束 {r} 條）": "未知时长 {n} 支，已由记录算出 {s} 支（独立约束 {r} 条）", "；還缺：": "；还缺：", "只顯示缺資料的": "只显示缺数据的", "匯出 data.json": "导出 data.json", "備份紀錄": "备份记录", "還原紀錄": "还原记录", "清除本機補充資料": "清除本机补充数据", "沒有缺資料的影片。": "没有缺数据的视频。",
-    "日期與時間": "日期与时间",
-    "聊天室放到下方": "聊天室放到下方", "聊天室放到右邊": "聊天室放到右边",
-    "24 小時制": "24 小时制", "12 小時制（上午／下午）": "12 小时制（上午／下午）", "時間格式": "时间格式",
-    "▶ 現在播放中": "▶ 现在播放中", "本輪接下來（本輪還剩 {d}）": "本轮接下来（本轮还剩 {d}）", "下一輪（{t} 起）": "下一轮（{t} 起）", "（{d} 後）": "（{d} 后）", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "频道出现 {n} 个新视频，尚未计入电台时间轴（不影响当前的播放推算）：", "▶ 電台現在正在播這支": "▶ 电台现在正在播这个", "⏱ 電台剛換影片": "⏱ 电台刚换视频", "ACAね in chat": "ACAね in chat", "只收錄 ZTMY TV 頻道帳號在聊天室的發言，保存 30 天；翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "只收录 ZTMY TV 频道账号在聊天室的发言，保存 30 天；翻译由 DeepL 等翻译服务自动生成，仅供参考。", "還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）": "还没有记录到ACAね 的发言。（从开始记录后才有，最多保存 30 天）", "暫時讀不到ACAね 的發言，請稍後再試。": "暂时读不到ACAね 的发言，请稍后再试。", "讀取中…": "读取中…", "機器翻譯": "机器翻译", "按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。": "点击对时按钮会匿名发送调整的秒数，用来发现电台内容的变动。", "⏱ 剛換到這首": "⏱ 刚换到这首", "⏱ 剛換到下一首：{t}": "⏱ 刚换到下一首：{t}", "多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。": "多首歌的视频（例如演唱会）换歌时也能用，按钮会变成“这首／下一首”。", "⏱ 剛換到這支": "⏱ 刚换到这个", "⏱ 剛換到下一支：{t}": "⏱ 刚换到下一个：{t}", "直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。": "直播有延迟，网站可能和你看到的画面差几秒到几十秒。电台换视频的瞬间点一下就会对齐：卡片已经显示新的那个，点“刚换到这个”；卡片还停在上一个，点“刚换到下一个”（只保存在这个浏览器）。", "對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。": "对时方法：打开播放器（或 YouTube），在电台换视频的瞬间，点击上方卡片的“⏱ 刚换到这个”或“⏱ 刚换到下一个”（看卡片显示的是哪一个），就会自动对齐。做一次就好，会记在这个浏览器。", "差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。": "差距超过 3 分钟（{d} 秒），可能点错按钮了。请在电台刚换视频的瞬间再点一次，或用 ±1／±5 手动调整。", "語言": "语言", "（推測，待確認）": "（推测，待确认）", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "待确认的新视频（尚未排入电台时间轴，不影响上面的推算）", "對時小提醒": "对时小提醒", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "这个网站的时间是推算出来的。直播有延迟，所以可能和你看到的画面差几秒到几十秒。", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "对时方法：打开播放器（或 YouTube），在电台换到下一个视频的瞬间，点击上方卡片的“⏱ 电台刚换视频”，就会自动对齐。做一次就好，会记在这个浏览器。", "去打開播放器": "去打开播放器", "知道了": "知道了", "不再顯示": "不再显示", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "直播有延迟，网站时间可能和你看到的画面差几秒到几十秒。看到电台换视频的瞬间点击“⏱ 电台刚换视频”就会自动对齐（只保存在这个浏览器）。", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "现在离推算的换片时间差 {d} 秒，差太多了，可能不是刚换视频。请在画面刚切换的瞬间再点一次，或用 ±1／±5 手动调整。", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "已复制时间 {t}。接着在打开的 GitHub 页面点击“Run workflow”，填入 YouTube ID“{id}”和这个时间（如果不是刚开始播，也要填已播秒数）。"
-  },
-  ko: {
-    "ZTMY TV 電台時刻表": "ZTMY TV 라디오 시간표",
-    "接下來": "다음 곡",
-    "全曲目": "전체 곡",
-    "找曲子": "곡 찾기",
-    "校準": "보정",
-    "補資料": "데이터 보완",
-    "即時": "실시간",
-    "自動（依時區）": "자동 (시간대 기준)",
-    "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "시계 동기화: 기기 시계가 {n}초 빨라 자동으로 보정했습니다 (±{e}ms)",
-    "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "시계 동기화: 기기 시계가 {n}초 느려 자동으로 보정했습니다 (±{e}ms)",
-    "校時失敗，使用電腦時鐘": "시계 동기화에 실패하여 기기 시계를 사용합니다",
-    "第 {a}/{b} 支影片（#{id}）": "영상 {a}/{b} (#{id})",
-    "曲目起點未知": "곡 시작 시각 미확인",
-    "（或其後起點未記錄的片段）": "(또는 시작 시각이 기록되지 않은 이후 구간)",
-    "（時長為估計值）": "(길이는 추정값)",
-    "以你最近一次記錄（{t}，#{id}）為基準推算": "최근 기록({t}, #{id})을 기준으로 계산",
-    "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}　(1회전 {L}, 회전 내 위치 {p})",
-    "校正": "조정",
-    "秒": "초",
-    "歸零": "초기화",
-    "收合": "접기",
-    "展開": "펼치기",
-    "電台限定": "라디오 한정",
-    "只有電台播放，YouTube 頻道沒有公開這支影片": "라디오에서만 재생되며 YouTube 채널에는 공개되지 않은 영상입니다",
-    "顯示接下來": "다음 항목 표시",
-    "支影片": "개 영상",
-    "全部": "전체",
-    "這支影片接下來的曲目": "이 영상의 남은 곡",
-    "起點未知": "시작 시각 미확인",
-    "（片段）": "(구간)",
-    "缺少影片時長，無法推算。": "영상 길이가 없어 계산할 수 없습니다.",
-    "▶ 跳到正在播放": "▶ 재생 중인 곳으로 이동",
-    "下次開始：": "다음 시작: ",
-    "時長 ": "길이 ",
-    "（估計值）": "(추정값)",
-    "（由紀錄推算）": "(기록에서 계산)",
-    "（手動）": "(수동)",
-    "▶ 正在播放": "▶ 재생 중",
-    "：第 {k} 首 {n}": ": {k}번째 곡 {n}",
-    "（或其後片段）": "(또는 이후 구간)",
-    "（未知）": "(미확인)",
-    "搜尋曲名／影片名": "곡명/영상 제목 검색",
-    "兩邊都有": "양쪽 모두 있음",
-    "只有電台有（不在已知清單）": "라디오에만 있음 (알려진 목록에 없음)",
-    "只有已知清單有（電台沒播）": "알려진 목록에만 있음 (라디오에서 재생 안 함)",
-    "含非曲目（MC、導覽、講座影片）": "곡이 아닌 항목 포함 (MC, 안내, 강연 영상)",
-    "沒有符合的曲目": "일치하는 곡이 없습니다",
-    "虛線 = 已知清單有、電台沒播。電台另有 {n} 個曲名未知的曲目，無法搜尋。　◆／電台限定＝只有電台播放、頻道沒有公開的影片。搜尋會比對曲名與影片標題。": "점선 = 알려진 목록에는 있지만 라디오에서 재생되지 않음. 라디오에는 곡명을 알 수 없는 곡이 {n}개 더 있어 검색할 수 없습니다.　◆/라디오 한정＝라디오에서만 재생되고 채널에는 공개되지 않은 영상. 검색은 곡명과 영상 제목을 대조합니다.",
-    "已知曲目清單：{x}　電台：{y}": "알려진 곡 목록: {x}　라디오: {y}",
-    "有": "있음",
-    "沒有": "없음",
-    "播 {n} 個出處": "{n}개 출처에서 재생",
-    "輪內 {p}{u}　下次：{t}": "회전 내 {p}{u}　다음: {t}",
-    "（影片開頭起算，曲目起點未知）": " (영상 시작 기준, 곡 시작 시각 미확인)",
-    "電台目前沒有收錄這首。": "현재 라디오에는 이 곡이 없습니다.",
-    "有 {n} 支影片時長仍是估計值（{ids}），推算可能有誤。": "영상 {n}개의 길이가 아직 추정값입니다 ({ids}). 계산 결과가 틀릴 수 있습니다.",
-    "有 {n} 支多曲影片的曲目起點不完整（{ids}），這些影片只能顯示到「哪一支影片」，無法指出是哪一首。": "여러 곡이 들어 있는 영상 {n}개({ids})의 곡 시작 시각이 불완전합니다. 이 영상들은 어느 영상인지만 표시할 수 있고, 어느 곡인지는 알 수 없습니다.",
-    "YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。": "YouTube API 데이터가 30일 넘게({d}일) 갱신되지 않았습니다. YouTube API 정책상 주기적으로 갱신해야 하며, 데이터가 오래되었을 수 있습니다.",
-    "非官方粉絲製作，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。": "비공식 팬 제작 사이트이며, ずっと真夜中でいいのに。(ZUTOMAYO) 및 관련 단체, YouTube와 관계가 없습니다.",
-    "這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。": "라디오의 재생 순서와 영상 길이로 '계산'한 시간표이며 실시간 데이터가 아닙니다. 재생 지연, 기록 오차, 일부 길이가 추정값이라 수 초에서 수 분의 오차가 있을 수 있으니 YouTube의 실제 재생을 기준으로 하세요.",
-    "影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。": "영상 데이터는 YouTube Data API에서 가져옵니다(마지막 업데이트: {d}). 공개 시간 서버로 시간을 맞추며, 글꼴은 Google Fonts를 사용합니다.",
-    "未記錄": "기록 없음",
-    "◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。": "◆/'라디오 한정'＝라디오에서만 재생되고 YouTube 채널에는 공개되지 않은 영상 (길이와 곡 시작 시각은 기록으로만 알 수 있음).",
-    "請到「補資料」補上。": "'데이터 보완'에서 추가해 주세요.",
-    "公開影片可重跑 fetch_durations.py 自動抓取，其餘請到「補資料」補上。": "공개 영상은 fetch_durations.py를 다시 실행하면 자동으로 가져옵니다. 나머지는 '데이터 보완'에서 추가해 주세요.",
-    "請重跑 fetch_durations.py 並重新上傳。": "fetch_durations.py를 다시 실행하여 다시 업로드해 주세요.",
-    "編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。": "편집 모드: 기록은 이 브라우저에만 저장되며 브라우징 데이터를 지우면 사라집니다. '기록 백업'으로 정기적으로 내려받아 주세요.",
-    "請先選影片": "먼저 영상을 선택해 주세요",
-    "✔ 已記錄：「{n}」在 {t} 開始": "✔ 기록됨: '{n}'이(가) {t}에 시작",
-    "這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。": "이 곡은 영상 시작부터 계산합니다. 먼저 이 영상이 막 시작될 때 '영상 전체가 막 시작됨'을 선택해 기록한 뒤, 돌아와서 이 곡을 기록해 주세요.",
-    "✔ 已同步：現在是「{n}」開始（已用它重新對齊）": "✔ 동기화됨: 지금 '{n}'이(가) 시작되었습니다 (이를 기준으로 다시 맞춤)",
-    "✔ 已記錄：「{n}」起點 {t}": "✔ 기록됨: '{n}' 시작 시각 {t}",
-    "沒有可復原的動作": "되돌릴 작업이 없습니다",
-    "↩ 已復原上一步": "↩ 직전 작업을 되돌렸습니다",
-    "✔ 已記錄：#{id} 在 {t} 結束（#{nx} 開始）": "✔ 기록됨: #{id}이(가) {t}에 종료 (#{nx} 시작)",
-    "；時長 {d}": "; 길이 {d}",
-    "找不到正在播放的影片。": "재생 중인 영상을 찾을 수 없습니다.",
-    "沒有電台限定影片可校正。": "보정할 라디오 한정 영상이 없습니다.",
-    "目前的記錄還不足以校正，或已經很一致。": "기록이 아직 부족하거나 이미 충분히 일치합니다.",
-    "將調整 {n} 支電台限定影片的時長（公開影片的 YouTube 時長不會動）：": "라디오 한정 영상 {n}개의 길이를 조정합니다 (공개 영상의 YouTube 길이는 변경되지 않습니다):",
-    "⚠ 有調整超過 3 分鐘，可能是某筆記錄記錯了，建議先確認。": "⚠ 3분을 넘는 조정이 있습니다. 기록이 잘못되었을 수 있으니 먼저 확인하세요.",
-    "之後可按「↩ 復原」。": "나중에 '↩ 되돌리기'를 누를 수 있습니다.",
-    "✔ 已校正 {n} 支電台限定影片的時長": "✔ 라디오 한정 영상 {n}개의 길이를 보정했습니다",
-    "、": ", ",
-    "data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。": "data.json에 \"loop\" 필드가 없어 1회전 길이를 적용할 수 없습니다 (읽은 loop = {v}).",
-    "有 {n} 支影片時長不到 {s} 秒（{ids}），可能抓到縮短版／預告而不是電台播的完整版，會讓後面全部對不上。請看 fetch_durations.py 的報告確認，或在「補資料」手動輸入正確時長。": "영상 {n}개의 길이가 {s}초 미만입니다 ({ids}). 라디오에서 재생하는 전체 버전이 아니라 단축판/예고편을 가져왔을 수 있으며, 그러면 이후 전체가 어긋납니다. fetch_durations.py의 보고서를 확인하거나 '데이터 보완'에서 올바른 길이를 직접 입력하세요.",
-    "data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。": "data.json에 fetched_at(API 데이터 갱신일)이 없습니다. fetch_durations.py를 한 번 다시 실행하면 기록됩니다.",
-    "✔ 已記錄：#{id} 在 {t} 開始": "✔ 기록됨: #{id}이(가) {t}에 시작",
-    "請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。": "이 영상이 막 시작될 때 '이 영상 방금 시작'을 누르거나, 페이지 타임라인이 이 영상에 맞을 때까지 기다린 후 누르세요.",
-    "請先選時間": "먼저 시각을 선택해 주세요",
-    "新增片段名稱（例如：開場走路、外送 Pizza）": "새 구간 이름 (예: 오프닝 산책, 피자 배달)",
-    "曲名／片段名稱": "곡명/구간 이름",
-    "刪除「{n}」？（可用「復原」救回）": "'{n}'을(를) 삭제할까요? ('되돌리기'로 복구할 수 있습니다.)",
-    "✔ 已更新曲目清單": "✔ 곡 목록을 업데이트했습니다",
-    "清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）": "이 브라우저에 저장된 보충 데이터를 삭제할까요? ('직전 작업 되돌리기'로 복구할 수 있습니다.)",
-    "✔ 已還原備份": "✔ 백업을 복원했습니다",
-    "備份檔格式不對": "백업 파일 형식이 올바르지 않습니다",
-    "時間格式：分:秒 或 時:分:秒（也可以留白）": "시간 형식: 분:초 또는 시:분:초 (비워 둘 수도 있음)",
-    "讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。": "data.json을 불러오지 못했습니다: {m}. index.html을 더블클릭하지 말고 로컬 서버(python3 -m http.server)로 여세요.",
-    "到 YouTube 收看電台": "YouTube에서 라디오 보기",
-    "在這裡收看電台（按下才載入 YouTube 播放器）": "여기서 보기 (누를 때만 YouTube 플레이어를 불러옵니다)",
-    "關閉播放器": "플레이어 닫기",
-    "播放器由 YouTube 提供；載入後 Google 可能會設定 Cookie。若顯示無法播放，請改用連結。": "플레이어는 YouTube가 제공하며, 불러오면 Google이 쿠키를 설정할 수 있습니다. 재생되지 않으면 링크를 이용하세요.",
-    "選用的「在這裡收看」按鈕會載入 YouTube 播放器（youtube-nocookie.com），Google 可能設定 Cookie；沒按之前不會載入任何東西。": "선택 기능인 '여기서 보기' 버튼은 YouTube 플레이어(youtube-nocookie.com)를 불러오며 Google이 쿠키를 설정할 수 있습니다. 누르기 전에는 아무것도 불러오지 않습니다.",
-    "查詢中：{t}": "조회 중: {t}",
-    "回到即時": "실시간으로 돌아가기",
-    "開啟聊天室（新視窗）": "채팅 열기 (새 창)",
-    "關閉聊天室": "채팅 닫기",
-    "在這裡顯示聊天室": "여기에 채팅 표시",
-    "聊天室由 YouTube 提供；發言需要登入，部分瀏覽器會擋第三方 Cookie 而無法登入，這時請用「開啟聊天室（新視窗）」。": "채팅은 YouTube가 제공합니다. 글을 쓰려면 로그인이 필요하며, 브라우저가 서드파티 쿠키를 차단하면 로그인되지 않을 수 있습니다. 그럴 때는 '채팅 열기 (새 창)'를 이용하세요.",
-    "離開編輯模式": "편집 모드 종료",
-    "回到頂端": "맨 위로",
-    "選用的「在這裡收看」與「在這裡顯示聊天室」按鈕會載入 YouTube 內容，Google 可能設定 Cookie；沒按之前不會載入任何東西。": "선택 기능인 '여기서 보기'와 '여기에 채팅 표시' 버튼은 YouTube 콘텐츠를 불러오며 Google이 쿠키를 설정할 수 있습니다. 누르기 전에는 아무것도 불러오지 않습니다.",
-    "隱私模式觀看（可能有廣告）": "개인정보 보호 모드로 보기 (광고가 나올 수 있음)",
-    "用我的 YouTube 帳號觀看（Premium 免廣告）": "내 YouTube 계정으로 보기 (Premium은 광고 없음)",
-    "隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。": "개인정보 보호 모드: YouTube 계정을 사용하지 않으므로 광고가 나올 수 있습니다.",
-    "帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。": "계정 모드: 로그인한 YouTube 계정으로 시청하며 시청 기록에 남습니다. Premium이면 광고가 없습니다.",
-    "本站看不到你的帳號或觀看資料。": "이 사이트는 계정이나 시청 정보를 볼 수 없습니다.",
-    "聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。": "채팅에 글을 쓰려면 YouTube 계정이 필요합니다. 로그인이 안 되면 \"채팅 열기 (새 창)\"을 사용하세요.",
-    "觀看和聊天室要按下按鈕才會載入 YouTube。": "시청·채팅 버튼을 눌러야 YouTube가 불러와집니다.",
-    "外觀": "테마",
-    "外觀：自動（依裝置）": "테마: 자동 (기기 설정)",
-    "外觀：深色": "테마: 다크",
-    "外觀：淺色": "테마: 라이트",
-    "固定在上方": "상단에 고정", "取消固定": "고정 해제",
-    "影片開始": "영상 시작", "時長 {d}（手動／計時）": "길이 {d} (수동/타이머)", "第 {k} 首「{n}」起點 {t}": "{k}번째 곡 '{n}' 시작 {t}", "第 {k} 首「{n}」同步": "{k}번째 곡 '{n}' 동기화", "註銷": "취소", "我的紀錄 {n}": "내 기록 {n}", "我記錄的時間（{n}）": "내가 기록한 시각 ({n})", "還沒有紀錄。": "아직 기록이 없습니다.", "還沒有紀錄": "아직 기록이 없습니다", "↩ 復原上一步": "↩ 직전 작업 되돌리기", "↩ 復原": "↩ 되돌리기", "差 {d}": "차이 {d}", "#{a} → #{b}（中間：{list}）時長加總 {e}，你記錄的間隔 {g}，{diff}": "#{a} → #{b} (사이: {list}) 길이 합계 {e}, 기록한 간격 {g}, {diff}", "這段包含電台限定影片，時長可能不準 → 可按下面「一鍵自動校正」。": "이 구간에는 라디오 한정 영상이 포함되어 길이가 정확하지 않을 수 있습니다 → 아래 '자동 보정'을 누르세요.", "這段全是公開影片（時長來自 YouTube，應該準），比較可能是記錄時按早／按晚 → 可註銷可疑的那筆。": "이 구간은 모두 공개 영상(길이는 YouTube 기준이라 정확할 것)이므로, 기록을 너무 일찍/늦게 눌렀을 가능성이 큽니다 → 의심스러운 기록을 취소할 수 있습니다.", "註銷 #{id} 那筆": "#{id} 기록 취소", "紀錄一致性檢查": "기록 일관성 검사", "每筆記錄是手按的（誤差約 1～3 秒），播放器延遲也會變動（幾秒到幾十秒），所以相鄰兩筆差十幾秒是正常的，不用處理；超過 {n} 秒才建議看。": "각 기록은 손으로 누른 것이라(오차 약 1~3초) 플레이어 지연도 수 초~수십 초 변동합니다. 인접한 두 기록의 차이가 십여 초인 것은 정상이며 조치가 필요 없습니다. {n}초를 넘을 때만 확인을 권장합니다.", "⚠ {n} 組偏大": "⚠ {n}쌍 오차 큼", "，其餘 {m} 組正常。": ", 나머지 {m}쌍은 정상입니다.", "✔ 全部 {n} 組都在正常範圍。": "✔ {n}쌍 모두 정상 범위입니다.", "🔧 一鍵自動校正（只調整電台限定影片的時長）": "🔧 자동 보정 (라디오 한정 영상의 길이만 조정)", "正常範圍的 {n} 組": "정상 범위의 {n}쌍", "在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。": "라디오가 어떤 영상으로 막 바뀐 순간에 그 영상을 선택하고 그때의 시각을 입력하세요 (현재 시간대: {z}).", "現在": "지금", "儲存": "저장", "還原預設": "기본값으로 복원", "目前基準：「{n}」開始於 {t}。校準只存在這個瀏覽器；要讓所有人生效，請改 data.json 的 anchor。": "현재 기준: '{n}'이(가) {t}에 시작. 보정은 이 브라우저에만 저장됩니다. 모든 사용자에게 적용하려면 data.json의 anchor를 수정하세요.", "預計 {t}": "예정 {t}", "待辦：建議再記錄的地方": "할 일: 추가로 기록하면 좋은 곳", "① 這些影片的時長還缺，請記錄它們的「開始」（{n}）：": "① 이 영상들은 길이가 아직 없습니다. '시작'을 기록해 주세요 ({n}):", "② 這些區段中間夾著時長不確定的影片（電台限定／估計值），又離最近一筆記錄很遠，誤差可能累積，建議在那附近記一筆：": "② 이 구간들 사이에는 길이가 불확실한 영상(라디오 한정/추정값)이 끼어 있고 가장 가까운 기록과도 멀어 오차가 누적될 수 있습니다. 그 부근에서 하나 기록해 주세요:", "#{a} → #{b} 之間約 {m} 分鐘沒有記錄，其中 {n} 支時長不確定 → 記 {item}": "#{a} → #{b} 사이 약 {m}분 동안 기록이 없고, 그중 {n}개는 길이가 불확실 → {item} 기록", "③ 一輪總長驗證：": "③ 1회전 총 길이 검증: ", "依你的記錄（{n} 筆、跨 {loops} 輪）推估約 {L}（± {se} 秒），目前使用 {cur}。": "기록({n}개, {loops}회전에 걸침) 기준 약 {L} (± {se}초)로 추정되며, 현재 {cur}을(를) 사용 중입니다.", "差 {d} 秒，建議更新。": "{d}초 차이가 있어 업데이트를 권장합니다.", "套用 {l} 並重新校正": "{l} 적용 후 다시 보정", "差異在誤差範圍內，不需要改。": "차이가 오차 범위 이내라 변경할 필요가 없습니다.", "記錄還不夠（需要跨 2 輪以上、至少 3 筆）。同一支影片隔幾輪再記一次最有幫助。": "기록이 아직 부족합니다 (2회전 이상에 걸친 기록이 3개 이상 필요). 같은 영상을 몇 회전 뒤에 다시 기록하는 것이 가장 도움이 됩니다.", "現在：#{id} {title}": "현재: #{id} {title}", "／第 {k} 首 {n}": " / {k}번째 곡 {n}", "起點": "시작", "這首剛開始（記錄）": "이 곡이 방금 시작됨 (기록)", "＋前": "＋앞", "在這首之前新增一段（例如開場、外送 Pizza）": "이 곡 앞에 구간 추가 (예: 오프닝, 피자 배달)", "改名": "이름 변경", "刪除": "삭제", "（時長未知）": "(길이 미확인)", "留白＝未知": "비워 두면 미확인", "▶ 這支剛開始": "▶ 이 영상 방금 시작", "■ 這支剛結束": "■ 이 영상 방금 종료", "曲目依起點時間排序": "곡을 시작 시각순으로 정렬", "＋新增片段（最後）": "＋구간 추가 (맨 끝)", "已於 {t} 開始計時": "{t}에 타이머 시작", "已記錄的播放時間（{n}）": "기록된 재생 시각 ({n})", "▶ 跳到現在播的曲目": "▶ 지금 재생 중인 곡으로 이동", "在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。": "여기에서 빠진 길이와 곡 시작 시각을 채웁니다. 이 브라우저에 저장되며, 만족하면 'data.json 내보내기'를 눌러 data.json으로 저장한 뒤 업로드하세요. 시작 형식: 분:초 또는 시:분:초.", "快速記錄：電台剛切到哪一支？": "빠른 기록: 라디오가 방금 어느 영상으로 바뀌었나요?", "看到電台切換的瞬間，按下面對應的那一顆，就會把「現在」記成它的開始時間（頁面目前推算正在播 #{id}，所以列出接下來的 3 支）。★＝還缺這筆紀錄。按錯可按「↩ 復原」。": "라디오가 바뀌는 순간 아래 해당 버튼을 누르면 '지금'이 그 영상의 시작 시각으로 기록됩니다 (페이지는 현재 #{id}이(가) 재생 중이라고 추정하므로 다음 3개를 표시). ★＝이 기록이 아직 없음. 잘못 눌렀다면 '↩ 되돌리기'를 누르세요.", "一輪總長": "1회전 총 길이", "只缺一支影片時長時，可由總長自動推算": "영상 하나의 길이만 없을 때는 총 길이로 자동 계산할 수 있습니다", "記錄播放時間": "재생 시각 기록", "電台切到某支影片的瞬間，選那支影片並按「記錄現在」。記錄越多，缺的時長越能自動算出（不限於缺時長的影片）。": "라디오가 어떤 영상으로 바뀌는 순간 그 영상을 선택하고 '지금 기록'을 누르세요. 기록이 많을수록 빠진 길이를 자동으로 계산할 수 있습니다 (길이가 없는 영상에 한정되지 않음).", "— 先選影片 —": "— 먼저 영상을 선택 —", "整支影片剛開始": "영상 전체가 방금 시작됨", "第 {k} 首剛開始：{n}": "{k}번째 곡 방금 시작: {n}", "記錄現在": "지금 기록", "用這個時間記錄": "이 시각으로 기록", "步驟：① 選影片（電台正在播的那一支）② 按「記錄現在」。記的是你選的那支；按錯可按「復原」。（★＝時長還缺的影片　◆＝電台限定）": "순서: ① 영상 선택 (라디오가 재생 중인 영상) ② '지금 기록' 누르기. 선택한 영상이 기록되며, 잘못 눌렀다면 '되돌리기'를 누르세요. (★＝길이가 없는 영상　◆＝라디오 한정)", "頁面目前推算正在播：": "페이지가 추정한 현재 재생 중: ", "第 {a}/{b} 支 #{id}「{t}」{trk}": "{a}/{b}번째 영상 #{id} '{t}'{trk}", "，{n}": ", {n}", "（不在下方清單，取消勾選「只顯示缺資料的」可看到）": " (아래 목록에 없음. '데이터가 빠진 것만 표시'를 해제하면 보입니다)", "未知時長 {n} 支，已由紀錄算出 {s} 支（獨立約束 {r} 條）": "길이 미확인 {n}개, 기록으로 계산됨 {s}개 (독립 제약 {r}개)", "；還缺：": "; 아직 부족: ", "只顯示缺資料的": "데이터가 빠진 것만 표시", "匯出 data.json": "data.json 내보내기", "備份紀錄": "기록 백업", "還原紀錄": "기록 복원", "清除本機補充資料": "로컬 보충 데이터 삭제", "沒有缺資料的影片。": "데이터가 빠진 영상이 없습니다.",
-    "日期與時間": "날짜 및 시각",
-    "聊天室放到下方": "채팅을 아래로", "聊天室放到右邊": "채팅을 오른쪽으로",
-    "24 小時制": "24시간제", "12 小時制（上午／下午）": "12시간제 (오전/오후)", "時間格式": "시간 형식",
-    "▶ 現在播放中": "▶ 지금 재생 중", "本輪接下來（本輪還剩 {d}）": "이번 회전 남은 구간 ({d} 남음)", "下一輪（{t} 起）": "다음 회전 ({t}부터)", "（{d} 後）": "({d} 후)", "頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：": "채널에 새 영상이 {n}개 나타났습니다. 아직 라디오 타임라인에 없습니다(현재 재생 위치 계산에는 영향 없음): ", "▶ 電台現在正在播這支": "▶ 지금 라디오에서 이 영상이 나오고 있음", "⏱ 電台剛換影片": "⏱ 방금 영상이 바뀜", "ACAね in chat": "ACAね in chat", "只收錄 ZTMY TV 頻道帳號在聊天室的發言，保存 30 天；翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "ZTMY TV 채널 계정의 채팅 발언만 30일간 보관합니다. 번역은 DeepL 등 번역 서비스가 자동으로 만든 것이며 참고용입니다.", "還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）": "아직 기록된 ACAね의 발언이 없습니다. (기록 시작 이후부터, 최대 30일 보관)", "暫時讀不到ACAね 的發言，請稍後再試。": "ACAね의 발언을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", "讀取中…": "불러오는 중…", "機器翻譯": "기계 번역", "按對時按鈕會匿名送出調整的秒數，用來發現電台內容的變動。": "시간 맞추기 버튼을 누르면 조정한 초를 익명으로 보내 라디오 변화를 알아내는 데 씁니다.", "⏱ 剛換到這首": "⏱ 방금 이 곡으로 바뀜", "⏱ 剛換到下一首：{t}": "⏱ 방금 다음 곡으로 바뀜: {t}", "多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。": "여러 곡이 들어 있는 영상(공연 등)에서는 곡이 바뀔 때도 쓸 수 있으며, 버튼이 \"이 곡 / 다음 곡\"으로 바뀝니다.", "⏱ 剛換到這支": "⏱ 방금 이 영상으로 바뀜", "⏱ 剛換到下一支：{t}": "⏱ 방금 다음 영상으로 바뀜: {t}", "直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。": "라이브 방송에는 지연이 있어 화면과 몇 초에서 수십 초 차이 날 수 있습니다. 라디오 영상이 바뀌는 순간 한 번 누르면 맞춰집니다. 카드가 이미 새 영상이면 \"이 영상으로 바뀜\", 아직 이전 영상이면 \"다음 영상으로 바뀜\"을 누르세요(이 브라우저에만 저장).", "對時方法：打開播放器（或 YouTube），在電台換影片的瞬間，按上方卡片的「⏱ 剛換到這支」或「⏱ 剛換到下一支」（看卡片顯示的是哪一支），就會自動對齊。做一次就好，會記在這個瀏覽器。": "맞추는 방법: 플레이어(또는 YouTube)를 열고 라디오 영상이 바뀌는 순간 위 카드의 \"⏱ 방금 이 영상으로 바뀜\" 또는 \"⏱ 방금 다음 영상으로 바뀜\"(카드에 표시된 영상에 따라)을 누르면 자동으로 맞춰집니다. 한 번이면 충분하며 이 브라우저에 기억됩니다.", "差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。": "차이가 3분을 넘습니다({d}초). 버튼을 잘못 눌렀을 수 있습니다. 영상이 바뀌는 순간 다시 누르거나 ±1 / ±5로 직접 조정하세요.", "語言": "언어", "（推測，待確認）": "(추정, 미확인)", "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "확인 대기 중인 새 영상 (아직 라디오 타임라인에 없음, 위의 계산에는 영향 없음)", "對時小提醒": "시간 맞추기 안내", "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "이 사이트의 시간은 계산된 값입니다. 라이브 방송에는 지연이 있어 보고 있는 화면과 몇 초에서 수십 초 차이 날 수 있습니다.", "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "맞추는 방법: 플레이어(또는 YouTube)를 열고, 라디오가 다음 영상으로 바뀌는 순간 위 카드의 \"⏱ 방금 영상이 바뀜\"을 누르면 자동으로 맞춰집니다. 한 번이면 충분하며 이 브라우저에 기억됩니다.", "去打開播放器": "플레이어로 가기", "知道了": "확인", "不再顯示": "다시 표시하지 않음", "直播有延遲，網站時間可能和你看到的畫面差幾秒到幾十秒。看到電台換影片的瞬間按「⏱ 電台剛換影片」就會自動對齊（只存在這個瀏覽器）。": "라이브 방송에는 지연이 있어 페이지 시간이 보고 있는 화면과 몇 초에서 수십 초 차이 날 수 있습니다. 라디오 영상이 바뀌는 순간 \"⏱ 방금 영상이 바뀜\"을 누르면 자동으로 맞춥니다(이 브라우저에만 저장).", "現在離推算的換片時間差 {d} 秒，差太多了，可能不是剛換影片。請在畫面剛切換的瞬間再按一次，或用 ±1／±5 手動調整。": "예상 전환 시각과 {d}초 차이로 너무 큽니다. 방금 바뀐 것이 아닐 수 있습니다. 화면이 바뀌는 순간 다시 누르거나 ±1 / ±5로 직접 조정하세요.", "已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。": "시간 {t}을(를) 복사했습니다. 열린 GitHub 페이지에서 \"Run workflow\"를 누르고 YouTube ID \"{id}\"와 이 시간을 입력하세요(방금 시작한 것이 아니면 이미 재생된 초도 입력)."
-  }
-};
+// Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
+// Only the language in use is downloaded (loadLang). Song and video titles are not translated.
+const I18N = {};
 let LANG = "zh-TW", LOCALE = "zh-TW";
 // Theme: "auto" follows the device (prefers-color-scheme), or the visitor picks dark / light. Set early to avoid a flash of the wrong colours.
 let THEME = "dark";
 const mqDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || "auto"; return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
 THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
+async function loadLang(l) {   // downloads i18n/<l>.json once; on failure the page stays in Traditional Chinese
+  if (l === "zh-TW" || I18N[l]) return;
+  try { I18N[l] = await (await fetch(`i18n/${l}.json?v=${VERSION}`)).json(); } catch (e) { I18N[l] = {}; }
+}
 const T = (k, v) => { let r = (I18N[LANG] && I18N[LANG][k]) || k; if (v) for (const x in v) r = r.split("{" + x + "}").join(v[x]); return r; };
 // Pick the language from the time zone: Japan → Japanese; Korea → Korean; mainland China → Simplified Chinese; Taiwan / Hong Kong / Macau → Traditional Chinese; otherwise English
+const wantLang = () => { const p = localStorage.getItem("ztmy_lang") || "auto"; return p === "auto" ? autoLang(tz) : p; };
 const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^ROK$/.test(z) ? "ko" : /^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$|^PRC$/.test(z) ? "zh-CN" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en";
 
 // Background colour for the playing item in "All tracks". Kept in app.js so it still shows even if style.css was not updated.
@@ -549,7 +216,7 @@ let fixSel = { v: "", k: "-1" }, fixMsg = "";
 let RAW, tz = Intl.DateTimeFormat().resolvedOptions().timeZone, tab = "next", isLive = true, qms = 0, selSong = null;
 const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or set "station_only": true by hand in data.json)
-const isOnly = v => !v.youtube_id || v.station_only === true;
+const isOnly = RADIO.isOnly;
 const onlyTag = v => isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
 const onlyMark = v => isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
@@ -662,17 +329,11 @@ function delObs(P, i) {
   if (P.s && P.s[o.v] && Math.abs(P.s[o.v] - o.ms) < 5000) delete P.s[o.v];   // Also clears the matching start timer
   P.o.splice(i, 1);
 }
-const nS = x => String(x || "").normalize("NFKC").toLowerCase().replace(/[\s『』「」()（）\[\]【】・\-–—_.,，。:：]/g, "");   // For matching: full-width to half-width, lower case, strip spaces and punctuation
-const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク|間奏)|aboutsongwriting|^(序|終)$/;   // Matched against nS(name); you can also add "kind": "other" to a track in data.json
+const nS = RADIO.nS;   // for matching: full-width to half-width, lower case, strip spaces and punctuation
+const NON_SONG = RADIO.NON_SONG;   // segment names that are not songs; a track can also be marked "kind": "other" in data.json
 let songFilter = "all", showOther = false, songQ = "";
 // Song index: a name that contains a known song name (e.g. "秒針を噛む-Byoushinwo Kamu") is grouped under that song; the rest keep their original name
-function songIndex() {
-  const hasCJK = k => /[^\x00-\x7f]/.test(k), kn = D.known_songs.map(x => [x, nS(x)]).filter(([x, k]) => hasCJK(k) ? k.length >= 2 : k.length >= 5).sort((p, q) => q[1].length - p[1].length);
-  const canon = name => { const n = nS(name), hit = kn.find(([x, k]) => n === k || n.includes(k)); return hit ? hit[0] : name; };
-  const m = new Map(D.known_songs.map(x => [x, []]));
-  D.videos.forEach(v => v.tracks.forEach((t, k) => { const raw = t.song || t.name; if (!raw) return; const key = canon(raw); if (!m.has(key)) m.set(key, []); m.get(key).push({ v, t, k }); }));
-  return m;
-}
+function songIndex() { return RADIO.songIndex(D, { seedKnown: true }); }
 // "Find a song" tab: the input is created only once (only the results below are updated afterwards), otherwise IME composition and the cursor position get interrupted
 function renderSongs() {
   if (!$("q")) {
@@ -1016,7 +677,8 @@ function exportData() {
 // Updates the fixed texts (tab names, buttons, title) for the chosen language; also called when the time zone changes and the language is "Auto"
 function applyLang() {
   const pref = localStorage.getItem("ztmy_lang") || "auto";
-  LANG = pref === "auto" ? autoLang(tz) : pref; LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
+  LANG = wantLang();
+  if (!I18N[LANG] && LANG !== "zh-TW") { loadLang(LANG).then(() => { applyLang(); if (RAW) { init(); tick(); } }); }   // not downloaded yet: redraw once it arrives LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
   document.documentElement.lang = LANG; document.title = T("ZTMY TV 電台時刻表");
   const h = document.querySelector("h1"); if (h && h.firstChild) h.firstChild.nodeValue = T("ZTMY TV 電台時刻表") + " ";
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.textContent = T(k); });
@@ -1074,7 +736,7 @@ async function main() {
   hsel.onchange = e => { setHour12(e.target.value === "12"); applyLang(); if (RAW) { init(); tick(); } };
   tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };
   if (mqDark && mqDark.addEventListener) mqDark.addEventListener("change", () => { if ((localStorage.getItem("ztmy_theme") || "auto") === "auto") applyTheme(); });
-  lsel.onchange = e => { localStorage.setItem("ztmy_lang", e.target.value); applyLang(); if (RAW) { init(); tick(); } };
+  lsel.onchange = async e => { localStorage.setItem("ztmy_lang", e.target.value); await loadLang(wantLang()); applyLang(); if (RAW) { init(); tick(); } };
   $("tz").onchange = e => { tz = e.target.value; applyLang(); init(); tick(); };
   $("dt").addEventListener("change", () => { const v = dtGet("dt"); if (!v) return; isLive = false; $("live").classList.remove("on"); qms = parseInTZ(v, tz); render(); });
   $("live").onclick = () => { isLive = true; $("live").classList.add("on"); tick(); render(); };
@@ -1084,6 +746,7 @@ async function main() {
     ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); render(); });
   RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
+  await loadLang(wantLang());
   applyLang();
   // Sync tip popup on entry (until "Don't show again"): explains the live delay and the one-tap alignment
   if (localStorage.getItem("ztmy_synctip") !== "off") {
@@ -1094,7 +757,7 @@ async function main() {
       <label class="mute"><input type="checkbox" id="tipoff" ${off ? "checked" : ""}> ${T("不再顯示")}</label><div class="bar"><button data-tip="go">▶ ${T("去打開播放器")}</button><button data-tip="ok" class="on">${T("知道了")}</button></div></div>`;
       dlg.querySelector("#tiplang").value = localStorage.getItem("ztmy_lang") || "auto"; };   // dlg may not be in the page yet, so query inside it
     draw(); document.body.append(dlg);
-    dlg.onchange = e => { if (e.target.id === "tiplang" && $("lang")) { $("lang").value = e.target.value; $("lang").dispatchEvent(new Event("change")); draw(); } };   // the page behind the popup changes language too
+    dlg.onchange = async e => { if (e.target.id === "tiplang" && $("lang")) { localStorage.setItem("ztmy_lang", e.target.value); await loadLang(wantLang()); $("lang").value = e.target.value; applyLang(); if (RAW) { init(); tick(); } draw(); } };   // the page behind the popup changes language too
     const close = () => { if ($("tipoff").checked) localStorage.setItem("ztmy_synctip", "off"); dlg.remove(); };
     dlg.onclick = e => { const b = e.target.closest("button[data-tip]"); if (e.target === dlg || b) { close(); if (b && b.dataset.tip === "go") $("watch").scrollIntoView({ behavior: "smooth", block: "center" }); } };
     addEventListener("keydown", e => { if (e.key === "Escape" && document.getElementById("synctip")) close(); });

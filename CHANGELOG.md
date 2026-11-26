@@ -3,6 +3,10 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v49
+- The schedule maths (which video and track plays at a given time, when a position plays next, song grouping, default names, duration estimates) moved to `shared/radio.js`. The web app and the Worker (Discord bot and API) now load the same file, so they can no longer drift apart; the bot and the API also gained the "track may be inaccurate" flag the site already had. Checked: old and new code give identical results for every 5 minutes over two days.
+- Translations moved out of `app.js` into `i18n/<language>.json`; the page downloads only the language in use. `app.js` went from about 209 KB to about 92 KB.
+
 ## v48
 - ACAね in chat: each translation now shows the service that made it (DeepL, Gemini or Workers AI) instead of "machine translation"; the note above the list says so.
 - "間奏" (interlude) is treated as a non-song segment everywhere, like intros and MC.
