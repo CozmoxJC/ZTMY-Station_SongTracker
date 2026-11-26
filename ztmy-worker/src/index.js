@@ -297,14 +297,15 @@ async function editDm(env, messageId, content) {
 }
 
 // <t:unix:f> is a Discord timestamp: each reader sees it in their own time zone.
-// Layout: the original in a quote block, the translation underneath in Discord's small grey subtext (-#).
+// Layout: who and when in Discord's small grey subtext (-#), the original in bold inside a quote block (the main thing),
+// then the translation in normal text with the service that made it.
 const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
-  const lines = [`📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").map(x => `> ${mdEsc(x)}`)];
+  const lines = [`-# 📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").map(x => x.trim() ? `> **${mdEsc(x)}**` : ">")];
   if (tr && tr[lang] && tr[lang] !== text) {
     const by = tr._by ? `（${TR_NAME[tr._by] || tr._by}）` : "";
-    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`-# 🌐 ${mdEsc(x)}${k === a.length - 1 ? `　${by}` : ""}`));
+    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`${k === 0 ? "🌐 " : ""}${mdEsc(x)}${k === a.length - 1 ? `　${by}` : ""}`));
   }
   return lines.join("\n");
 }
