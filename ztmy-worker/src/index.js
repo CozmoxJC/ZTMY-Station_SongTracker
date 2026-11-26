@@ -10,6 +10,7 @@
 //  4. GET /api/owner-messages: the last 30 days of owner messages for the website.
 //  5. Once an hour: deletes owner messages older than 30 days and sync reports older than 7 days.
 //  6. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
+//  7. Discord /webhook (bot owner only): the same, for a server that does not want the bot, through a webhook URL it gives.
 //
 // Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional), SYNC_SALT (optional)
 // Settings: see [vars] in wrangler.toml
@@ -325,11 +326,35 @@ async function broadcast(env, msgId, text, tr, publishedAt, author) {
       else console.error("post to", s.channel_id, "failed:", e.message);
     }
   }
+  const hooks = (await env.DB.prepare("SELECT id, url, lang FROM webhooks").all()).results;
+  for (const w of hooks) {
+    try {
+      const p = await hookPost(w.url, ownerMessageText(text, tr, publishedAt, author, w.lang));
+      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, "wh:" + w.id, p.id, w.lang, Date.now()).run();
+    } catch (e) {
+      if (e.status === 404 || e.status === 401) { await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(w.id).run(); console.log("webhook removed:", w.id, e.message); }   // deleted on their side
+      else console.error("webhook", w.id, "failed:", e.message);
+    }
+  }
+}
+// Webhooks: a URL that lets anyone holding it post in one channel, so it is kept only in the database and never shown in full.
+// ?wait=true makes Discord return the message, whose id is needed to add a late translation.
+async function hookPost(url, content, method = "POST", messageId = "") {
+  const r = await fetch(messageId ? `${url}/messages/${messageId}` : `${url}?wait=true`, {
+    method, headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content: content.slice(0, 2000), allowed_mentions: NO_PINGS, ...(method === "POST" ? { username: "ZTMY Radio Bot" } : {}) }),
+  });
+  if (!r.ok) { const e = new Error(`webhook ${r.status}: ${(await r.text()).slice(0, 200)}`); e.status = r.status; throw e; }
+  return r.json();
 }
 // A translation that arrived late is added to the messages already posted in those channels.
 async function editPosts(env, msgId, text, tr, publishedAt, author) {
-  const { results } = await env.DB.prepare("SELECT channel_id, discord_msg, lang FROM posts WHERE msg_id = ?").bind(msgId).all();
+  const { results } = await env.DB.prepare("SELECT p.channel_id, p.discord_msg, p.lang, w.url FROM posts p LEFT JOIN webhooks w ON p.channel_id = 'wh:' || w.id WHERE p.msg_id = ?").bind(msgId).all();
   for (const p of results) {
+    if (p.channel_id.startsWith("wh:")) {   // posted through a webhook: edit it through the same webhook
+      if (p.url) try { await hookPost(p.url, ownerMessageText(text, tr, publishedAt, author, p.lang), "PATCH", p.discord_msg); } catch (e) { console.error("webhook edit failed:", e.message); }
+      continue;
+    }
     try { await discord(env, `/channels/${p.channel_id}/messages/${p.discord_msg}`, { content: ownerMessageText(text, tr, publishedAt, author, p.lang).slice(0, 2000), allowed_mentions: NO_PINGS }, "PATCH"); }
     catch (e) { console.error("edit in", p.channel_id, "failed:", e.message); }
   }
@@ -353,6 +378,27 @@ async function cmdUnsubscribe(env, i, L) {
   const r = await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(i.channel_id).run();
   return tr_(L, r.meta && r.meta.changes ? "unsubDone" : "unsubNone");
 }
+// /webhook add | list | remove: only the bot owner (NOTIFY_USER_ID) may use it, in a server or in the bot's DMs.
+const HOOK_URL = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/(\d+)\/([\w-]+)$/;
+async function cmdWebhook(env, i, L) {
+  if ((i.member?.user?.id || i.user?.id) !== env.NOTIFY_USER_ID) return tr_(L, "ownerOnly");
+  const sub = (i.data.options || [])[0] || {}, o = name => (sub.options || []).find(x => x.name === name)?.value;
+  if (sub.name === "add") {
+    const url = String(o("url") || "").trim(), m = HOOK_URL.exec(url);
+    if (!m) return tr_(L, "whBadUrl");
+    const lang = BOT_LANGS.includes(o("lang")) ? o("lang") : "zh-TW", label = String(o("name") || "").slice(0, 60);
+    try { await hookPost(url, tr_(lang, "subHello")); }   // same confirmation as /subscribe, so the other server knows what it is
+    catch (e) { return tr_(L, e.status === 404 || e.status === 401 ? "whBadUrl" : "subFail"); }
+    await env.DB.prepare("INSERT OR REPLACE INTO webhooks (id, url, lang, label, created_at) VALUES (?, ?, ?, ?, ?)").bind(m[1], url, lang, label, Date.now()).run();
+    return tr_(L, "whAdded", { id: m[1], name: label || "—", lang: LANG_NAME[lang] });
+  }
+  if (sub.name === "remove") {
+    const r = await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(String(o("id") || "").trim()).run();
+    return tr_(L, r.meta && r.meta.changes ? "whRemoved" : "whNotFound");
+  }
+  const rows = (await env.DB.prepare("SELECT id, lang, label FROM webhooks ORDER BY created_at").all()).results;   // list: the URL itself is never shown
+  return rows.length ? tr_(L, "whList") + "\n" + rows.map(w => `• \`${w.id}\`　${mdEsc(w.label || "—")}　${LANG_NAME[w.lang] || w.lang}`).join("\n") : tr_(L, "whNone");
+}
 const LANG_NAME = { "zh-TW": "繁體中文", "zh-CN": "简体中文", en: "English", ja: "日本語", ko: "한국어" };
 
 async function interactions(request, env) {
@@ -375,11 +421,13 @@ async function interactions(request, env) {
       case "list": return reply(await cmdList(env, L, opt("page") || 1));
       case "recent": {
         const lang = opt("lang") || L;   // translation language: the option, otherwise the user's language
-        const rows = await recentOwnerMessages(env, 30, 5);
-        return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : tr_(L, "noOwner"));
+        const kw = String(opt("keyword") || "").trim();   // optional: only messages whose original or translation contains it
+        const rows = await recentOwnerMessages(env, 30, 5, kw);
+        return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : kw ? tr_(L, "noMatch", { q: mdEsc(kw) }) : tr_(L, "noOwner"));
       }
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
       case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
+      case "webhook": return quiet(await cmdWebhook(env, i, L));
       default: return reply(tr_(L, "unknown"));
     }
   } catch (e) {
@@ -403,10 +451,13 @@ async function verifyDiscord(publicKeyHex, sigHex, timestamp, body) {
 // ============================================================================================
 // 4. Website API
 // ============================================================================================
-async function recentOwnerMessages(env, days, limit) {
+async function recentOwnerMessages(env, days, limit, keyword = "") {
   const since = new Date(Date.now() - days * DAY).toISOString();
-  const { results } = await env.DB.prepare("SELECT id, published_at, author, text, tr FROM owner_messages WHERE published_at >= ? ORDER BY published_at DESC LIMIT ?")
-    .bind(since, limit).all();
+  // keyword: searched in the original and in every translation (stored as JSON text); % and _ are matched literally
+  const like = keyword ? "%" + keyword.replace(/[\\%_]/g, c => "\\" + c) + "%" : null;
+  const where = like ? " AND (text LIKE ? ESCAPE '\\' OR tr LIKE ? ESCAPE '\\')" : "";
+  const { results } = await env.DB.prepare(`SELECT id, published_at, author, text, tr FROM owner_messages WHERE published_at >= ?${where} ORDER BY published_at DESC LIMIT ?`)
+    .bind(...(like ? [since, like, like, limit] : [since, limit])).all();
   return results.map(r => ({ ...r, tr: r.tr ? JSON.parse(r.tr) : null }));
 }
 

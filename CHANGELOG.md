@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## Worker: webhooks and keyword search (site unchanged, still v50)
+- New `/webhook add | list | remove`, for the bot owner only: a server that does not want to add the bot can create a webhook in its channel and hand over the URL, and ACAね's messages are sent there in the chosen language. Adding it posts a confirmation first, so a wrong URL is caught at once. The list shows only the webhook ID and a name, never the URL, since anyone holding it can post in that channel. A webhook deleted on their side is removed automatically; a late translation is added to these messages too.
+- `/recent` has a `keyword` option that searches both the original messages and their translations (the last 30 days, up to 5 results).
+- Database: new table `webhooks` (`migrate-004.sql`).
+
+## Worker: easier-to-read ACAね messages in Discord (site unchanged, still v50)
+- The original Japanese is now the most visible part (a small heading: larger and bold). The account name and time moved into small grey text above it, and the translation is in normal-size text instead of small grey text. Applies to DMs, subscribed channels and `/recent`.
+
 ## Worker: channel subscriptions (site unchanged, still v50)
 - New Discord commands `/subscribe` and `/unsubscribe`: a server channel can now receive ACAね's chat messages, with a translation in the language chosen there (Traditional or Simplified Chinese, English, Japanese, Korean). Until now the messages only went to the maintainer's DMs.
   - Only members who can manage channels see the commands, and they work only in servers.

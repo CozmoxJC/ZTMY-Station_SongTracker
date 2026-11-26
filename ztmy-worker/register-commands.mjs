@@ -1,4 +1,4 @@
-// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe) with Discord. Run once (and again only if you change the command):
+// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook) with Discord. Run once (and again only if you change the command):
 //   PowerShell:  $env:DISCORD_TOKEN="your bot token"; node register-commands.mjs
 // The token is read from the environment so it never ends up in a file.
 const APP_ID = "1574418270784590005";
@@ -43,6 +43,9 @@ const commands = [
     description: "ACAね in chat: her latest messages in the ZTMY TV chat (kept 30 days)",
     description_localizations: loc("ACAね in chat：ZTMY TV 聊天室最近的發言", "ACAね in chat：ZTMY TV 聊天室最近的发言", "ACAね in chat：ZTMY TV チャットでの最近の発言（30日以内）", "ACAね in chat: ZTMY TV 채팅의 최근 발언(30일 이내)"),
     options: [{
+      name: "keyword", description: "Only messages containing this word (original or translation)", type: 3, required: false,
+      description_localizations: loc("只列出包含這個字的發言（原文或翻譯）", "只列出包含这个词的发言（原文或翻译）", "この語を含む発言だけ（原文または翻訳）", "이 단어가 들어간 발언만 (원문 또는 번역)"),
+    }, {
       name: "lang", description: "Translation language", type: 3, required: false,
       description_localizations: loc("翻譯語言", "翻译语言", "翻訳の言語", "번역 언어"),
       choices: [
@@ -72,6 +75,36 @@ const commands = [
     description: "Stop posting ACAね's chat messages in this channel (admins)",
     description_localizations: loc("取消這個頻道的 ACAね 發言通知（管理員）", "取消这个频道的 ACAね 发言通知（管理员）", "このチャンネルへの ACAね の発言の投稿をやめる（管理者）", "이 채널에 ACAね의 발언 올리기 중지 (관리자)"),
     default_member_permissions: "16", contexts: [0],
+  },
+  // Bot owner only (checked in the Worker). default_member_permissions "0" hides it from everyone but server admins;
+  // contexts [0, 1] = servers and the bot's DMs.
+  {
+    name: "webhook",
+    description: "Send ACAね's messages to another server through a webhook (bot owner only)",
+    description_localizations: loc("透過 Webhook 把 ACAね 的發言送到其他伺服器（限 Bot 擁有者）", "通过 Webhook 把 ACAね 的发言发到其他服务器（限 Bot 拥有者）", "Webhook で ACAね の発言を他のサーバーに送る（Bot オーナー専用）", "웹후크로 ACAね의 발언을 다른 서버에 보내기 (Bot 소유자 전용)"),
+    default_member_permissions: "0", contexts: [0, 1],
+    options: [
+      { name: "add", description: "Add a webhook", type: 1,
+        description_localizations: loc("加入 Webhook", "添加 Webhook", "Webhook を追加", "웹후크 추가"),
+        options: [
+          { name: "url", description: "The webhook URL from the other server", type: 3, required: true,
+            description_localizations: loc("對方給的 Webhook 網址", "对方给的 Webhook 网址", "相手のサーバーの Webhook URL", "상대 서버의 웹후크 URL") },
+          { name: "lang", description: "Translation language (default: Traditional Chinese)", type: 3, required: false,
+            description_localizations: loc("翻譯語言（預設繁體中文）", "翻译语言（默认繁体中文）", "翻訳の言語（既定は繁体字中国語）", "번역 언어 (기본: 번체 중국어)"),
+            choices: [
+              { name: "繁體中文", value: "zh-TW" }, { name: "简体中文", value: "zh-CN" }, { name: "English", value: "en" },
+              { name: "日本語", value: "ja" }, { name: "한국어", value: "ko" },
+            ] },
+          { name: "name", description: "A name to recognise it by, e.g. whose server it is", type: 3, required: false,
+            description_localizations: loc("備註名稱，例如是誰的伺服器", "备注名称，例如是谁的服务器", "見分けるための名前（誰のサーバーかなど）", "구분용 이름 (예: 누구의 서버인지)") },
+        ] },
+      { name: "list", description: "List the webhooks", type: 1,
+        description_localizations: loc("列出目前的 Webhook", "列出当前的 Webhook", "Webhook の一覧", "웹후크 목록") },
+      { name: "remove", description: "Remove a webhook", type: 1,
+        description_localizations: loc("移除 Webhook", "移除 Webhook", "Webhook を削除", "웹후크 삭제"),
+        options: [{ name: "id", description: "The webhook ID shown by /webhook list", type: 3, required: true,
+          description_localizations: loc("用 /webhook list 查到的 ID", "用 /webhook list 查到的 ID", "/webhook list で表示される ID", "/webhook list에 나오는 ID") }] },
+    ],
   },
 ];
 
