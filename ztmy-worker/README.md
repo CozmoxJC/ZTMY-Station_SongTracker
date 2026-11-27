@@ -2,12 +2,12 @@
 
 A Cloudflare Worker (with a D1 database) that runs next to the static site:
 
-- Every minute it reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel account (ACAね)**. Each one is translated (Gemini), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM. Other viewers' messages are never stored.
+- Every minute it reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel account (ACAね)**. Each one is translated (DeepL first, then Gemini or Workers AI if that fails), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM, with the translation behind a spoiler so the Japanese shows first. Other viewers' messages are never stored.
 - Discord slash commands, answered in each user's Discord language, with times shown in each reader's own time zone:
-  - **/now**: what the radio is playing now and what comes next
+  - **/now**: what the radio is playing now and what comes next (segments such as intros and MC are named in the user's language; song names stay as they are)
   - **/next song:** when a song plays next (song names autocomplete while typing)
   - **/list page:** the track list, starting from the current video
-  - **/recent keyword: lang:**: the latest owner messages with a translation; `keyword` searches the original and the translations
+  - **/recent keyword: lang:**: the latest owner messages, oldest first, with a translation; `keyword` searches the original and the translations
   - **/subscribe lang:** and **/unsubscribe** (server members with the Manage Channels permission only): post each owner message in this channel too, translated into the chosen language. The bot checks that it can post there before saving; if a channel is deleted or the bot loses access, that subscription is removed automatically.
   - **/webhook add | list | remove** (bot owner only): the same for a server that does not want the bot, through a webhook URL its admins create. The URL is kept only in the database and is never shown in full; a webhook deleted on their side is removed automatically.
   The schedule is calculated from the site's public `data.json` with the same maths as the site (`src/radio.js`).

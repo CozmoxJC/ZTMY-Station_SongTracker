@@ -960,9 +960,10 @@
      "start": 1563
     },
     {
-     "name": "烤肉(菜)",
-     "song": "烤肉(菜)",
-     "start": 1768
+     "name": "焼き野菜串",
+     "song": null,
+     "start": 1768,
+     "kind": "other"
     },
     {
      "name": "彷徨い酔い温度",
@@ -1245,8 +1246,9 @@
    "tracks": [
     {
      "name": "叢雲開幕",
-     "song": "叢雲開幕",
-     "start": 0
+     "song": null,
+     "start": 0,
+     "kind": "other"
     },
     {
      "name": "サターン",
@@ -1331,8 +1333,9 @@
     },
     {
      "name": "叢雲終幕",
-     "song": "叢雲終幕",
-     "start": 4739
+     "song": null,
+     "start": 4739,
+     "kind": "other"
     }
    ],
    "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣(EDIT ver.)"

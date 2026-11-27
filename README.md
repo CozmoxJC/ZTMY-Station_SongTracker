@@ -13,13 +13,13 @@ See what's playing now, browse every track in the loop, and find out when a song
 
 - **Now playing and up next**: the current video and song with a progress bar, followed by what plays next.
 - **All tracks**: the whole loop with start times, with the current song highlighted.
-- **Find a song**: search by song or video title to see every time it will play, split into "later in this loop" and "next loop".
+- **Find a song**: type part of a song or video title and matching songs and videos appear as you type; pick one to see every time it will play, split into "later in this loop" and "next loop".
 - **Look up a time**: pick any date and time to see what will be playing then.
 - **Watch along**: open the radio and its live chat right on the page, either in privacy mode or with your YouTube account. Nothing loads from YouTube until you press a button.
 - **One-tap sync**: if the page is a little ahead of or behind your player, press **⏱ Just switched to this one** or **⏱ Just switched to the next** the moment the radio changes videos, and the page lines up with what you see.
-- **Your time zone and language**: any time zone, 12- or 24-hour clock, and the page in Traditional Chinese, Simplified Chinese, English, Japanese or Korean. Song and video titles stay in their original language.
-- **ACAね in chat**: messages that the ZTMY TV channel account (ACAね) posts in the radio's live chat, with a machine translation. Messages are kept for 30 days.
-- **Light and dark themes** and layouts for both phones and desktops. No sign-in, no tracking.
+- **Your time zone and language**: pick a time zone from a short list or search for it by country or city, choose a 12- or 24-hour clock, and read the page in Traditional Chinese, Simplified Chinese, English, Japanese or Korean. Segments such as intros, MC and interludes are shown in your language; song and video titles stay in their original language.
+- **ACAね in chat**: messages that the ZTMY TV channel account (ACAね) posts in the radio's live chat, oldest first like a chat, each with a machine translation you can open. Messages are kept for 30 days.
+- **Light and dark themes** and layouts for both phones and desktops, with the tabs always on screen (at the bottom or the top, as you prefer). No sign-in, no tracking.
 
 ## How accurate is it?
 
@@ -56,7 +56,8 @@ This is a static site: plain HTML, CSS and JavaScript, with no build step and no
 | `data.json` | Videos, tracks, durations, loop length and the reference time |
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
 | `tools/place_new_video.py` | Places a new video in the loop, given one time it was seen playing |
-| `.github/workflows/` | The daily data refresh and the "Place new video" job |
+| `tz.json` | Which country each time zone belongs to (from the IANA time zone database), for the time zone search |
+| `.github/workflows/` | The weekly data refresh and the "Place new video" job |
 | `ztmy-worker/` | Cloudflare Worker: ACAね's chat messages, the Discord bot and the public API |
 | `CHANGELOG.md` | What changed in each version, and why |
 
@@ -77,7 +78,7 @@ The video numbers (`#`) match the numbers on the site. **Radio only** means the 
 | 1 | 『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu) | 1 |  |
 | 2 | 【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」 | <details><summary>23 tracks</summary>1. OPENING<br>2. ナレーション① - Narration1<br>3. 眩しいDNAだけ - Mabusii DNA Dake<br>4. 秒針を噛む - Byoushinwo Kamu<br>5. 残機<br>6. 消えてしまいそうです<br>7. ミラーチューン<br>8. クリームで会いにいけますか<br>9. ナビゲーター②<br>10. 夏枯れ<br>11. クズリ念<br>12. 海馬成長痛<br>13. MILABO<br>14. シェードの埃は延長<br>15. お勉強しといてよ<br>16. TAIDADA<br>17. 暗く黒く<br>18. ナビゲーター③<br>19. 閉会式（威風堂々）<br>20. MC① - MC1<br>21. 正義 - Seigi   +   [バンド紹介]<br>22. MC②- MC2<br>23. ENDING</details> |  |
 | 3 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 4 | MTV Unplugged: ZUTOMAYO | <details><summary>13 tracks</summary>1. 序（歩く）<br>2. 蹴っ飛ばした毛布<br>3. ばかじゃないのに<br>4. 秒針を噛む<br>5. 琥珀色の街、上海蟹の朝(Cover)<br>6. [出前ピザ]<br>7. ろんりねす<br>8. [間奏]<br>9. マリンブルーの庭園<br>10. 君がいて水になる<br>11. 脳裏上のクラッカー<br>12. Dear. Mr「F」<br>13. お勉強しといてよ</details> | Radio only |
+| 4 | MTV Unplugged: ZUTOMAYO | <details><summary>13 tracks</summary>1. 序（歩く）<br>2. 蹴っ飛ばした毛布<br>3. ばかじゃないのに<br>4. 秒針を噛む<br>5. 琥珀色の街、上海蟹の朝(Cover)<br>6. 出前ピザ<br>7. ろんりねす<br>8. 間奏<br>9. マリンブルーの庭園<br>10. 君がいて水になる<br>11. 脳裏上のクラッカー<br>12. Dear. Mr「F」<br>13. お勉強しといてよ</details> | Radio only |
 | 5 | 「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出 | 1 |  |
 | 6 | 『地球存在しない説』 (ZUTOMAYO - 地球存在しない説)（Audio Track） | 1 | Radio only |
 | 7 | 『胸の煙』(from ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣) (ZUTOMAYO - One's Mind) | 1 | Radio only |
@@ -114,7 +115,7 @@ The video numbers (`#`) match the numbers on the site. **Radio only** means the 
 | 38 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
 | 39 | 【1 Hour Live Performance】 ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣ | <details><summary>12 tracks</summary>1. 序<br>2. 眩しいDNAだけ<br>3. ヒューマノイド<br>4. 勘冴えて悔しいわ<br>5. マイノリティ脈絡<br>6. MC<br>7. ハゼ馳せる果てるまで<br>8. 違う曲にしようよ<br>9. 間奏(JAM SESSION)<br>10. 機械油<br>11. サターン 生弾き語りver<br>12. 正義</details> |  |
 | 40 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 41 | 「オンラインライブ NIWA TO NIRA」 | <details><summary>17 tracks</summary>1. 序<br>2. 眩しいDNAだけ<br>3. お勉強しといてよ<br>4. ヒューマノイド<br>5. 下ごしらえ<br>6. マリンブルーの庭園<br>7. 君がいて水になる<br>8. 烤肉(菜<br>9. 彷徨い酔い温度<br>10. いただきます<br>11. 間奏<br>12. MILABO<br>13. MC (小声)<br>14. 秒針を噛む<br>15. 低血ボルト<br>16. マイノリティ脈絡<br>17. 正義</details> | Radio only |
+| 41 | 「オンラインライブ NIWA TO NIRA」 | <details><summary>19 tracks</summary>1. 序<br>2. 野菜カット<br>3. 眩しいDNAだけ<br>4. お勉強しといてよ<br>5. ヒューマノイド<br>6. 下ごしらえ<br>7. マリンブルーの庭園<br>8. 君がいて水になる<br>9. 焼き野菜串<br>10. 彷徨い酔い温度<br>11. いただきます<br>12. 間奏<br>13. MILABO<br>14. MC (小声)<br>15. 秒針を噛む<br>16. 低血ボルト<br>17. マイノリティ脈絡<br>18. 正義<br>19. 終(Ending Credit)</details> | Radio only |
 | 42 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
 | 43 | 『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies) | <details><summary>4 tracks</summary>1. 序（入場）<br>2. 虚仮にしてくれ<br>3. 開会式<br>4. 嘘じゃない</details> | Radio only |
 | 44 | 『暗く黒く』MV（ZUTOMAYO – Darken） | 1 |  |
@@ -140,7 +141,7 @@ The video numbers (`#`) match the numbers on the site. **Radio only** means the 
 | 64 | 『嘘じゃない』MV (ZUTOMAYO – Truth In Lies) | 1 |  |
 | 65 | 『サターン(Acoustic ver.)』Lyric Video | 1 |  |
 | 66 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
-| 67 | 『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve) | <details><summary>2 tracks</summary>1. 勘ぐれい<br>2. 馴れ合いサーブ</details> | Radio only |
+| 67 | 『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve) | <details><summary>3 tracks</summary>1. 序<br>2. 勘ぐれい<br>3. 馴れ合いサーブ</details> | Radio only |
 | 68 | 『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live) | <details><summary>5 tracks</summary>1. 序<br>2. ミラーチューン<br>3. 彷徨い酔い温度<br>4. あいつら全員同窓会<br>5. 終</details> |  |
 | 69 | 『あかねさす頃』MV (ZUTOMAYO - akanesasu) | 1 |  |
 | 70 | 【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ -｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』」(EDIT ver.) | <details><summary>5 tracks</summary>1. 海馬成長痛<br>2. MILABO<br>3. シェードの埃は延長<br>4. お勉強しといてよ<br>5. 眩しいDNAだけ</details> |  |
