@@ -4,7 +4,7 @@
 import "../../shared/radio.js";   // defines globalThis.ZTMYRadio (wrangler bundles it into the Worker)
 
 const Z = globalThis.ZTMYRadio;
-export const { nS, isSong, isOnly, locate, nextAt, prepare } = Z;
+export const { nS, isSong, isOnly, locate, nextAt, prepare, segLabel } = Z;
 
 const DATA_URL = "https://cozmoxjc.github.io/ZTMY-Station_SongTracker/data.json";
 const CACHE_MS = 5 * 60 * 1000;   // re-read data.json at most every 5 minutes

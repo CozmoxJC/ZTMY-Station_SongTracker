@@ -9,14 +9,50 @@
 (function () {
   // Default (Japanese) names for the group and for segment names that were typed in Chinese.
   // To add more, put "name as typed": "default name" here.
-  const NAME_JA = { "傳雷歌單": "文禍伝雷 プレイリスト", "開會式": "開会式", "備菜": "下ごしらえ", "切菜": "野菜カット", "開吃": "いただきます", "烤肉(菜": "焼き野菜", "[外送Pizza]": "[出前ピザ]", "序 (走路)": "序（歩く）", "序(走進場)": "序（入場）" };
+  const NAME_JA = { "傳雷歌單": "文禍伝雷 プレイリスト", "開會式": "開会式", "備菜": "下ごしらえ", "切菜": "野菜カット", "開吃": "いただきます", "烤肉(菜)": "焼き野菜串", "烤肉(菜": "焼き野菜串", "[外送Pizza]": "[出前ピザ]", "序 (走路)": "序（歩く）", "序(走進場)": "序（入場）" };
 
   // For matching: full-width to half-width, lower case, strip spaces and punctuation
   const nS = x => String(x || "").normalize("NFKC").toLowerCase().replace(/[\s『』「」()（）\[\]【】・\-–—_.,，。:：]/g, "");
   // Segment names that are not songs (matched against nS(name)); a track can also be marked "kind": "other" in data.json
-  const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク|間奏)|aboutsongwriting|^(序|終)$/;
+  const NON_SONG = /^(mc|ナビゲータ|ナレーション|開幕|終幕|閉幕|開会|閉会|オープニング|エンディング|トーク|間奏)|(開幕|終幕)$|aboutsongwriting|^(序|終|焼き野菜串)$/;
   // Whether a track is a song (false for intros, MC, interludes and anything marked "kind": "other")
   const isSong = t => t.kind !== "other" && !NON_SONG.test(nS(t.song || t.name));
+  // Segment names (not songs) in each display language; song names are never translated.
+  // Keyed by the default (Japanese) name; a trailing circled number (MC①) and an English echo (" - MC1") are handled in segLabel.
+  // Order of each entry: [zh-TW, zh-CN, en, ja, ko]. A name missing here is shown as it is.
+  const SEG = {
+    "OPENING": ["開場", "开场", "Opening", "OPENING", "오프닝"],
+    "ENDING": ["結尾", "结尾", "Ending", "ENDING", "엔딩"],
+    "MC": ["MC", "MC", "MC", "MC", "MC"],
+    "MC (小声)": ["MC（小聲）", "MC（小声）", "MC (whispered)", "MC (小声)", "MC (작은 목소리)"],
+    "ナレーション": ["旁白", "旁白", "Narration", "ナレーション", "내레이션"],
+    "ナビゲーター": ["導覽", "导览", "Navigator", "ナビゲーター", "내비게이터"],
+    "開会式": ["開幕式", "开幕式", "Opening ceremony", "開会式", "개회식"],
+    "閉会式（威風堂々）": ["閉幕式（威風堂堂）", "闭幕式（威风堂堂）", "Closing ceremony (Pomp and Circumstance)", "閉会式（威風堂々）", "폐회식 (위풍당당)"],
+    "序": ["序幕", "序幕", "Intro", "序", "서막"],
+    "序（歩く）": ["序幕（走路）", "序幕（走路）", "Intro (walking)", "序（歩く）", "서막 (걷기)"],
+    "序（入場）": ["序幕（進場）", "序幕（进场）", "Intro (entrance)", "序（入場）", "서막 (입장)"],
+    "終": ["終幕", "终幕", "Outro", "終", "종막"],
+    "終(Ending Credit)": ["終幕（片尾名單）", "终幕（片尾字幕）", "Outro (end credits)", "終（エンドクレジット）", "종막 (엔딩 크레딧)"],
+    "間奏": ["間奏", "间奏", "Interlude", "間奏", "간주"],
+    "間奏(JAM SESSION)": ["間奏（即興合奏）", "间奏（即兴合奏）", "Interlude (jam session)", "間奏（ジャムセッション）", "간주 (잼 세션)"],
+    "出前ピザ": ["外送披薩", "外卖披萨", "Pizza delivery", "出前ピザ", "피자 배달"],
+    "[出前ピザ]": ["外送披薩", "外卖披萨", "Pizza delivery", "出前ピザ", "피자 배달"],
+    "野菜カット": ["切菜", "切菜", "Cutting vegetables", "野菜カット", "채소 썰기"],
+    "下ごしらえ": ["備料", "备料", "Prep", "下ごしらえ", "밑손질"],
+    "焼き野菜串": ["烤蔬菜串", "烤蔬菜串", "Grilled vegetable skewers", "焼き野菜串", "채소 꼬치구이"],
+    "いただきます": ["開動", "开动", "Let's eat", "いただきます", "잘 먹겠습니다"],
+    "叢雲開幕": ["叢雲・開幕", "丛云・开幕", "Murakumo: opening", "叢雲開幕", "무라쿠모 개막"],
+    "叢雲終幕": ["叢雲・終幕", "丛云・终幕", "Murakumo: finale", "叢雲終幕", "무라쿠모 종막"],
+  };
+  const SEG_LANGS = ["zh-TW", "zh-CN", "en", "ja", "ko"];
+  // Display name of a segment in `lang` (e.g. segLabel("MC② - MC2", "en") = "MC②"); unknown names come back unchanged
+  function segLabel(name, lang) {
+    const s = String(name || "").trim(), base = s.replace(/\s*-\s*[A-Za-z]+\d*$/, ""), m = base.match(/^(.*?)\s*([①-⑳])$/);
+    const key = m ? m[1] : base, num = m ? m[2] : "", e = SEG[key], li = SEG_LANGS.indexOf(lang);
+    return e ? e[li < 0 ? 2 : li] + num : (base !== s ? base : s);
+  }
+
   // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or "station_only": true)
   const isOnly = v => !v.youtube_id || v.station_only === true;
   const mod = (a, n) => ((a % n) + n) % n;
@@ -107,5 +143,5 @@
     return { D, TOTAL, ANCH: anchorOf(D, D.anchor, 0) };
   }
 
-  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
+  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, segLabel, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
 })();

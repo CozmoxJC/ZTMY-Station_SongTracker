@@ -294,14 +294,15 @@ async function editDm(env, messageId, content) {
 
 // <t:unix:f> is a Discord timestamp: each reader sees it in their own time zone.
 // Layout: who and when in Discord's small grey subtext (-#), the original as a small heading (### : larger and bold, the
-// main thing; bold text inside a quote block hardly stands out with Japanese fonts), then the translation in normal text.
+// main thing; bold text inside a quote block hardly stands out with Japanese fonts), then the translation hidden behind a
+// spoiler (||...||, tap to show) so only the Japanese shows at first; the translator's name stays outside it.
 const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
   const lines = [`-# 📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").filter(x => x.trim()).map(x => `### ${mdEsc(x)}`)];
   if (tr && tr[lang] && tr[lang] !== text) {
     const by = tr._by ? `（${TR_NAME[tr._by] || tr._by}）` : "";
-    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`${k === 0 ? "🌐 " : ""}${mdEsc(x)}${k === a.length - 1 ? `　${by}` : ""}`));
+    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`${k === 0 ? "🌐 " : ""}${x.trim() ? `||${mdEsc(x)}||` : ""}${k === a.length - 1 ? `　${by}` : ""}`));
   }
   return lines.join("\n");
 }
@@ -417,7 +418,7 @@ async function interactions(request, env) {
       case "recent": {
         const lang = opt("lang") || L;   // translation language: the option, otherwise the user's language
         const kw = String(opt("keyword") || "").trim();   // optional: only messages whose original or translation contains it
-        const rows = await recentOwnerMessages(env, 30, 5, kw);
+        const rows = (await recentOwnerMessages(env, 30, 5, kw)).reverse();   // the latest 5, shown oldest first like a chat
         return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : kw ? tr_(L, "noMatch", { q: mdEsc(kw) }) : tr_(L, "noOwner"));
       }
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));

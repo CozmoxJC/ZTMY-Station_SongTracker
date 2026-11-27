@@ -37,7 +37,7 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 #stick{padding:10px 14px}
 #stick .trk{font-size:clamp(1.2rem,4vw,1.8rem);margin:.1rem 0}
 #stick .nudge{margin-top:6px}
-.fixbar{top:var(--stick-h,0px)}
+.fixbar{top:calc(var(--navt,0px) + var(--stick-h,0px))}
 #stick{display:block}
 .watch{margin:6px 0 10px;font-size:.92rem}.watch a{color:var(--acc)}
 .watch button{margin-right:8px}.wbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.wbox{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}.wbox iframe{width:100%;height:100%;border:0}.wnote{margin-top:6px;font-size:.8rem}
@@ -46,7 +46,7 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 .wchat{height:480px;margin-top:8px;border-radius:12px;overflow:hidden;background:var(--panel)}.wchat iframe{width:100%;height:100%;border:0}.wbox[hidden],.wchat[hidden],.wnote[hidden]{display:none}
 #totop{position:fixed;right:16px;bottom:16px;z-index:20;width:44px;height:44px;border-radius:50%;font-size:1.4rem;line-height:1;padding:0;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}#totop[hidden]{display:none}
 .wnote p{margin:4px 0}
-#pin{position:sticky;top:0;z-index:6;background:var(--bg);padding-bottom:1px}
+#pin{position:sticky;top:var(--navt,0px);z-index:6;background:var(--bg);padding-bottom:1px}
 #pin #stick{position:static;margin:0 0 10px}
 #pin #wplayer{margin:0 auto 10px;width:min(100%,calc(30vh*16/9))}
 @media(min-width:760px){#pin.hasp{display:flex;gap:10px;align-items:flex-start}#pin.hasp #stick{flex:1;min-width:0}#pin.hasp #wplayer{flex:none;width:min(520px,55%);margin:0 0 10px}}
@@ -60,13 +60,23 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px solid var(--acc);border-bottom:1px solid var(--line);color:var(--acc);font-weight:700;font-size:.9rem}li.nowitem b{color:var(--acc)}
 
 #stick .syncrow{margin-bottom:6px}#stick .syncrow{display:flex;flex-wrap:wrap;gap:6px}#stick .nudge .syncrow button{margin-left:0;padding:6px 12px;background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}#stick .syncrow #stk-hint{flex-basis:100%;margin-top:0}#stk-hint{display:block;margin-top:6px;color:var(--text);font-size:.85rem}#stk-hint:empty{display:none}
-.omsg{padding:10px 0;border-bottom:1px solid var(--line)}.omsg blockquote{margin:4px 0;padding:6px 12px;border-left:3px solid var(--acc);white-space:pre-wrap}.omsg p{margin:2px 0;font-size:.82rem;color:var(--mute)}.omsg p .tag{font-size:.75rem}
+/* "ACAね in chat": oldest first, a divider per day, time on the left, the Japanese message as the main text, translation folded */
+.onote summary{color:var(--mute);font-size:.85rem;cursor:pointer}.onote p{margin:4px 0 8px}
+.obar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}
+.oday{display:flex;align-items:center;gap:10px;margin:14px 0 4px;color:var(--acc);font-size:.85rem}.oday::before,.oday::after{content:"";flex:1;border-top:1px solid var(--line)}
+.omsg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.omsg:last-child{border-bottom:0}
+.otime{font-size:.8rem;padding-top:3px;min-width:3.4em}
+.oja{margin:0;font-size:1.02rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.otr summary{color:var(--mute);font-size:.8rem;cursor:pointer;margin-top:2px}.otr p{margin:2px 0 0;font-size:.88rem;color:var(--mute);white-space:pre-wrap}.otr .tag{font-size:.72rem;margin-left:4px}
+.oplay{font-size:.78rem;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* v50 layout: header tools, settings / time panels, one "Watch" button, tip bar, card help and fine-tune, bottom tabs on phones */
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:.2rem 0 .6rem}.top h1{margin:0}
 .tools{display:flex;flex-wrap:wrap;gap:6px}.tools button{padding:4px 10px;font-size:.9rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}.panel[hidden]{display:none}
-#sbox:not([hidden]){display:grid;gap:8px}.srow{display:grid;grid-template-columns:8.5em minmax(0,16em);align-items:center;gap:10px}.srow>span{color:var(--mute);font-size:.9rem}.srow select{width:100%}
+#sbox:not([hidden]){display:grid;gap:8px}.srow{display:grid;grid-template-columns:8.5em minmax(0,22em);align-items:center;gap:10px}.srow>span{color:var(--mute);font-size:.9rem}.srow select{width:100%}
+.tzs{margin-top:-4px}.tzs>input{grid-column:2;width:100%;box-sizing:border-box}#tzr{grid-column:2}#tzr:empty{display:none}#tzr ul.rows{max-height:50vh;overflow-y:auto;margin:0}
+@media(max-width:759px){.tzs>input,#tzr{grid-column:1/-1}}
 #watch>.wmenu,#watch>.wpriv,#watch>.wnote{grid-column:1/-1;order:0}
 .wmenu{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}.wmenu[hidden]{display:none}.wlinks{flex-basis:100%;margin:2px 0 0}
 .wmain{font-weight:700;border-color:var(--acc)}
@@ -79,11 +89,43 @@ li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px s
 #stk-hint.hint{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--acc);font-size:.85rem;color:var(--text)}#stk-hint p{margin:2px 0}#stk-hint[hidden]{display:none}
 .finerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 #stk-fine summary{font-size:.85rem}#stk-fine[open] summary{margin-bottom:4px}#stk-fine button{padding:2px 8px;margin:0 3px 0 0}
-#next .vt{color:var(--mute);font-size:.8rem}
-section{scroll-margin-top:calc(var(--stick-h,0px) + 8px)}
+#next .tn{color:var(--mute)}
+section{scroll-margin-top:calc(var(--navt,0px) + var(--stick-h,0px) + 8px)}
+/* the tabs stay at the bottom of the screen on every width, so they are always one tap away while scrolling */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:6px max(8px,calc((100vw - 860px) / 2 + 16px)) calc(6px + env(safe-area-inset-bottom));gap:6px;flex-wrap:nowrap;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
+body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
 @media(max-width:759px){
-  nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:4px;flex-wrap:nowrap;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
+  nav{gap:4px}
   nav button{flex:1 0 auto;padding:6px 8px;font-size:.88rem}
   body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
 }
+/* tabs at the top instead (⚙ setting): --navt is the tab bar's height, set by app.js */
+body.navtop{padding-bottom:0;padding-top:var(--navt,52px)}
+body.navtop nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
+body.navtop #totop{bottom:16px}body.navtop #tobottom{bottom:68px}body.navtop #toast{bottom:16px}
 footer details summary{color:var(--acc);margin:4px 0}footer details[open] summary{margin-bottom:6px}
+
+/* v52 phone layout: one-line bar while the card is out of view, one-row header and watch bar, one-line tip, "Show more" under Up next */
+#minibar{position:fixed;left:0;right:0;top:var(--navt,0px);z-index:25;background:var(--panel);border-bottom:1px solid var(--acc);padding:6px 14px 4px;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}#minibar[hidden]{display:none}#minibar b{font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60vw}
+.prog.thin{flex-basis:100%;height:3px;margin:4px 0 0}
+#tobottom{position:fixed;right:16px;bottom:128px;z-index:20;width:44px;height:44px;border-radius:50%;font-size:1.4rem;line-height:1;padding:0;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}#tobottom[hidden]{display:none}
+#watch.closed{grid-template-columns:auto minmax(0,1fr);align-items:center}#watch.closed>.wbar{grid-column:1}#watch.closed>.wpriv{grid-column:2}#watch.closed>.wmenu{order:2}#watch.closed>.wnote{order:3}
+.tiprow{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.tiprow .tipshort{flex:1 1 12em}.tipbar p{margin:6px 0 0}
+.nextmore{margin-top:8px}.nextmore[hidden]{display:none}
+@media(max-width:759px){
+  .top{flex-wrap:nowrap;margin:0 0 .5rem}.top h1{font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .tools{flex-wrap:nowrap}.tools .lbl{display:none}.tools button{padding:4px 9px;font-size:1rem}
+  .wpriv{font-size:.75rem;line-height:1.35}
+  .tipbar{padding:6px 10px;font-size:.8rem}
+  #pin:not(.hasp){position:static}   /* the card is not pinned on phones; #minibar takes over once it scrolls away */
+  section:not(#fix),#songres{scroll-margin-top:calc(var(--navt,0px) + 72px)}   /* clear of the one-line bar at the top */
+  #songs{min-height:calc(100vh - 80px)}   /* room to bring the search box to the top */
+  #tobottom{bottom:128px}
+}
+
+/* "Find a song": result rows and the picked item's header */
+ul.rows{list-style:none;padding:0;margin:4px 0 10px}ul.rows li{margin:0 0 6px}
+button.row{display:block;width:100%;text-align:left;padding:8px 12px;line-height:1.5}
+#songres h4{margin:12px 0 6px}
+.picked{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.picked h3{margin:0;min-width:0;overflow-wrap:anywhere}.picked button{flex:none}
+#browse summary{color:var(--acc);cursor:pointer;margin:6px 0}

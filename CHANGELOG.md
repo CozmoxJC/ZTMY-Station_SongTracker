@@ -3,6 +3,25 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v52
+- Phones: the "Now playing" card is no longer pinned (it took almost half the screen). Once it scrolls out of view, a one-line bar (song, time, progress) appears at the top; tapping it goes back to the card. The card itself never changes size, so the page does not jump. A player pinned with "📌" stays pinned as before.
+- Phones: the header is one row (the 🕒 and ⚙ buttons show only their icons), the watch button and the one-line privacy note share a row, and the sync tip is one line with "How to line it up?" to open the rest. The first screen now reaches the card and the start of the list.
+- The loop length and position in the loop on the card, and the version number next to the title, are shown only in edit mode.
+- A "to the bottom" button above "back to top".
+- The tabs stay fixed on screen on every width, not only on phones. ⚙ has a new "Tab bar position" setting: bottom (default) or top.
+- "Find a song": nothing is listed until you type (all names at once was a wall of buttons). From the first character, matching songs and matching videos are listed as rows; picking one shows only its play times, with "✕ Clear" (tapping it again or changing the query also clears it). The full list of names is folded under "Browse all song names". On phones, tapping the search box brings it to the top of the screen, so the results show right under it instead of below the fold.
+- Segments that are not songs (intro, MC, interludes, "Pizza delivery", the Murakumo opening and finale...) are shown in the page language; song names stay in their original language. The names live in `shared/radio.js`, so the Discord bot uses them too. "烤肉(菜)" is now "焼き野菜串" (grilled vegetable skewers), and it and the Murakumo opening and finale are counted as segments, not songs.
+- "Up next": the video title is the heading and the song name sits below it in normal weight (it was the other way round for single-song videos).
+- Time zone: the menu lists about 45 common zones by UTC offset, named by the browser in the page language, instead of every zone in the world. A search box finds a zone by country or city in any of the five languages (e.g. 日本, Japan, Paris; 臺灣 and 台灣 both work); a country with several zones lists them all. The country table is the new file `tz.json`, taken from the IANA time zone database and downloaded only when the search box is first used. The choice is now remembered (it used to reset on every visit).
+- "ACAね in chat": oldest message at the top and newest at the bottom, like a chat; opening the tab shows the newest one. The explanation at the top is folded to one line. Messages are grouped by day, with the time on the left and the Japanese text as the main line. Translations are folded under "🌐 Translation" (or all open with "Show all translations", which is remembered). (Showing what was playing at the time of each message is built but switched off until the video start times have been corrected.)
+- Fixed: after an update, browsers could keep an old copy of one file and use it with a new copy of another (the page then failed with "RADIO.segLabel is not a function"). The `?v=` on the CSS and scripts in `index.html` and the new `BUILD` in `app.js` (used for `i18n/*.json`) are now `52.2`; raise both together whenever a file changes.
+- Fixed: on wide screens the "to the bottom" and "back to top" buttons overlapped.
+- Fixed: a player pinned with "📌" was unpinned whenever you switched tabs; now only the pin that "Edit data" adds by itself is undone when leaving that tab.
+
+## Worker: translations behind a spoiler, /recent in chat order (site unchanged, still v51)
+- The translation under each ACAね message is hidden behind a spoiler (tap to show), so only the Japanese shows at first; the translator's name stays visible. Applies to DMs, subscribed channels, webhooks and `/recent`.
+- `/recent` lists the messages oldest first, like a chat.
+
 ## v51
 - The sync buttons no longer send anything. They used to report, anonymously, how many seconds a visitor adjusted, to warn the maintainer when many visitors needed the same large shift; those reports turned out not to be a reliable sign that the radio had changed, so both the reports and the alert are gone. Adjustments stay in your browser only, and the privacy notes say so.
 - Worker: removed `POST /api/sync`, the schedule-shift alert and the network tags used for it. Reports already stored are deleted within 7 days. The `SYNC_SALT` secret and the `SITE_ORIGIN` setting are no longer used.

@@ -1,7 +1,7 @@
 // Discord slash commands that answer from the radio schedule: /now, /next, /list.
 // Replies follow the user's Discord language, and times use Discord timestamps (<t:unix:...>), which Discord shows
 // in each reader's own time zone, so no time-zone setting is needed.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly } from "./radio.js";
+import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, segLabel } from "./radio.js";
 
 const SITE = "https://cozmoxjc.github.io/ZTMY-Station_SongTracker/";
 const PAGE_SIZE = 12;
@@ -72,7 +72,7 @@ const ts = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;   // Discord 
 const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const vName = (v, L) => `#${v.id} ${cut(v.title, 70)}${isOnly(v) ? ` 〔${t(L, "only")}〕` : ""}`;
-const trName = (tr, L) => (tr && tr.name) || t(L, "unknownTrack");
+const trName = (tr, L) => (tr && tr.name ? (isSong(tr) ? tr.name : segLabel(tr.name, L)) : t(L, "unknownTrack"));   // segments follow the reader's language, songs stay in the original
 
 // ---- /now -------------------------------------------------------------------------------------------
 export async function cmdNow(env, L) {
