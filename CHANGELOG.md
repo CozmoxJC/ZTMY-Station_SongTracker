@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## Worker: /remind and radio-change reports (site unchanged, v54)
+- New `/remind add | list | remove`: a DM before a chosen song plays (5 minutes by default; `minutes` sets 1–120), once (default) or every time with `repeat`. At most 10 per person. Times assume the typical 15 s live delay, like `/now`. Database: new table `reminders` (`migrate-005.sql`); the commands must be registered again (`register-commands.mjs`).
+- New `POST /observer/beat`, `/observer/change` and `/observer/bye`, accepted only with the `OBSERVER_TOKEN` secret and only from the maintainer's local observer page. A reported change (a video inserted, removed or moved) is sent as a DM with the recent public uploads whose length matches, and opened as a GitHub issue when `GITHUB_TOKEN` is set; the same change is reported once a week at most. No heartbeat for 2 hours sends one DM saying the observer stopped.
+
+## v54
+- The starts of #10, #25, #53 and #68 had no silence to measure, so v53 split each pair's measured total in proportion to the YouTube lengths. They now use what the measured videos show: on the radio a public video lasts its YouTube length minus about 0.5 s (41 videos, spread 0.7 s). Three pairs move by 0.1–0.3 s; #67 (radio only) turns out to be about 454 s instead of the 444 s entered by hand, and #68 about 1077 s. #17 and #18 keep the proportional split (neither has a reliable YouTube length).
+- "ACAね in chat" shows what was playing when each message was posted again, now that the schedule is accurate to about a second.
+
 ## v53
 - The schedule now uses lengths measured on the radio itself: the time from the start of one video to the start of the next, gaps included, measured over a full loop in November 2026 and checked against an earlier run (every switch within ±1 s). They are stored in a new field, `radio_duration`, so the weekly refresh of the YouTube data never overwrites them; `duration` keeps the YouTube length. Five videos whose start could not be seen (#10, #18, #25, #53, #68) share the measured time with the video before them in proportion to their YouTube lengths.
 - The loop is 42,243.6 s (measured directly: the same six videos one loop apart). Some gaps are much longer than others, for example about 11 s after #42 and about 2 s after #71, which is why the YouTube lengths alone never added up.

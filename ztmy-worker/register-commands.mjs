@@ -1,4 +1,4 @@
-// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook) with Discord. Run once (and again only if you change the command):
+// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook, /remind) with Discord. Run once (and again only if you change the command):
 //   PowerShell:  $env:DISCORD_TOKEN="your bot token"; node register-commands.mjs
 // The token is read from the environment so it never ends up in a file.
 const APP_ID = "1574418270784590005";
@@ -104,6 +104,30 @@ const commands = [
         description_localizations: loc("移除 Webhook", "移除 Webhook", "Webhook を削除", "웹후크 삭제"),
         options: [{ name: "id", description: "The webhook ID shown by /webhook list", type: 3, required: true,
           description_localizations: loc("用 /webhook list 查到的 ID", "用 /webhook list 查到的 ID", "/webhook list で表示される ID", "/webhook list에 나오는 ID") }] },
+    ],
+  },
+  {
+    name: "remind",
+    description: "Get a DM a few minutes before a song plays",
+    description_localizations: loc("某首歌開播前幾分鐘私訊提醒你", "某首歌开播前几分钟私信提醒你", "曲が始まる数分前に DM でお知らせ", "곡이 시작하기 몇 분 전에 DM으로 알림"),
+    contexts: [0, 1],
+    options: [
+      { name: "add", description: "Add a reminder", type: 1,
+        description_localizations: loc("新增提醒", "添加提醒", "リマインダーを追加", "알림 추가"),
+        options: [
+          { name: "song", description: "Song name (pick from the list while typing)", type: 3, required: true, autocomplete: true,
+            description_localizations: loc("歌名（輸入時可從選單挑選）", "歌名（输入时可从菜单选择）", "曲名（入力中に候補から選べます）", "곡 이름 (입력 중 목록에서 선택)") },
+          { name: "minutes", description: "How many minutes before it starts (1–120, default 5)", type: 4, required: false, min_value: 1, max_value: 120,
+            description_localizations: loc("提前幾分鐘提醒（1–120，預設 5）", "提前几分钟提醒（1–120，默认 5）", "何分前に通知するか（1～120、既定 5）", "몇 분 전에 알릴지 (1–120, 기본 5)") },
+          { name: "repeat", description: "Every time it plays (default: once)", type: 5, required: false,
+            description_localizations: loc("每次播都提醒（預設只提醒一次）", "每次播放都提醒（默认只提醒一次）", "流れるたびに通知（既定は 1 回）", "나올 때마다 알림 (기본: 한 번)") },
+        ] },
+      { name: "list", description: "Your reminders", type: 1,
+        description_localizations: loc("列出你的提醒", "列出你的提醒", "あなたのリマインダー一覧", "내 알림 목록") },
+      { name: "remove", description: "Remove a reminder", type: 1,
+        description_localizations: loc("取消提醒", "取消提醒", "リマインダーを削除", "알림 삭제"),
+        options: [{ name: "id", description: "The number shown by /remind list", type: 4, required: true,
+          description_localizations: loc("用 /remind list 查到的編號", "用 /remind list 查到的编号", "/remind list に表示される番号", "/remind list에 나오는 번호") }] },
     ],
   },
 ];

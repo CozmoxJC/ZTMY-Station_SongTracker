@@ -8,11 +8,15 @@
 //  4. Once an hour: deletes owner messages older than 30 days (and any sync reports left from before v51).
 //  5. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
 //  6. Discord /webhook (bot owner only): the same, for a server that does not want the bot, through a webhook URL it gives.
+//  7. Discord /remind: a DM a few minutes before a chosen song plays (once, or every time).
+//  8. POST /observer/...: the maintainer's own observer page reports that the radio's content changed (DM + GitHub
+//     issue) and sends a heartbeat; no heartbeat for 2 hours = a DM saying the observer stopped.
 //
-// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional)
+// Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional),
+// OBSERVER_TOKEN (the password the observer page sends), GITHUB_TOKEN (optional: fine-grained, Issues read/write on this repo only)
 // Settings: see [vars] in wrangler.toml
 
-import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs } from "./bot.js";
+import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
 import { loadRadio } from "./radio.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
@@ -29,6 +33,7 @@ export default {
   // ---- HTTP requests: website API and Discord interactions ----
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/observer/")) return observerApi(request, env, url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" } });
     if (url.pathname === "/interactions" && request.method === "POST") return interactions(request, env);
     if (url.pathname.startsWith("/api") && request.method === "GET") return publicApi(url, env);
@@ -42,6 +47,8 @@ export default {
     ctx.waitUntil((async () => {
       await run("pollChat", () => pollChat(env));
       await run("retryTranslations", () => retryTranslations(env));
+      await run("reminders", () => sendReminders(env));
+      await run("observerWatch", () => observerWatch(env));
       if (minute === 0) await run("cleanup", () => cleanup(env));
     })());
   },
@@ -397,6 +404,132 @@ async function cmdWebhook(env, i, L) {
 }
 const LANG_NAME = { "zh-TW": "繁體中文", "zh-CN": "简体中文", en: "English", ja: "日本語", ko: "한국어" };
 
+// ============================================================================================
+// /remind: a DM a few minutes before a song plays
+// ============================================================================================
+const REMIND_LEAD_MIN = 5, REMIND_LEAD_MAX = 120, REMIND_MAX = 10;   // default and longest warning (minutes), reminders per person
+async function cmdRemind(env, i, L) {
+  const user = i.member?.user?.id || i.user?.id, sub = (i.data.options || [])[0] || {}, o = name => (sub.options || []).find(x => x.name === name)?.value;
+  if (sub.name === "add") {
+    const R = await loadRadio(env), name = findSongs(R, String(o("song") || ""))[0];
+    if (!name) return tr_(L, "notFound", { q: mdEsc(String(o("song") || "").slice(0, 50)) });
+    const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM reminders WHERE user_id = ?").bind(user).first()).n;
+    if (n >= REMIND_MAX) return tr_(L, "remLimit", { n: REMIND_MAX });
+    const lead = Math.min(REMIND_LEAD_MAX, Math.max(1, parseInt(o("minutes"), 10) || REMIND_LEAD_MIN));   // minutes before; the person may choose
+    const np = nextPlay(R, name, Date.now() + lead * 60000);   // the first play that still leaves time for the warning
+    if (!np) return tr_(L, "notFound", { q: mdEsc(name) });
+    const repeat = o("repeat") === true;
+    const r = await env.DB.prepare("INSERT INTO reminders (user_id, song, lang, lead_min, repeat, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(user, name, L, lead, repeat ? 1 : 0, np.at - lead * 60000, Date.now()).run();
+    return tr_(L, "remAdded", { id: r.meta.last_row_id, s: name, when: playWhen(np.at), m: lead, rep: tr_(L, repeat ? "remRepeat" : "remOnce") });
+  }
+  if (sub.name === "remove") {
+    const id = parseInt(String(o("id") || "").replace(/\D/g, ""), 10) || 0;
+    const r = await env.DB.prepare("DELETE FROM reminders WHERE id = ? AND user_id = ?").bind(id, user).run();
+    return tr_(L, r.meta && r.meta.changes ? "remRemoved" : "remNotFound", { id });
+  }
+  const rows = (await env.DB.prepare("SELECT id, song, repeat, next_at, lead_min FROM reminders WHERE user_id = ? ORDER BY next_at").bind(user).all()).results;
+  return rows.length ? tr_(L, "remList") + "\n" + rows.map(x => tr_(L, "remRow", { id: x.id, s: mdEsc(x.song), when: playWhen(x.next_at + x.lead_min * 60000), rep: x.repeat ? tr_(L, "remRowRep") : "" })).join("\n") : tr_(L, "remNone");
+}
+// Every minute: send the reminders that are due. A repeating one moves on to the song's next play; a one-off is deleted.
+async function sendReminders(env) {
+  const now = Date.now(), due = (await env.DB.prepare("SELECT * FROM reminders WHERE next_at <= ? ORDER BY next_at LIMIT 20").bind(now).all()).results;
+  if (!due.length) return;
+  const R = await loadRadio(env);
+  for (const x of due) {
+    const np = nextPlay(R, x.song, now - 60000);   // the play this reminder is about (data.json may have changed since it was set)
+    if (!np) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; }
+    const minutes = Math.max(1, Math.round((np.at - now) / 60000));
+    if (np.at - now <= (x.lead_min + 2) * 60000) {   // skip a stale one (Worker was down): no "starts in 300 minutes"
+      try { await userDm(env, x.user_id, reminderText(x.lang, x.song, np.at, np.o, minutes)); }
+      catch (e) { if (e.code === 50007 || GONE(e)) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; } throw e; }
+    }
+    if (!x.repeat) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; }
+    const nx = nextPlay(R, x.song, np.at + 1000);
+    await env.DB.prepare("UPDATE reminders SET next_at = ? WHERE id = ?").bind(nx.at - x.lead_min * 60000, x.id).run();
+  }
+}
+async function userDm(env, userId, content) {   // a DM channel per user, remembered in state
+  const key = "dm:" + userId; let ch = await getState(env, key);
+  if (!ch) { ch = (await discord(env, "/users/@me/channels", { recipient_id: userId })).id; await setState(env, key, ch); }
+  return post(env, ch, content);
+}
+
+// ============================================================================================
+// Observer: the maintainer's local observer page reports radio changes and a heartbeat
+// ============================================================================================
+const REPO = "CozmoxJC/ZTMY-Station_SongTracker";
+const OBSERVER_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"];
+const OBSERVER_SILENT_MS = 2 * 3600e3;   // no heartbeat for this long = tell the maintainer the observer stopped
+async function observerApi(request, env, url) {
+  const origin = request.headers.get("Origin") || "", cors = { "Access-Control-Allow-Origin": OBSERVER_ORIGINS.includes(origin) ? origin : OBSERVER_ORIGINS[0], "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", Vary: "Origin" };
+  const out = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", ...cors } });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (request.method !== "POST") return out({ error: "POST only" }, 405);
+  if (!env.OBSERVER_TOKEN || !(await sameSecret(request.headers.get("Authorization") || "", "Bearer " + env.OBSERVER_TOKEN))) return out({ error: "unauthorized" }, 401);
+  let body = {}; try { body = await request.json(); } catch (e) {}
+  const now = Date.now();
+  if (url.pathname === "/observer/beat") {
+    await setState(env, "obsBeat", String(now));
+    if (await getState(env, "obsDown")) { await setState(env, "obsDown", ""); await dm(env, "✅ 觀測頁恢復回報了。"); }
+    return out({ ok: true });
+  }
+  if (url.pathname === "/observer/bye") { await setState(env, "obsBeat", "off"); return out({ ok: true }); }   // stopped on purpose: no alarm
+  if (url.pathname === "/observer/change") {
+    const key = String(body.key || "").slice(0, 120);
+    if (!key) return out({ error: "key required" }, 400);
+    if (await getState(env, "chg:" + key)) return out({ ok: true, duplicate: true });   // the same change is reported once
+    await setState(env, "chg:" + key, String(now));
+    const cands = body.new_len_s > 0 ? await matchUploads(env, +body.new_len_s).catch(e => { console.error("matchUploads", e); return []; }) : [];
+    const text = changeText(body, cands, now);
+    let issue = "";
+    if (env.GITHUB_TOKEN) { try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
+    await dm(env, text + (issue ? "\n" + issue : ""));
+    return out({ ok: true, candidates: cands, issue });
+  }
+  return out({ error: "not found" }, 404);
+}
+async function sameSecret(a, b) {   // constant-time comparison of two strings
+  const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+  const u = new Uint8Array(x), v = new Uint8Array(y); let d = 0; for (let k = 0; k < u.length; k++) d |= u[k] ^ v[k]; return d === 0;
+}
+// The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift, after, before, delta_s, new_len_s, at, detail }
+function changeText(b, cands, now) {
+  const kind = { insert: "插入新影片", remove: "移除影片", order: "順序改變", shift: "時刻表整段偏移" }[b.kind] || String(b.kind || "未知");
+  const lines = ["📻 **電台內容可能變了**（觀測頁回報）", `類型：${kind}`];
+  if (b.after || b.before) lines.push(`位置：${b.after ? "#" + b.after + " 之後" : ""}${b.after && b.before ? "、" : ""}${b.before ? "#" + b.before + " 之前" : ""}`);
+  if (b.delta_s) lines.push(`之後的影片全部${b.delta_s > 0 ? "延後" : "提早"} ${Math.abs(+b.delta_s).toFixed(1)} 秒`);
+  if (b.new_len_s) lines.push(`多出的那段約 ${(+b.new_len_s).toFixed(1)} 秒`);
+  if (b.detail) lines.push(String(b.detail).slice(0, 500));
+  if (cands.length) lines.push("長度吻合的公開影片：", ...cands.map(c => `• ${c.title}（${c.len} 秒）https://youtu.be/${c.id}`));
+  else if (b.new_len_s) lines.push("頻道上最近 50 支公開影片沒有長度吻合的，可能是電台限定影片。");
+  lines.push(`偵測時間 <t:${Math.floor((+b.at || now) / 1000)}:f>`);
+  return lines.join("\n");
+}
+// Recent public uploads whose length matches (on the radio a public video lasts its YouTube length minus about 0.5 s)
+async function matchUploads(env, lenS) {
+  const get = async (path, p) => { const r = await fetch(`${yt(env)}/${path}?${new URLSearchParams({ ...p, key: env.YT_API_KEY })}`); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
+  const ch = (await get("videos", { part: "snippet", id: env.VIDEO_ID })).items[0].snippet.channelId;
+  const ids = (await get("playlistItems", { part: "contentDetails", playlistId: "UU" + ch.slice(2), maxResults: "50" })).items.map(x => x.contentDetails.videoId);
+  const vids = (await get("videos", { part: "contentDetails,snippet", id: ids.join(",") })).items;
+  const sec = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
+  return vids.map(v => ({ id: v.id, title: v.snippet.title, len: sec(v.contentDetails.duration) })).filter(v => Math.abs(v.len - 0.5 - lenS) <= 3)
+    .sort((a, b) => Math.abs(a.len - lenS) - Math.abs(b.len - lenS)).slice(0, 3);
+}
+async function openIssue(env, title, body) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/issues`, { method: "POST", headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "ztmy-radio-worker", "Content-Type": "application/json" }, body: JSON.stringify({ title, body }) });
+  if (!r.ok) throw new Error("github " + r.status + " " + (await r.text()).slice(0, 200));
+  return (await r.json()).html_url;
+}
+// Every minute: tell the maintainer once if the observer has gone quiet (unless it said goodbye)
+async function observerWatch(env) {
+  const beat = await getState(env, "obsBeat"); if (!beat || beat === "off") return;
+  if (Date.now() - +beat > OBSERVER_SILENT_MS && !(await getState(env, "obsDown"))) {
+    await setState(env, "obsDown", String(Date.now()));
+    await dm(env, `⚠️ 觀測頁已經超過 2 小時沒有回報（最後一次 <t:${Math.floor(+beat / 1000)}:R>）。電腦可能睡著了、分頁被關掉，或分享被停止。`);
+  }
+}
+
 async function interactions(request, env) {
   const body = await request.text();
   const ok = await verifyDiscord(env.DISCORD_PUBLIC_KEY, request.headers.get("X-Signature-Ed25519"), request.headers.get("X-Signature-Timestamp"), body);
@@ -409,9 +542,10 @@ async function interactions(request, env) {
   try {
     // Autocomplete (type 4): Discord asks for song choices while the user types /next
     if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || "")) } });
+    if (i.type === 4 && i.data.name === "remind") { const f = ((i.data.options || [])[0]?.options || []).find(o => o.focused); return json({ type: 8, data: { choices: await autocompleteSongs(env, String(f?.value || "")) } }); }
     if (i.type !== 2) return reply(tr_(L, "unknown"));
     switch (i.data.name) {
-      case "help": return reply(tr_(L, "help"));
+      case "help": return reply(tr_(L, "help").replace("\n`/help`", tr_(L, "remHelp") + "\n`/help`"));
       case "now": return reply(await cmdNow(env, L));
       case "next": return reply(await cmdNext(env, L, String(opt("song") || ""), Math.min(10, Math.max(1, opt("count") || 3))));
       case "list": return reply(await cmdList(env, L, opt("page") || 1));
@@ -424,6 +558,7 @@ async function interactions(request, env) {
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
       case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
       case "webhook": return quiet(await cmdWebhook(env, i, L));
+      case "remind": return quiet(await cmdRemind(env, i, L));
       default: return reply(tr_(L, "unknown"));
     }
   } catch (e) {
@@ -462,6 +597,7 @@ async function recentOwnerMessages(env, days, limit, keyword = "") {
 // ============================================================================================
 async function cleanup(env) {
   await env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(Date.now() - 30 * DAY).toISOString()).run();
+  await env.DB.prepare("DELETE FROM state WHERE k LIKE 'chg:%' AND CAST(v AS INTEGER) < ?").bind(Date.now() - 7 * DAY).run();   // a change can be reported again after a week
   await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();   // reports stopped in v51; this empties what is left
   await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
 }
