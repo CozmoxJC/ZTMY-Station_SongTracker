@@ -286,6 +286,7 @@
  "讀取失敗，請稍後再試。": "Couldn't load. Please try again later.",
  "找不到符合的時區": "No matching time zone",
  "當時播放": "Playing then",
+ "開發者預覽": "Developer preview",
  "翻譯": "Translation",
  "{n} 則，由舊到新": "{n} messages, oldest first",
  "展開全部翻譯": "Show all translations",

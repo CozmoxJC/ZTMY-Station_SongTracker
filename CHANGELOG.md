@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v54.1
+- "Playing then" under ACAね's messages is hidden from visitors again until it has been checked against the stream. It is now switched in `data.json` (`"show_playing": true` shows it, missing or `false` hides it), so it can be turned on by editing that one line on GitHub, without a new version. Edit mode always shows it, marked "Developer preview".
+
 ## Worker: /remind and radio-change reports (site unchanged, v54)
 - New `/remind add | list | remove`: a DM before a chosen song plays (5 minutes by default; `minutes` sets 1–120), once (default) or every time with `repeat`. At most 10 per person. Times assume the typical 15 s live delay, like `/now`. Database: new table `reminders` (`migrate-005.sql`); the commands must be registered again (`register-commands.mjs`).
 - New `POST /observer/beat`, `/observer/change` and `/observer/bye`, accepted only with the `OBSERVER_TOKEN` secret and only from the maintainer's local observer page. A reported change (a video inserted, removed or moved) is sent as a DM with the recent public uploads whose length matches, and opened as a GitHub issue when `GITHUB_TOKEN` is set; the same change is reported once a week at most. No heartbeat for 2 hours sends one DM saying the observer stopped.

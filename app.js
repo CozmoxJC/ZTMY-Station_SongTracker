@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v54";
-const BUILD = "54.0";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v54.1";
+const BUILD = "54.1";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -767,22 +767,22 @@ async function renderOwner() {
   const day = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", weekday: "short" }).format(ms);
   const hm = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
   // What the schedule says was playing at that moment (calculated, so it can be off by the stream delay)
-  const playing = ms => { if (!SHOW_PLAYING || !ready()) return ""; const L = locate(ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track;
-    return `<div class="oplay mute">♪ ${esc(T("當時播放"))}：#${v.id} ${s && s.name && RADIO.isSong(s) ? nm(s) : esc(v.title)}</div>`; };
+  const playing = ms => { if (!showPlaying() || !ready()) return ""; const L = locate(ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track;
+    return `<div class="oplay mute">♪ ${esc(T("當時播放"))}：#${v.id} ${s && s.name && RADIO.isSong(s) ? nm(s) : esc(v.title)}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`; };
   let last = "", n = 0;
   const msgs = rows.map(m => { const ms = Date.parse(m.published_at), d = day(ms), tr = m.tr && m.tr[LANG];
     const head = d !== last ? `<div class="oday"><span>${esc(d)}</span></div>` : ""; last = d;
     const trHtml = tr && tr !== m.text ? `<details class="otr" ${trAll ? "open" : ""}><summary>🌐 ${esc(T("翻譯"))}</summary><p>${esc(tr)} <span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span></p></details>` : "";
     n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div><div class="obody"><p class="oja" lang="ja">${esc(m.text)}</p>${trHtml}${playing(ms)}</div></div>`; }).join("");
-  box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${SHOW_PLAYING ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
+  box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${showPlaying() ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
     (ownerCache.error ? `<p class="mute">${T("暫時讀不到ACAね 的發言，請稍後再試。")}</p>`
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
       : `<div class="obar"><span class="mute">${esc(T("{n} 則，由舊到新", { n }))}</span><button id="trall">🌐 ${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}</button></div>${msgs}`);
   const ta = $("trall"); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); };
   if (ownerJump && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
-// "Playing then" under each message: worked out from the schedule (v53 is within about a second); off = hide it again
-const SHOW_PLAYING = true;
+// "Playing then" under each message: shown to visitors only when data.json has "show_playing": true; edit mode always shows it, to check it before turning it on
+const showPlaying = () => EDIT || (RAW && RAW.show_playing === true);
 let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_trall") === "1"; } catch (e) { return false; } })();
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();

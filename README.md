@@ -69,6 +69,8 @@ python -m http.server 8000
 
 Then open http://localhost:8000. To refresh the data, put a YouTube Data API key in the `YT_API_KEY` environment variable and run `python fetch_durations.py`.
 
+"Playing then" under ACAね's messages is off for visitors by default. To turn it on, set `"show_playing": true` in `data.json` (on GitHub: open the file, click the pencil, edit, commit); no new version is needed. Edit mode always shows it.
+
 ## Full track list
 
 The video numbers (`#`) match the numbers on the site. **Radio only** means the video is played on the radio but isn't public on the channel. Click "N tracks" to see the tracks in a video. Titles and song names are kept in their original language.
