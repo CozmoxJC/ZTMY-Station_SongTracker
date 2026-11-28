@@ -3,6 +3,10 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v54.2
+- The sync tools are folded away. Since v53 the delay is taken off automatically, so most visitors never need them, and the two sync buttons only work for someone who can tell the moment the radio switches. The card now shows the next song and the delay; "Time doesn't match?" opens a short explanation, the two sync buttons and the ±1/±5 fine-tune (which works without knowing the songs). When a correction is in use, its size is shown next to "Time doesn't match?".
+- The sync tip bar shown on entry is removed: it told every visitor to press the sync buttons.
+
 ## v54.1
 - "Playing then" under ACAね's messages is hidden from visitors again until it has been checked against the stream. It is now switched in `data.json` (`"show_playing": true` shows it, missing or `false` hides it), so it can be turned on by editing that one line on GitHub, without a new version. Edit mode always shows it, marked "Developer preview".
 
