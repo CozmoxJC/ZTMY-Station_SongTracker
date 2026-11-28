@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v53
+- The schedule now uses lengths measured on the radio itself: the time from the start of one video to the start of the next, gaps included, measured over a full loop in November 2026 and checked against an earlier run (every switch within ±1 s). They are stored in a new field, `radio_duration`, so the weekly refresh of the YouTube data never overwrites them; `duration` keeps the YouTube length. Five videos whose start could not be seen (#10, #18, #25, #53, #68) share the measured time with the video before them in proportion to their YouTube lengths.
+- The loop is 42,243.6 s (measured directly: the same six videos one loop apart). Some gaps are much longer than others, for example about 11 s after #42 and about 2 s after #71, which is why the YouTube lengths alone never added up.
+- The reference time in `data.json` is now broadcast time (`"basis": "broadcast"`). The page shows the radio as it is on your screen by adding your live delay: measured by the player on the page when you open it (and remembered for 6 hours, since YouTube reloads the player about that often and the delay jumps when it does), 15 s otherwise. A delay saved by v50 is discarded. The player is read every 2 s; a real change of the delay (YouTube reloading the player, which moved it by 7 s once in a 12-hour run) is followed within about 4 s. The Discord bot and the API assume 15 s too; `/api/now` says so in `assumed_delay_s`. The delay in use and where it comes from are always shown on the card, above "Adjust".
+- Calibration saved in your browser by earlier versions (sync presses, nudges, a calibrated reference time, hand-entered lengths) was relative to the old reference, so it is cleared once on the first visit.
+- The card says how long until the next song or video ("Next: … (in 23 s)").
+- `tools/place_new_video.py` uses the measured lengths and the broadcast-time reference.
+
 ## v52
 - Phones: the "Now playing" card is no longer pinned (it took almost half the screen). Once it scrolls out of view, a one-line bar (song, time, progress) appears at the top; tapping it goes back to the card. The card itself never changes size, so the page does not jump. A player pinned with "📌" stays pinned as before.
 - Phones: the header is one row (the 🕒 and ⚙ buttons show only their icons), the watch button and the one-line privacy note share a row, and the sync tip is one line with "How to line it up?" to open the rest. The first screen now reaches the card and the start of the list.

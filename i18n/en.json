@@ -293,5 +293,12 @@
  "只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。": "Only messages posted in the chat by the ZTMY TV channel account (ACAね) are kept, for 30 days.",
  "翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。": "Translations are made automatically by services such as DeepL and are for reference only. \"Playing then\" is worked out from the schedule and may be a few seconds off from the stream.",
  "自動": "Automatic",
- "翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "Translations are made automatically by services such as DeepL and are for reference only."
+ "翻譯由 DeepL 等翻譯服務自動產生，僅供參考。": "Translations are made automatically by services such as DeepL and are for reference only.",
+ "以你按的對時為準": "Using your own sync",
+ "播放延遲 {s} 秒（{src}）": "Live delay {s} s ({src})",
+ "播放器即時量測": "measured by the player now",
+ "上次量到的值": "last measured value",
+ "預設值": "default",
+ "網站會自動扣掉直播延遲：預設 15 秒；打開這裡的播放器，會改用量到的實際延遲。只有用其他裝置收看、時間還是對不上時，才需要按上面的按鈕或「微調」。": "The page subtracts the live delay by itself: 15 s by default, or the delay measured by the player here once you open it. Only if you watch on another device and the times still do not match do you need the buttons above or \"Fine-tune\".",
+ "（{s} 秒後）": "(in {s} s)"
 }

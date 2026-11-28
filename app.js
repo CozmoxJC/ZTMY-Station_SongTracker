@@ -1,4 +1,4 @@
-// Version: v52
+// Version: v53
 /*
  * ZTMY TV Radio Schedule — app logic (app.js)
  *
@@ -14,6 +14,15 @@
 /* ===== core (pure functions, testable on their own) ===== */
 //CORE
 const RADIO = globalThis.ZTMYRadio;   // shared/radio.js, loaded by index.html before this file
+// v53 re-measured every start and the loop length on the broadcast itself. Calibration saved by earlier versions (sync presses,
+// manual nudges, a calibrated anchor, hand-entered lengths of videos that now have a measured one) was relative to the old
+// reference and would now pull the page off, so it is cleared once.
+(() => { try {
+  if (localStorage.getItem("ztmy_calib_v") === "53") return;
+  ["ztmy_nudge", "ztmy_anchor", "ztmy_nudge_v"].forEach(k => localStorage.removeItem(k));
+  const p = JSON.parse(localStorage.getItem("ztmy_patch") || "{}"); delete p.o; delete p.y; delete p.s; delete p.d; delete p.loop;
+  localStorage.setItem("ztmy_patch", JSON.stringify(p)); localStorage.setItem("ztmy_calib_v", "53");
+} catch (e) {} })();
 let D, TOTAL = 0, ANCH = null, NUDGE_S = 0;   // NUDGE_S: manual fine-tuning (seconds) accumulated by the "Adjust ±N s" buttons (stored only in this browser)
 const parseHMS = x => { x = String(x).trim(); if (!/^\d+(:\d{1,2}){0,2}$/.test(x)) return null; return x.split(":").reduce((a, n) => a * 60 + +n, 0); };
 // Builds simultaneous equations from the reference point + the video start times you recorded + the loop length, and solves for the videos with missing durations.
@@ -53,6 +62,7 @@ function solveObs(vs, anchor, obs, Lest, loop) {
 // Default Japanese names (NAME_JA) are in shared/radio.js; they apply to every name shown or exported, including names typed in "Edit data".
 function applyPatch(raw, p, anchor) {
   const D2 = JSON.parse(JSON.stringify(raw)); p = p || {};
+  RADIO.useRadioDurations(D2);   // lengths measured on the radio (gaps included) win over the YouTube lengths
   D2.videos.forEach(v => {
     if (p.tr && p.tr[v.id]) v.tracks = JSON.parse(JSON.stringify(p.tr[v.id]));
     if (p.d && p.d[v.id] > 0) { v.duration = p.d[v.id]; v.manual = true; }
@@ -71,6 +81,9 @@ const mod = RADIO.mod;
 function build(data, override) {
   D = data; TOTAL = RADIO.layout(D);
   ANCH = RADIO.anchorOf(D, override || D.anchor, NUDGE_S);
+  // data.json's anchor is broadcast time; the page shows the radio as it is on this visitor's screen, DELAY_MS later.
+  // A calibration or a sync press was made by watching a screen, so it already contains the delay.
+  ANCH.delayed = !override && !!D.anchor && D.anchor.basis === "broadcast"; if (ANCH.delayed) ANCH.ms += DELAY_MS;
 }
 const ready = () => D.videos.every(v => v.duration > 0);
 const curR = () => ({ D, TOTAL, ANCH });   // the current state, in the shape shared/radio.js expects
@@ -138,6 +151,67 @@ function setHour12(on) {   // Switch 12/24-hour display and keep the values alre
 /* ===== Automatic clock sync: get the standard time from public time servers to correct the device clock error ===== */
 let clockOff = 0;                       // standard time − device time (milliseconds)
 const now = () => Date.now() + clockOff;
+// ---- Live delay ----
+// The embedded player reports when the frame on screen was broadcast (getMediaReferenceTime); now − that = this visitor's
+// live delay. It is measured every 2 s while the player plays: normally the median of the last 5 readings is used, but two
+// readings in a row that agree with each other and differ from the current value by more than 1 s mean the delay really
+// changed (a player reload), and are taken at once. Readings vary by about 0.15 s, so this does not fire on noise.
+// The value is remembered in this browser for
+// 6 hours (YouTube reloads the player about that often and the delay jumps by a few seconds when it does).
+// Otherwise, and for visitors who never opened the player here, RADIO.DEFAULT_DELAY_S (15 s, typical for YouTube live).
+const DELAY_KEEP_MS = 6 * 3600e3;
+const storedDelay = (() => { try {
+  localStorage.removeItem("ztmy_delay");   // the value v50 kept, with no date: never used again
+  const s = JSON.parse(localStorage.getItem("ztmy_delay2") || "null");
+  return s && s.ms > 0 && Date.now() - s.at < DELAY_KEEP_MS ? s.ms : null;
+} catch (e) { return null; } })();
+let DELAY_MS = storedDelay || RADIO.DEFAULT_DELAY_S * 1000;
+let delayLive = false, delayKnown = !!storedDelay, ytPlayer = null, delayTimer = null, ytApi = null;
+const delaySamples = [];
+function setDelay(ms) {
+  if (ANCH && ANCH.delayed) ANCH.ms += ms - DELAY_MS;   // move the schedule with the delay; a sync press already contains it
+  DELAY_MS = ms; delayKnown = true; try { localStorage.setItem("ztmy_delay2", JSON.stringify({ ms: Math.round(ms), at: Date.now() })); } catch (e) {}
+}
+function measureDelay() {
+  try {
+    if (!ytPlayer || typeof ytPlayer.getMediaReferenceTime !== "function" || ytPlayer.getPlayerState() !== 1) return;
+    const ref = ytPlayer.getMediaReferenceTime(), d = now() - ref * 1000;
+    if (!(ref > 1e9) || !(d >= 0 && d < 180000)) return;   // not playing live, or a nonsense value
+    delaySamples.push(d); if (delaySamples.length > 5) delaySamples.shift();
+    const n = delaySamples.length, a = delaySamples[n - 2], first = !delayLive;
+    const jump = n >= 2 && Math.abs(d - DELAY_MS) > 1000 && Math.abs(a - DELAY_MS) > 1000 && Math.abs(d - a) < 500;
+    if (jump) delaySamples.splice(0, n - 2);   // forget the readings from before the change
+    const m = jump ? (a + d) / 2 : [...delaySamples].sort((x, y) => x - y)[Math.floor(delaySamples.length / 2)];
+    delayLive = true;
+    if (first || jump || Math.abs(m - DELAY_MS) >= 250) { setDelay(m); tick(); }
+  } catch (e) {}
+}
+function loadYtApi() {   // the official IFrame Player API, loaded only when the visitor opens the player
+  if (!ytApi) ytApi = new Promise(res => {
+    if (window.YT && window.YT.Player) return res(window.YT);
+    window.onYouTubeIframeAPIReady = () => res(window.YT);
+    const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.onerror = () => res(null); document.head.appendChild(s);
+  });
+  return ytApi;
+}
+const plainPlayer = mode => `<iframe src="https://${mode === "acc" ? "www.youtube.com" : "www.youtube-nocookie.com"}/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+async function createPlayer(box, mode) {
+  closePlayer(); box.innerHTML = '<div id="ytp"></div>';
+  const YT = await loadYtApi();
+  if (!box.querySelector("#ytp")) return;                        // closed while loading
+  if (!YT) { box.innerHTML = plainPlayer(mode); return; }        // API blocked: plain player, no delay measurement
+  ytPlayer = new YT.Player("ytp", {
+    host: mode === "acc" ? "https://www.youtube.com" : "https://www.youtube-nocookie.com", videoId: STATION_ID, width: "100%", height: "100%",
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, origin: location.origin },
+    events: { onReady: e => { const f = e.target.getIframe(); f.title = "ZTMY TV"; f.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen"); f.setAttribute("allowfullscreen", ""); } },
+  });
+  delaySamples.length = 0; clearInterval(delayTimer); delayTimer = setInterval(measureDelay, 2000);
+}
+function closePlayer() {
+  clearInterval(delayTimer); delayTimer = null; delayLive = false;
+  try { if (ytPlayer) ytPlayer.destroy(); } catch (e) {}
+  ytPlayer = null;
+}
 // Asks public time servers for the standard time and subtracts the network round trip to estimate the device clock error.
 async function syncClock() {
   const srcs = [
@@ -167,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v52";
-const BUILD = "52.2";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v53";
+const BUILD = "53.4";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -308,12 +382,16 @@ function renderNext() {
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
 function renderStick() {
   const st = $("stick"); if (!st) return;
+  const dl = $("stk-dl");   // the live delay in use and where it comes from, always shown; "Adjust" is only for when it is not enough
+  if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
   const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
   // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
   const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
-  const nxT = sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name });
+  // how long until it: seconds under a minute, otherwise m:ss (counted on this visitor's screen, live delay included)
+  const left = Math.max(0, Math.round((sg.next ?? 0) - L.within)), inT = left < 60 ? T("（{s} 秒後）", { s: left }) : T("（{d} 後）", { d: hms(left) });
+  const nxT = (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + (isLive ? sp() + inT : "");
   if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT; if (nxl && nxl.textContent !== nxT) nxl.textContent = nxT;   // labels follow the card (song or video)
   // When a time other than "now" was picked, say so and offer a way back to live
   const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button></div>`;
@@ -763,7 +841,7 @@ function renderWatch() {
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
   // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
-  if ($("wplayer").parentNode !== dest) dest.appendChild($("wplayer"));
+  const moved = $("wplayer").parentNode !== dest; if (moved) dest.appendChild($("wplayer"));
   // When the player is pinned, the chat goes below the pinned card (otherwise it would open above it); moving it reloads the chat once
   const cdest = pinned ? x : w, ch = $("wchat"); if (ch.parentNode !== cdest) { if (pinned) x.insertBefore(ch, x.firstChild); else w.appendChild(ch); }
   pin.classList.toggle("hasp", pinned); updateMini();
@@ -779,8 +857,8 @@ function renderWatch() {
   if (!menu.hidden) menu.innerHTML = `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + `<div class="wlinks">${link}</div>`;
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
-  if (watchOpen && !pb.querySelector("iframe")) pb.innerHTML = `<iframe src="https://${watchMode === "acc" ? "www.youtube.com" : "www.youtube-nocookie.com"}/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  if (!watchOpen) pb.innerHTML = "";
+  if (watchOpen && (moved || pb.dataset.mode !== watchMode || !pb.querySelector("iframe, #ytp"))) { pb.dataset.mode = watchMode; createPlayer(pb, watchMode); }
+  if (!watchOpen && pb.innerHTML) { closePlayer(); pb.innerHTML = ""; delete pb.dataset.mode; }
   if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
   // One line about privacy is always shown; ⓘ opens the details (what each mode means), so visitors can read them before choosing
@@ -840,7 +918,7 @@ function applyLang() {
     $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("怎麼對時？");
     $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
     // The full explanation is behind ❓ (it used to be shown on the card all the time)
-    $("stk-hint").innerHTML = `<p>${esc(T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"))}</p>`;
+    $("stk-hint").innerHTML = `<p>${esc(T("直播有延遲，網站可能和你看到的畫面差幾秒到幾十秒。電台換影片的瞬間按一下就會對齊：卡片已經顯示新的那支，按「剛換到這支」；卡片還停在上一支，按「剛換到下一支」（只存在這個瀏覽器）。") + sp() + T("多首歌的影片（例如演唱會）換歌時也能用，按鈕會變成「這首／下一首」。"))}</p><p>${esc(T("網站會自動扣掉直播延遲：預設 15 秒；打開這裡的播放器，會改用量到的實際延遲。只有用其他裝置收看、時間還是對不上時，才需要按上面的按鈕或「微調」。"))}</p>`;
   }
   // Header buttons and the labels inside the settings panel (elements with data-k hold their original Chinese text as the key)
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
@@ -870,7 +948,7 @@ async function main() {
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
   // Card controls: the two sync buttons (short labels, the next name below them), ❓ for the explanation, and the ±1/±5 nudge folded into "Fine-tune"
-  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button><button class="ib help" data-n="help" id="stk-help" aria-expanded="false" aria-controls="stk-hint">❓ <span id="stk-hl"></span></button></div><div id="stk-nx" class="mute"></div><div id="stk-hint" class="hint" hidden></div><div class="finerow"><details id="stk-fine"><summary><span id="stk-fl"></span> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></summary><button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></details><button data-n="min" id="stk-min"></button></div></div>';
+  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button><button class="ib help" data-n="help" id="stk-help" aria-expanded="false" aria-controls="stk-hint">❓ <span id="stk-hl"></span></button></div><div id="stk-nx" class="mute"></div><div id="stk-hint" class="hint" hidden></div><div id="stk-dl" class="mute"></div><div class="finerow"><details id="stk-fine"><summary><span id="stk-fl"></span> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></summary><button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></details><button data-n="min" id="stk-min"></button></div></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "help") { const h = $("stk-hint"); h.hidden = !h.hidden; b.setAttribute("aria-expanded", !h.hidden); return; }
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }

@@ -53,6 +53,13 @@
     return e ? e[li < 0 ? 2 : li] + num : (base !== s ? base : s);
   }
 
+  // Live delay assumed when nothing better is known (a typical YouTube player shows the stream about 15 s late).
+  // A broadcast-based anchor ("basis": "broadcast" in data.json) is shifted by this much so times match what viewers see.
+  const DEFAULT_DELAY_S = 15;
+  // Lengths measured on the radio itself (start of one video to the start of the next, gaps included) replace the YouTube lengths.
+  // They are kept in their own field, radio_duration, so the weekly refresh of the YouTube data never overwrites them.
+  const useRadioDurations = D => D.videos.forEach(v => { if (v.radio_duration > 0) v.duration = v.radio_duration; });
+
   // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or "station_only": true)
   const isOnly = v => !v.youtube_id || v.station_only === true;
   const mod = (a, n) => ((a % n) + n) % n;
@@ -135,13 +142,15 @@
 
   // From data.json as downloaded to R = { D, TOTAL, ANCH }: the view of a visitor without their own records
   // (estimate missing durations, default names, loop offsets, reference point). Used by the Worker.
-  function prepare(raw) {
+  function prepare(raw, delayS) {
     const D = JSON.parse(JSON.stringify(raw));
+    useRadioDurations(D);
     estimateMissing(D, raw.loop || 0);
     localizeNames(D);
-    const TOTAL = layout(D);
-    return { D, TOTAL, ANCH: anchorOf(D, D.anchor, 0) };
+    const TOTAL = layout(D), ANCH = anchorOf(D, D.anchor, 0);
+    if (D.anchor && D.anchor.basis === "broadcast") ANCH.ms += (delayS ?? DEFAULT_DELAY_S) * 1000;   // as seen on a typical player
+    return { D, TOTAL, ANCH };
   }
 
-  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, segLabel, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
+  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, segLabel, DEFAULT_DELAY_S, useRadioDurations, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
 })();

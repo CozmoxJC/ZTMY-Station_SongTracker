@@ -25,8 +25,8 @@ See what's playing now, browse every track in the loop, and find out when a song
 
 The radio plays a fixed list of videos on repeat, so what's playing at any moment can be worked out from the length of each video and a single reference time. In other words, this is a **calculated schedule, not live data from YouTube**.
 
-- Live streams lag behind real time by anywhere from a few seconds to about half a minute, depending on your player. Use the one-tap sync to match the page to your own player; the adjustment is saved in your browser only.
-- A few videos are played only on the radio (marked **Radio only**), so their lengths had to be measured by hand.
+- The start of every video and the length of the loop were re-measured on the radio itself in November 2026, to within about a second. This includes the videos played only on the radio (marked **Radio only**) and the short gaps between videos.
+- Live streams lag behind real time, usually by about 15 seconds but sometimes more, depending on your player. The page assumes 15 seconds; if you open the player on the page, it measures your actual delay and uses that instead. If you watch somewhere else, use the one-tap sync to match the page to your own player; the adjustment is saved in your browser only.
 - When a new video is added to the radio, the schedule may be off until it has been updated (see below).
 
 If something looks wrong, please [open an issue](https://github.com/CozmoxJC/ZTMY-Station_SongTracker/issues) and include the video number (`#`) and the time you saw it.
@@ -37,7 +37,7 @@ The channel is checked once a week for new public videos. A new video is kept ou
 
 ## Privacy
 
-- No accounts and no tracking. Your settings and sync adjustments are kept in your own browser and are never sent anywhere.
+- No accounts and no tracking. Your settings, your measured live delay and your sync adjustments are kept in your own browser and are never sent anywhere.
 - Nothing is loaded from YouTube until you press a watch or chat button. Privacy mode doesn't use your YouTube account; account mode and the chat do.
 - The page checks the time against public time servers and loads its fonts from Google Fonts.
 - "ACAね in chat" stores only the chat messages from the ZTMY TV channel account, for 30 days.
@@ -53,7 +53,7 @@ This is a static site: plain HTML, CSS and JavaScript, with no build step and no
 | `index.html`, `style.css`, `app.js` | The web app |
 | `shared/radio.js` | The schedule maths, shared by the web app, the Discord bot and the API |
 | `i18n/` | Translations of the web app (English, Japanese, Simplified Chinese, Korean) |
-| `data.json` | Videos, tracks, durations, loop length and the reference time |
+| `data.json` | Videos, tracks, durations (from YouTube, and as measured on the radio), loop length and the reference time |
 | `fetch_durations.py` | Refreshes `data.json` from the YouTube Data API and detects new uploads |
 | `tools/place_new_video.py` | Places a new video in the loop, given one time it was seen playing |
 | `tz.json` | Which country each time zone belongs to (from the IANA time zone database), for the time zone search |

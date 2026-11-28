@@ -1,6 +1,6 @@
 // Public JSON API for other programs (Discord bots, widgets...). Same schedule maths as the site and the bot (radio.js).
 // All times are ISO 8601 in UTC; the caller converts them to its own time zone.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong } from "./radio.js";
+import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, DEFAULT_DELAY_S } from "./radio.js";
 
 const iso = ms => new Date(Math.round(ms)).toISOString();
 const vInfo = v => ({ id: v.id, title: v.title, group: v.group || null, youtube_id: v.youtube_id || null, radio_only: isOnly(v), duration: v.duration, duration_estimated: !!v.est, tracks: v.tracks.length });
@@ -29,7 +29,7 @@ export async function apiNow(env) {
     ? { type: "song", index: ni + 1, name: v.tracks[ni].name || null, is_song: isSong(v.tracks[ni]), starts_at: iso(videoStart + v.tracks[ni].start * 1000) }
     : { type: "video", video: vInfo(nv), starts_at: iso(videoStart + v.duration * 1000) };
   return {
-    now: iso(now),
+    now: iso(now), assumed_delay_s: DEFAULT_DELAY_S,
     video: { ...vInfo(v), position: c.i + 1, of: D.videos.length, started_at: iso(videoStart), elapsed: Math.round(c.within) },
     song,
     next,

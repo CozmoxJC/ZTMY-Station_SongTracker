@@ -24,12 +24,13 @@ nv = next((i for i in pend["items"] if i["youtube_id"] == yid), None) or sys.exi
 dur, vids, L = nv["duration"], d["videos"], d["loop"]
 if any(v.get("youtube_id") == yid for v in vids): sys.exit("already in the loop")
 a_id, a_ms = d["anchor"]["video_id"], iso(d["anchor"]["start"])
+if d["anchor"].get("basis") == "broadcast": a_ms += 15000   # the observation is what a player showed, about 15 s behind the broadcast
 cands = []
 for k in range(1, len(vids) + 1):                                   # insert before index k (k = len -> at the end); k = 0 equals the end circularly
     order = [None if i == k else vids[i if i < k else i - 1] for i in range(len(vids) + 1)]
     off, t = {}, 0
     for v in order:
-        off["new" if v is None else v["id"]] = t; t += dur if v is None else (v["duration"] or 0)
+        off["new" if v is None else v["id"]] = t; t += dur if v is None else (v.get("radio_duration") or v["duration"] or 0)
     L2 = t
     pred = (off["new"] - off[a_id]) % L2                           # where the new video starts, counted from the anchor video's start
     seen = (obs - a_ms) % L2

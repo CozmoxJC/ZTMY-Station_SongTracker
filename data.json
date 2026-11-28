@@ -1,9 +1,10 @@
 {
  "anchor": {
-  "video_id": 24,
-  "start": "2026-11-19T18:16:11.000Z"
+  "video_id": 1,
+  "start": "2026-11-27T21:52:36.674Z",
+  "basis": "broadcast"
  },
- "loop": 42244,
+ "loop": 42243.6,
  "videos": [
   {
    "id": 1,
@@ -18,7 +19,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu)"
+   "yt_title": "ずっと真夜中でいいのに。『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu)",
+   "radio_duration": 270.2
   },
   {
    "id": 2,
@@ -147,7 +149,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "【full】ずっと真夜中でいいのに。EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」"
+   "yt_title": "【full】ずっと真夜中でいいのに。EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」",
+   "radio_duration": 5492.75
   },
   {
    "id": 3,
@@ -163,7 +166,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 212.15
   },
   {
    "id": 4,
@@ -241,7 +245,8 @@
      "start": 3022
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 3335.43
   },
   {
    "id": 5,
@@ -256,7 +261,8 @@
      "start": 0
     }
    ],
-   "yt_title": "「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出 [2026.2.28 - 6.18]"
+   "yt_title": "「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出 [2026.2.28 - 6.18]",
+   "radio_duration": 389.1
   },
   {
    "id": 6,
@@ -271,7 +277,8 @@
      "start": null
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 66.8
   },
   {
    "id": 7,
@@ -286,7 +293,8 @@
      "start": null
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 336.28
   },
   {
    "id": 8,
@@ -301,7 +309,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『ハゼ馳せる果てるまで』MV"
+   "yt_title": "ずっと真夜中でいいのに。『ハゼ馳せる果てるまで』MV",
+   "radio_duration": 244.94
   },
   {
    "id": 9,
@@ -316,7 +325,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『秒針を噛む』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Byoushinwo Kamu"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『秒針を噛む』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Byoushinwo Kamu",
+   "radio_duration": 326.39
   },
   {
    "id": 10,
@@ -331,7 +341,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『TAIDADA』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - TAIDADA)"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『TAIDADA』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - TAIDADA)",
+   "radio_duration": 253.52
   },
   {
    "id": 11,
@@ -346,7 +357,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『不死身の訓練』 (ZUTOMAYO - Learning How Not to Break)（Audio Track）"
+   "yt_title": "ずっと真夜中でいいのに。『不死身の訓練』 (ZUTOMAYO - Learning How Not to Break)（Audio Track）",
+   "radio_duration": 167.71
   },
   {
    "id": 12,
@@ -361,7 +373,8 @@
      "start": null
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 295.17
   },
   {
    "id": 13,
@@ -376,7 +389,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『機械油』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」) ZUTOMAYO - Engine Oil"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『機械油』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」) ZUTOMAYO - Engine Oil",
+   "radio_duration": 272.42
   },
   {
    "id": 14,
@@ -391,7 +405,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『正しくなれない』MV（ZUTOMAYO – Can’t Be Right）"
+   "yt_title": "ずっと真夜中でいいのに。『正しくなれない』MV（ZUTOMAYO – Can’t Be Right）",
+   "radio_duration": 240.03
   },
   {
    "id": 15,
@@ -406,7 +421,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『サターン (ろんりー)』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – SATURN"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『サターン (ろんりー)』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – SATURN",
+   "radio_duration": 412.66
   },
   {
    "id": 16,
@@ -421,7 +437,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『MILABO』MV (ZUTOMAYO – MILABO)"
+   "yt_title": "ずっと真夜中でいいのに。『MILABO』MV (ZUTOMAYO – MILABO)",
+   "radio_duration": 266.94
   },
   {
    "id": 17,
@@ -437,7 +454,8 @@
     }
    ],
    "yt_title": "\"猫リセット\" MV (ZUTOMAYO - Neko Reset)",
-   "manual": true
+   "manual": true,
+   "radio_duration": 258.2
   },
   {
    "id": 18,
@@ -453,7 +471,8 @@
     }
    ],
    "note": "非單曲影片/標題無『』，曲目暫以影片標題代替",
-   "manual": true
+   "manual": true,
+   "radio_duration": 183.86
   },
   {
    "id": 19,
@@ -468,7 +487,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)"
+   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)",
+   "radio_duration": 84.08
   },
   {
    "id": 20,
@@ -483,7 +503,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)"
+   "yt_title": "【TVアニメOP】ずっと真夜中でいいのに。『ultra魂』MV (ZUTOMAYO - ultra soul)",
+   "radio_duration": 84.17
   },
   {
    "id": 21,
@@ -499,7 +520,8 @@
     }
    ],
    "yt_title": "\"ミラーチューン\" MV (ZUTOMAYO - MIRROR TUNE)",
-   "manual": true
+   "manual": true,
+   "radio_duration": 254.2
   },
   {
    "id": 22,
@@ -514,7 +536,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『イチジク煙』MV (ZUTOMAYO - Fig Smoke)"
+   "yt_title": "ずっと真夜中でいいのに。『イチジク煙』MV (ZUTOMAYO - Fig Smoke)",
+   "radio_duration": 240.84
   },
   {
    "id": 23,
@@ -529,7 +552,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『夏枯れ』Special Movie (ZUTOMAYO - Summer Slack)"
+   "yt_title": "ずっと真夜中でいいのに。『夏枯れ』Special Movie (ZUTOMAYO - Summer Slack)",
+   "radio_duration": 249.74
   },
   {
    "id": 24,
@@ -544,7 +568,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』(from ROAD GAME『テクノプア』~叢雲のつるぎ~)ZUTOMAYO – Kira Killer"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』(from ROAD GAME『テクノプア』~叢雲のつるぎ~)ZUTOMAYO – Kira Killer",
+   "radio_duration": 258.76
   },
   {
    "id": 25,
@@ -559,7 +584,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『メディアノーチェ(百鬼夜行)』(from「坐・ZOMBIE CRAB LABO」) (ZUTOMAYO - Medianoche(Santa Compaña)"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『メディアノーチェ(百鬼夜行)』(from「坐・ZOMBIE CRAB LABO」) (ZUTOMAYO - Medianoche(Santa Compaña)",
+   "radio_duration": 399.63
   },
   {
    "id": 26,
@@ -574,7 +600,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『あいつら全員同窓会』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – Inside Joke"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『あいつら全員同窓会』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – Inside Joke",
+   "radio_duration": 262.0
   },
   {
    "id": 27,
@@ -589,7 +616,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『暗く黒く（強）』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Darken (Strong) )"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『暗く黒く（強）』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Darken (Strong) )",
+   "radio_duration": 498.65
   },
   {
    "id": 28,
@@ -604,7 +632,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『lowmotion algae』 (ZUTOMAYO - lowmotion algae)（Audio Track）"
+   "yt_title": "ずっと真夜中でいいのに。『lowmotion algae』 (ZUTOMAYO - lowmotion algae)（Audio Track）",
+   "radio_duration": 641.08
   },
   {
    "id": 29,
@@ -620,7 +649,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.76
   },
   {
    "id": 30,
@@ -636,7 +666,8 @@
     }
    ],
    "yt_title": "【after movie】「文禍伝雷」奈良・平城京 2026.10.10-11",
-   "manual": true
+   "manual": true,
+   "radio_duration": 235.81
   },
   {
    "id": 31,
@@ -711,7 +742,8 @@
      "start": 523
     }
    ],
-   "yt_title": "ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation)"
+   "yt_title": "ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation)",
+   "radio_duration": 576.37
   },
   {
    "id": 32,
@@ -726,7 +758,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『お勉強しといてよ』MV (ZUTOMAYO – STUDY ME)"
+   "yt_title": "ずっと真夜中でいいのに。『お勉強しといてよ』MV (ZUTOMAYO – STUDY ME)",
+   "radio_duration": 288.35
   },
   {
    "id": 33,
@@ -741,7 +774,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『お勉強しといてよ』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」)  ZUTOMAYO - STUDY ME"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『お勉強しといてよ』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」)  ZUTOMAYO - STUDY ME",
+   "radio_duration": 293.88
   },
   {
    "id": 34,
@@ -756,7 +790,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『残機』MV (ZUTOMAYO - Time Left)"
+   "yt_title": "ずっと真夜中でいいのに。『残機』MV (ZUTOMAYO - Time Left)",
+   "radio_duration": 233.35
   },
   {
    "id": 35,
@@ -771,7 +806,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『残機』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Time Left"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『残機』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Time Left",
+   "radio_duration": 273.12
   },
   {
    "id": 36,
@@ -786,7 +822,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『正義』MV"
+   "yt_title": "ずっと真夜中でいいのに。『正義』MV",
+   "radio_duration": 279.58
   },
   {
    "id": 37,
@@ -801,7 +838,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29) ZUTOMAYO - Seigi"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29) ZUTOMAYO - Seigi",
+   "radio_duration": 299.56
   },
   {
    "id": 38,
@@ -817,7 +855,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.43
   },
   {
    "id": 39,
@@ -891,7 +930,8 @@
     }
    ],
    "yt_title": "【1 Hour Live Performance】ずっと真夜中でいいのに｡ - ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣",
-   "manual": true
+   "manual": true,
+   "radio_duration": 3523.64
   },
   {
    "id": 40,
@@ -907,7 +947,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.57
   },
   {
    "id": 41,
@@ -1020,7 +1061,8 @@
      "start": 4181
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 4314.54
   },
   {
    "id": 42,
@@ -1036,7 +1078,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 222.78
   },
   {
    "id": 43,
@@ -1068,7 +1111,8 @@
      "start": 493
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 717.17
   },
   {
    "id": 44,
@@ -1083,7 +1127,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『暗く黒く』MV（ZUTOMAYO – DARKEN）"
+   "yt_title": "ずっと真夜中でいいのに。『暗く黒く』MV（ZUTOMAYO – DARKEN）",
+   "radio_duration": 258.1
   },
   {
    "id": 45,
@@ -1098,7 +1143,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『メディアノーチェ』MV (ZUTOMAYO - Medianoche)"
+   "yt_title": "ずっと真夜中でいいのに。『メディアノーチェ』MV (ZUTOMAYO - Medianoche)",
+   "radio_duration": 239.06
   },
   {
    "id": 46,
@@ -1113,7 +1159,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『TAIDADA』MV (ZUTOMAYO - TAIDADA)【ダンダダン MAD】"
+   "yt_title": "ずっと真夜中でいいのに。『TAIDADA』MV (ZUTOMAYO - TAIDADA)【ダンダダン MAD】",
+   "radio_duration": 225.84
   },
   {
    "id": 47,
@@ -1128,7 +1175,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『あいつら全員同窓会』MV (ZUTOMAYO - Inside Joke)"
+   "yt_title": "ずっと真夜中でいいのに。『あいつら全員同窓会』MV (ZUTOMAYO - Inside Joke)",
+   "radio_duration": 255.87
   },
   {
    "id": 48,
@@ -1143,7 +1191,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』MV (ZUTOMAYO – Kira Killer)"
+   "yt_title": "ずっと真夜中でいいのに。『綺羅キラー (feat. Mori Calliope)』MV (ZUTOMAYO – Kira Killer)",
+   "radio_duration": 254.95
   },
   {
    "id": 49,
@@ -1158,7 +1207,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『海馬成長痛』MV (ZUTOMAYO – Hippocampal Pain)"
+   "yt_title": "ずっと真夜中でいいのに。『海馬成長痛』MV (ZUTOMAYO – Hippocampal Pain)",
+   "radio_duration": 192.24
   },
   {
    "id": 50,
@@ -1173,7 +1223,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『クズリ念(肯定)』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KUZURI)"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『クズリ念(肯定)』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KUZURI)",
+   "radio_duration": 294.6
   },
   {
    "id": 51,
@@ -1188,7 +1239,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『JK BOMBER』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – JK BOMBER"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『JK BOMBER』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – JK BOMBER",
+   "radio_duration": 258.67
   },
   {
    "id": 52,
@@ -1203,7 +1255,8 @@
      "start": 0
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『マイノリティ脈絡』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Minority Myakuraku)"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『マイノリティ脈絡』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) (ZUTOMAYO - Minority Myakuraku)",
+   "radio_duration": 315.3
   },
   {
    "id": 53,
@@ -1219,7 +1272,8 @@
     }
    ],
    "note": "非單曲影片/標題無『』，曲目暫以影片標題代替",
-   "yt_title": "ZTMY TV「Blues in the Closet」About Songwriting (Blues in the Closet) SUB/字幕"
+   "yt_title": "ZTMY TV「Blues in the Closet」About Songwriting (Blues in the Closet) SUB/字幕",
+   "radio_duration": 362.19
   },
   {
    "id": 54,
@@ -1235,7 +1289,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.41
   },
   {
    "id": 55,
@@ -1338,7 +1393,8 @@
      "kind": "other"
     }
    ],
-   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣(EDIT ver.)"
+   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣(EDIT ver.)",
+   "radio_duration": 5050.46
   },
   {
    "id": 56,
@@ -1354,7 +1410,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.73
   },
   {
    "id": 57,
@@ -1369,7 +1426,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『よもすがら』MV (ZUTOMAYO - yomosugara)"
+   "yt_title": "ずっと真夜中でいいのに。『よもすがら』MV (ZUTOMAYO - yomosugara)",
+   "radio_duration": 218.93
   },
   {
    "id": 58,
@@ -1384,7 +1442,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『形』MV (ZUTOMAYO - Pain Give Form)"
+   "yt_title": "ずっと真夜中でいいのに。『形』MV (ZUTOMAYO - Pain Give Form)",
+   "radio_duration": 211.31
   },
   {
    "id": 59,
@@ -1399,7 +1458,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『クリームで会いにいけますか』MV (ZUTOMAYO - CREAM)"
+   "yt_title": "ずっと真夜中でいいのに。『クリームで会いにいけますか』MV (ZUTOMAYO - CREAM)",
+   "radio_duration": 240.41
   },
   {
    "id": 60,
@@ -1414,7 +1474,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『微熱魔』MV (ZUTOMAYO - Warmthaholic)"
+   "yt_title": "ずっと真夜中でいいのに。『微熱魔』MV (ZUTOMAYO - Warmthaholic)",
+   "radio_duration": 217.29
   },
   {
    "id": 61,
@@ -1429,7 +1490,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『シェードの埃は延長』MV (ZUTOMAYO - SHADE)"
+   "yt_title": "ずっと真夜中でいいのに。『シェードの埃は延長』MV (ZUTOMAYO - SHADE)",
+   "radio_duration": 237.58
   },
   {
    "id": 62,
@@ -1445,7 +1507,8 @@
     }
    ],
    "note": "非單曲影片/標題無『』，曲目暫以影片標題代替",
-   "yt_title": "ZTMY TV「海馬成長痛」About Songwriting (Hippocampal Pain) SUB/字幕"
+   "yt_title": "ZTMY TV「海馬成長痛」About Songwriting (Hippocampal Pain) SUB/字幕",
+   "radio_duration": 414.35
   },
   {
    "id": 63,
@@ -1460,7 +1523,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『クズリ念』MV (ZUTOMAYO – KUZURI)"
+   "yt_title": "ずっと真夜中でいいのに。『クズリ念』MV (ZUTOMAYO – KUZURI)",
+   "radio_duration": 237.8
   },
   {
    "id": 64,
@@ -1475,7 +1539,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『嘘じゃない』MV (ZUTOMAYO – Truth In Lies)"
+   "yt_title": "ずっと真夜中でいいのに。『嘘じゃない』MV (ZUTOMAYO – Truth In Lies)",
+   "radio_duration": 273.65
   },
   {
    "id": 65,
@@ -1490,7 +1555,8 @@
      "start": 0
     }
    ],
-   "yt_title": "ずっと真夜中でいいのに。『サターン(Acoustic ver.)』Lyric Video"
+   "yt_title": "ずっと真夜中でいいのに。『サターン(Acoustic ver.)』Lyric Video",
+   "radio_duration": 262.39
   },
   {
    "id": 66,
@@ -1506,7 +1572,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.66
   },
   {
    "id": 67,
@@ -1532,7 +1599,8 @@
      "start": 241
     }
    ],
-   "manual": true
+   "manual": true,
+   "radio_duration": 446.82
   },
   {
    "id": 68,
@@ -1569,7 +1637,8 @@
      "kind": "other"
     }
    ],
-   "yt_title": "【期間限定】ずっと真夜中でいいのに。『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live)"
+   "yt_title": "【期間限定】ずっと真夜中でいいのに。『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live)",
+   "radio_duration": 1084.84
   },
   {
    "id": 69,
@@ -1585,7 +1654,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.64
   },
   {
    "id": 70,
@@ -1620,7 +1690,8 @@
      "start": 1145
     }
    ],
-   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』｣(EDIT ver.)"
+   "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』｣(EDIT ver.)",
+   "radio_duration": 1740.27
   },
   {
    "id": 71,
@@ -1636,7 +1707,8 @@
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)"
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 213.61
   }
  ],
  "known_songs": [

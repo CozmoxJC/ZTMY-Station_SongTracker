@@ -19,7 +19,7 @@ Setup and deployment: see the steps in the project notes. Secrets are set with `
 
 Base URL: `https://ztmy-radio-worker.cozmoxjcapi.workers.dev`
 
-Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC in ISO 8601; convert them to your own time zone. The schedule is calculated from the site's `data.json` (same maths as the site and the bot), so it is not live data, and the live stream itself is delayed by seconds to about a minute.
+Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC in ISO 8601; convert them to your own time zone. The schedule is calculated from the site's `data.json` (same maths as the site and the bot), so it is not live data. Times are shifted by a typical live delay of 15 s (`assumed_delay_s` in `/api/now`) so they match what a typical player shows; your own player may be a few seconds earlier or later.
 
 | Endpoint | Returns |
 |---|---|
