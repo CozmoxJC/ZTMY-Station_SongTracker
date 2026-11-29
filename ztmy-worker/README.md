@@ -2,7 +2,7 @@
 
 A Cloudflare Worker (with a D1 database) that runs next to the static site:
 
-- Every minute it reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel account (ACAね)**. Each one is translated (DeepL first, then Gemini or Workers AI if that fails), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM, with the translation behind a spoiler so the Japanese shows first. Other viewers' messages are never stored.
+- It reads the radio's live chat via the YouTube Data API and keeps **only messages from the channel account (ACAね)**. Every minute it opens a streaming connection (`liveChatMessages.streamList`) for about 50 seconds, so a message reaches the DM within seconds; this uses the same quota as polling once a minute. If streaming fails it polls instead, and if streaming looks broken (unreadable replies, or silent while a check poll finds messages) it is switched off for 6 hours. Set the variable `CHAT_STREAM = "off"` to poll only. The DM is sent first with the original; the translation is added to it a few seconds later. Each message is translated (DeepL first, then Gemini or Workers AI if that fails), stored for at most **30 days** (YouTube API policy), and sent as a Discord DM, with the translation behind a spoiler so the Japanese shows first. Other viewers' messages are never stored.
 - Discord slash commands, answered in each user's Discord language, with times shown in each reader's own time zone:
   - **/now**: what the radio is playing now and what comes next (segments such as intros and MC are named in the user's language; song names stay as they are)
   - **/next song:** when a song plays next (song names autocomplete while typing)

@@ -1,8 +1,9 @@
 // ZTMY TV helper Worker (Cloudflare Workers + D1)
 //
 // What it does
-//  1. Every minute: reads the radio's live chat through the YouTube Data API and keeps only messages written by the
-//     channel owner. Each new owner message is translated (Gemini), stored in D1 and sent to you as a Discord DM.
+//  1. Reads the radio's live chat through the YouTube Data API (a streaming connection opened every minute, so a message
+//     arrives within seconds) and keeps only messages written by the channel owner. Each new owner message is sent to
+//     you as a Discord DM at once, then translated, stored in D1 and the translation added to the DM.
 //  2. Discord slash command /recent: shows the latest owner messages (with translation) inside Discord.
 //  3. GET /api/...: the public read-only API (schedule, songs, owner messages); see api.js and the README.
 //  4. Once an hour: deletes owner messages older than 30 days (and any sync reports left from before v51).
@@ -17,7 +18,7 @@
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
-import { loadRadio } from "./radio.js";
+import { loadRadio, locate } from "./radio.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
 const DAY = 86400000;
@@ -44,13 +45,16 @@ export default {
   // ---- Cron trigger: every minute ----
   async scheduled(event, env, ctx) {
     const minute = new Date(event.scheduledTime).getUTCMinutes();
-    ctx.waitUntil((async () => {
-      await run("pollChat", () => pollChat(env));
-      await run("retryTranslations", () => retryTranslations(env));
-      await run("reminders", () => sendReminders(env));
-      await run("observerWatch", () => observerWatch(env));
-      if (minute === 0) await run("cleanup", () => cleanup(env));
-    })());
+    // The chat is read for most of the minute (a streaming connection); the other jobs run alongside it, not after it.
+    ctx.waitUntil(Promise.all([
+      run("pollChat", () => pollChat(env, event.scheduledTime + STREAM_S * 1000)),
+      (async () => {
+        await run("retryTranslations", () => retryTranslations(env));
+        await run("reminders", () => sendReminders(env));
+        await run("observerWatch", () => observerWatch(env));
+        if (minute === 0) await run("cleanup", () => cleanup(env));
+      })(),
+    ]));
   },
 };
 
@@ -60,15 +64,46 @@ async function run(name, job) {
 }
 
 // ============================================================================================
-// 1. Live chat polling
+// 1. Live chat reading
 // ============================================================================================
-async function pollChat(env) {
+// liveChatMessages.streamList keeps a connection open and YouTube pushes each new message within seconds; it costs the
+// same 5 quota units per call as one poll, so a connection held for most of every minute uses no more quota than
+// polling once a minute (7,200 of the 10,000 daily units). If streaming fails, the minute falls back to one poll.
+// Streaming is switched off for 6 hours (polling only, so the quota is not spent twice) when it looks broken: three
+// times text arrived that could not be read, or the stream stayed silent while a check poll found new messages.
+const STREAM_S = 50;                    // how long each minute's connection stays open
+const STREAM_BAD_MAX = 3, STREAM_OFF_MS = 6 * 3600 * 1000;
+async function pollChat(env, until = Date.now() + STREAM_S * 1000) {
   let chatId = await getState(env, "liveChatId");
   if (!chatId) {
     chatId = await findLiveChatId(env);
     if (!chatId) return console.log("The stream has no active live chat right now.");
     await setState(env, "liveChatId", chatId);
   }
+  const off = +(await getState(env, "streamOffUntil")) || 0;
+  if (Date.now() >= off && env.CHAT_STREAM !== "off") {
+    let s = null;
+    try { s = await streamChat(env, chatId, until); }
+    catch (e) { console.log("streamList failed, polling instead:", e.message); }
+    if (s && s.got) { await setState(env, "streamBad", "0"); await setState(env, "streamQuiet", "0"); return; }
+    const offFor = async why => { await setState(env, "streamOffUntil", String(Date.now() + STREAM_OFF_MS)); await setState(env, "streamBad", "0"); await setState(env, "streamQuiet", "0"); console.log(why + ": polling only for 6 hours"); };
+    if (s && s.bytes) {   // text arrived but none of it could be read
+      const bad = (+(await getState(env, "streamBad")) || 0) + 1;
+      await setState(env, "streamBad", String(bad));
+      if (bad >= STREAM_BAD_MAX) await offFor("streamList sent unreadable text " + bad + " times");
+    } else if (s) {       // silent: usually just a quiet chat, so only every third silent minute is checked with a poll
+      const quiet = (+(await getState(env, "streamQuiet")) || 0) + 1;
+      await setState(env, "streamQuiet", String(quiet));
+      if (quiet % 3) return;
+      if (await listChat(env, chatId)) await offFor("streamList stayed silent while the chat had new messages");
+      return;
+    }
+  }
+  await listChat(env, chatId);
+}
+
+// One poll (liveChatMessages.list).
+async function listChat(env, chatId) {
   const token = await getState(env, "pageToken");
   const q = new URLSearchParams({ liveChatId: chatId, part: "snippet,authorDetails", maxResults: "2000", key: env.YT_API_KEY });
   if (token) q.set("pageToken", token);
@@ -78,7 +113,58 @@ async function pollChat(env) {
     if (r.status === 403 || r.status === 404) { await setState(env, "liveChatId", ""); await setState(env, "pageToken", ""); }
     throw new Error(`liveChat/messages ${r.status}: ${(await r.text()).slice(0, 300)}`);
   }
-  const data = await r.json();
+  return handleChatPage(env, await r.json());   // how many messages the page had
+}
+
+// A streaming connection until `until`. Returns { got: responses read, bytes: bytes received }.
+// Over HTTP, streamList sends a JSON array piece by piece ("[{...},{...}"; it rejects alt=sse). Any complete top-level
+// JSON object in the text is one response, so server-sent events ("data: {...}") would be read too.
+async function streamChat(env, chatId, until) {
+  const token = await getState(env, "pageToken");
+  const q = new URLSearchParams({ liveChatId: chatId, part: "snippet,authorDetails", maxResults: "500", key: env.YT_API_KEY });
+  if (token) q.set("pageToken", token);
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), Math.max(1000, until - Date.now()));
+  let got = 0, bytes = 0;
+  try {
+    const r = await fetch(`${env.YT_STREAM_BASE || "https://youtube.googleapis.com/youtube/v3"}/liveChat/messages/stream?${q}`, { signal: ac.signal });
+    if (!r.ok) throw new Error(`liveChat/messages/stream ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      const [objs, rest] = takeObjects(buf + dec.decode(value, { stream: true }));
+      buf = rest;
+      for (const o of objs) {
+        if (o.error) throw new Error(`streamList error ${o.error.code}: ${o.error.message}`);
+        got++;
+        await handleChatPage(env, o);
+        if (o.offlineAt) { ac.abort(); break; }   // the live stream ended
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") throw e;   // the abort is the normal end of the minute
+  } finally { clearTimeout(timer); }
+  if (!got && bytes) console.log(`streamList sent ${bytes} bytes but no readable response`);
+  return { got, bytes };
+}
+
+// Complete top-level JSON objects in `text`, and the unfinished rest to keep for the next piece.
+export function takeObjects(text) {
+  const out = []; let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"' && depth > 0) inStr = true;
+    else if (c === "{") { if (!depth) start = i; depth++; }
+    else if (c === "}" && depth) { if (!--depth) out.push(JSON.parse(text.slice(start, i + 1))); }
+  }
+  return [out, depth ? text.slice(start) : ""];
+}
+
+// One page of chat messages (from a poll or from the stream): keep the owner's messages, notify, translate.
+async function handleChatPage(env, data) {
   // The channel account itself (isChatOwner), plus any extra accounts listed in WATCH_CHANNEL_IDS (e.g. a member's personal account).
   const extra = new Set((env.WATCH_CHANNEL_IDS || "").split(",").map(x => x.trim()).filter(Boolean));
   const owner = (data.items || []).filter(m => m.authorDetails && (m.authorDetails.isChatOwner || extra.has(m.authorDetails.channelId)) && m.snippet && m.snippet.displayMessage);
@@ -87,16 +173,22 @@ async function pollChat(env) {
     const res = await env.DB.prepare("INSERT OR IGNORE INTO owner_messages (id, published_at, author, text, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind(m.id, m.snippet.publishedAt, m.authorDetails.displayName || "", m.snippet.displayMessage, Date.now()).run();
     if (!res.meta || !res.meta.changes) continue;
-    const text = m.snippet.displayMessage;
-    const tr = needsTranslation(text) ? await translate(env, text) : {};   // {} = nothing to translate (emoji only)
-    if (tr) await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
-    // Notify right away, even without a translation; retryTranslations() adds it to this DM later.
-    const dmId = await dm(env, ownerMessageText(text, tr, m.snippet.publishedAt, m.authorDetails.displayName));
+    const text = m.snippet.displayMessage, at = m.snippet.publishedAt, who = m.authorDetails.displayName;
+    // The DM goes out first, with the original only; the translation is added to it a few seconds later
+    // (or by retryTranslations() if every translator failed).
+    const play = await playingThen(env, at);
+    const dmId = await dm(env, ownerMessageText(text, null, at, who) + play);
     await env.DB.prepare("UPDATE owner_messages SET dm_msg = ? WHERE id = ?").bind(dmId, m.id).run();
-    await run("broadcast", () => broadcast(env, m.id, text, tr, m.snippet.publishedAt, m.authorDetails.displayName));   // subscribed server channels
+    const tr = needsTranslation(text) ? await translate(env, text) : {};   // {} = nothing to translate (emoji only)
+    if (tr) {
+      await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
+      if (tr["zh-TW"]) await run("editDm", () => editDm(env, dmId, ownerMessageText(text, tr, at, who) + play));
+    }
+    await run("broadcast", () => broadcast(env, m.id, text, tr, at, who));   // subscribed server channels
   }
   // Only the other viewers' messages are dropped here: they are never stored.
   if (data.nextPageToken) await setState(env, "pageToken", data.nextPageToken);
+  return (data.items || []).length;
 }
 
 async function findLiveChatId(env) {
@@ -261,7 +353,7 @@ async function retryTranslations(env) {
     const tr = await translate(env, m.text);
     if (!tr) { await env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run(); continue; }
     await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
-    if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessageText(m.text, tr, m.published_at, m.author));
+    if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessageText(m.text, tr, m.published_at, m.author) + await playingThen(env, m.published_at));
     await run("editPosts", () => editPosts(env, m.id, m.text, tr, m.published_at, m.author));
   }
 }
@@ -304,6 +396,15 @@ async function editDm(env, messageId, content) {
 // main thing; bold text inside a quote block hardly stands out with Japanese fonts), then the translation hidden behind a
 // spoiler (||...||, tap to show) so only the Japanese shows at first; the translator's name stays outside it.
 const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
+// Only in the DM to the maintainer: what the schedule says was playing when the message was posted (same maths and
+// 15 s live delay as the site), so it can be checked against the stream right away before "Playing then" is turned on.
+async function playingThen(env, publishedAt) {
+  try {
+    const c = locate(await loadRadio(env), Date.parse(publishedAt)), v = c.v, k = v.tracks.length > 1 ? c.track : null;
+    const ms = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    return `\n-# ♪ 推算當時播放：#${v.id} ${mdEsc(String((k && k.name) || v.title).slice(0, 80))}（${ms(c.within)} / ${ms(v.duration)}）`;
+  } catch (e) { return ""; }
+}
 function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
   const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
   const lines = [`-# 📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").filter(x => x.trim()).map(x => `### ${mdEsc(x)}`)];
@@ -541,8 +642,8 @@ async function interactions(request, env) {
   const quiet = content => json({ type: 4, data: { content: String(content).slice(0, 2000), flags: 64 } });   // only the person who typed it sees it
   try {
     // Autocomplete (type 4): Discord asks for song choices while the user types /next
-    if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || "")) } });
-    if (i.type === 4 && i.data.name === "remind") { const f = ((i.data.options || [])[0]?.options || []).find(o => o.focused); return json({ type: 8, data: { choices: await autocompleteSongs(env, String(f?.value || "")) } }); }
+    if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || ""), langOf(i)) } });
+    if (i.type === 4 && i.data.name === "remind") { const f = ((i.data.options || [])[0]?.options || []).find(o => o.focused); return json({ type: 8, data: { choices: await autocompleteSongs(env, String(f?.value || ""), langOf(i)) } }); }
     if (i.type !== 2) return reply(tr_(L, "unknown"));
     switch (i.data.name) {
       case "help": return reply(tr_(L, "help").replace("\n`/help`", tr_(L, "remHelp") + "\n`/help`"));
