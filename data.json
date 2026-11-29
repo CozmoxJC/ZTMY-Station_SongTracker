@@ -1098,18 +1098,18 @@
     {
      "name": "虚仮にしてくれ",
      "song": "虚仮にしてくれ",
-     "start": 145
+     "start": 135
     },
     {
      "name": "開会式",
      "song": null,
      "kind": "other",
-     "start": 387
+     "start": 384
     },
     {
      "name": "嘘じゃない",
      "song": "嘘じゃない",
-     "start": 493
+     "start": 489
     }
    ],
    "manual": true,
