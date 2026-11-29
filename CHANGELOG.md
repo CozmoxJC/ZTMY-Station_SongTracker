@@ -3,6 +3,19 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v54.3
+- Edit mode: "Record now" on a track whose start is already known no longer re-anchors the whole schedule. It used to add a sync point, so a track start that was a few seconds off moved every video by that much; it now only corrects that track's start inside its video. A new "Shift whole video" button moves all of a video's segment starts together, for a video whose segments are all off by the same amount. On the local site (localhost:8000) each video also lists the quiet points the observer page heard in it, as candidate segment boundaries.
+- `_headers` (uploaded with the site) lets the local observer page read the live `data.json`.
+
+## Site moved to Cloudflare Pages
+- The site is now at https://ztmy-station.pages.dev, uploaded straight from the maintainer's computer with `tools/deploy-pages.cmd` (only the files the site needs). The GitHub Pages address returns 404 while the GitHub account is flagged. The bot's "Website" link and the Worker's `data.json` source point to the new address.
+
+## Worker: keeps working when the site is down (site unchanged)
+- The bot and the API read `data.json` from the site. When the site could not be reached (GitHub Pages went offline on 2026-11-28), every command and `/remind` song search failed. The Worker now keeps the last copy it read, or falls back to the copy of `data.json` bundled at deploy time, and tries the site again a minute later. After changing `data.json`, redeploy the Worker so the bundled copy stays current.
+- ACAね's messages arrive within seconds instead of up to a minute later. Every minute the Worker opens a streaming connection to the chat (`liveChatMessages.streamList`) for about 50 seconds and YouTube pushes new messages through it; the quota is the same as one poll per minute. The DM goes out first with the original, and the translation is added to it once ready. If streaming fails, that minute polls as before; if it looks broken (unreadable replies three times, or silent while a check poll finds messages), it is switched off for 6 hours. `CHAT_STREAM = "off"` in `wrangler.toml` turns it off. The other per-minute jobs (reminders, observer watch) now run alongside the chat instead of after it.
+- The DM sent to the maintainer for each ACAね message has one more small line: what the schedule says was playing when it was posted (same maths and 15 s delay as the site). It is there to check "Playing then" against the stream before turning it on for visitors; subscribed channels and webhooks do not get it.
+- Song choices in `/next` and `/remind add` say when each song plays next ("· in 25 min"). With nothing typed, Discord can show only 25 choices, so the 25 songs that play soonest are offered; any other song appears as soon as part of its name is typed.
+
 ## v54.2
 - The sync tools are folded away. Since v53 the delay is taken off automatically, so most visitors never need them, and the two sync buttons only work for someone who can tell the moment the radio switches. The card now shows the next song and the delay; "Time doesn't match?" opens a short explanation, the two sync buttons and the ±1/±5 fine-tune (which works without knowing the songs). When a correction is in use, its size is shown next to "Time doesn't match?".
 - The sync tip bar shown on entry is removed: it told every visitor to press the sync buttons.

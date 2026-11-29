@@ -1,0 +1,4 @@
+# Cloudflare Pages response headers (uploaded by tools/deploy-pages.cmd).
+# The maintainer's local observer page (http://localhost:8000) reads the live schedule from the site.
+/data.json
+  Access-Control-Allow-Origin: *

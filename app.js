@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v54.2";
-const BUILD = "54.2";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v54.3";
+const BUILD = "54.3";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -595,15 +595,15 @@ function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started 
     (P.s = P.s || {})[id] = ms;
     fixMsg = T("✔ 已記錄：「{n}」在 {t} 開始", { n: vv.title.slice(0, 30), t: fmt(ms) });
   } else {
+    // A track record fixes only this track's start inside its video (P.t). It never adds a sync point (P.y): a sync point
+    // re-anchors the whole schedule, so pressing it on a track whose start was slightly off moved every other video too.
     const sw = P.s && P.s[id]; let w = null;
-    if (vv.tracks[k].start != null) w = vv.tracks[k].start;
-    else if (sw && (ms - sw) / 1000 >= 0 && (ms - sw) / 1000 <= vv.duration + 30) w = (ms - sw) / 1000;
-    else { const L = locate(ms); if (String(L.v.id) === id) w = L.within; }
+    if (sw && (ms - sw) / 1000 >= 0 && (ms - sw) / 1000 <= vv.duration + 30) w = (ms - sw) / 1000;   // the video's start was just recorded
+    else { const L = locate(ms); if (String(L.v.id) === id) w = L.within; }   // otherwise: where the schedule says the video is now
     if (w == null) return alert(T("這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。"));
-    const known = vv.tracks[k].start != null;
-    if (!known) (P.t = P.t || {})[id + "." + k] = Math.round(w);
-    (P.y = P.y || []).push({ v: +id, k, ms });   // Sync point: "this track started at ms" → realign the current position
-    fixMsg = known ? T("✔ 已同步：現在是「{n}」開始（已用它重新對齊）", { n: vv.tracks[k].name || T("（未知）") }) : T("✔ 已記錄：「{n}」起點 {t}", { n: vv.tracks[k].name || T("（未知）"), t: hms(w) });
+    const old = vv.tracks[k].start;
+    (P.t = P.t || {})[id + "." + k] = Math.round(w);
+    fixMsg = old != null ? T("✔ 已修正：「{n}」起點 {a} → {b}（只改這一首）", { n: vv.tracks[k].name || T("（未知）"), a: hms(old), b: hms(w) }) : T("✔ 已記錄：「{n}」起點 {t}", { n: vv.tracks[k].name || T("（未知）"), t: hms(w) });
   }
   toast(fixMsg); resetNudge(); setP(P); init();
 }
@@ -718,8 +718,15 @@ function fixBlock(v, P) {
     : `<div class="row tr" data-vk="${v.id}.${k}"><span style="min-width:12em">${nm(t)}</span>${bt("tn", k, "✎", T("改名"))}</div>`).join("");
   return `<div class="now vb" data-vid="${v.id}" style="margin:10px 0"><b>#${v.id} ${esc(v.title)}</b>${onlyTag(v)}${v.est ? ` <span class="unk">${T("（時長未知）")}</span>` : ""}
   <div class="row">${T("時長 ")}<input type="text" data-v="${v.id}" data-f="d" value="${v.est ? "" : hms(v.duration)}" placeholder="${T("留白＝未知")}">${v.solved ? `<span class="mute">${T("（由紀錄推算）")}</span>` : v.manual ? `<span class="mute">${T("（手動）")}</span>` : ""}
-    ${bt("s", 0, T("▶ 這支剛開始"))}${bt("e", 0, T("■ 這支剛結束"))}${multi ? `${bt("ms", 0, T("曲目依起點時間排序"))}${bt("ta", 0, T("＋新增片段（最後）"))}` : ""}
-    ${P.s && P.s[v.id] ? `<span class="mute">${T("已於 {t} 開始計時", { t: fmt(P.s[v.id]) })}</span>` : ""}</div>${rows}</div>`;
+    ${bt("s", 0, T("▶ 這支剛開始"))}${bt("e", 0, T("■ 這支剛結束"))}${multi ? `${bt("ms", 0, T("曲目依起點時間排序"))}${bt("ta", 0, T("＋新增片段（最後）"))}${bt("sh", 0, T("整支平移…"), T("所有片段起點（第一段除外）一起加減同樣的秒數"))}` : ""}
+    ${P.s && P.s[v.id] ? `<span class="mute">${T("已於 {t} 開始計時", { t: fmt(P.s[v.id]) })}</span>` : ""}</div>${rows}${quietRow(v)}</div>`;
+}
+// Quiet points the local observer page heard inside this video (candidate segment boundaries). Only present when the
+// site runs on the same origin as the observer (http://localhost:8000): browser storage is per site.
+function quietRow(v) {
+  let q = null; try { q = (JSON.parse(localStorage.getItem("ztmy_quiet")) || {})[v.id]; } catch (e) {}
+  if (!q || !q.length || !(v.duration >= 600 || v.tracks.length > 1)) return "";
+  return `<div class="row mute">${T("觀測頁聽到的安靜點（片段邊界候選）：")}${q.map(x => `<span class="num" title="${T("最長 {l} 秒，出現 {n} 圈", { l: x[1], n: x[2] })}">${x[2] > 1 ? "<b>" + hms(x[0]) + "</b>" : hms(x[0])}</span>`).join("　")}</div>`;
 }
 function renderFix() {
   const only = $("only") ? $("only").checked : false, P = getP();
@@ -1041,6 +1048,11 @@ async function main() {
       } else { if (!confirm(T("刪除「{n}」？（可用「復原」救回）", { n: tr[k].name || T("（未知）") }))) return; tr.splice(k, 1); }
       (P.tr = P.tr || {})[id] = tr; if (P.t) Object.keys(P.t).filter(x => x.startsWith(id + ".")).forEach(x => delete P.t[x]); if (P.y) P.y = P.y.filter(y => y.v !== +id);
       fixMsg = T("✔ 已更新曲目清單"); setP(P); init(); }
+    else if (b.dataset.a === "sh") {   // the whole video is off by the same amount: move every track start (except the first, at 0) together
+      const vv = D.videos.find(x => String(x.id) === id), nv = prompt(T("所有片段起點一起加減幾秒？（例如 4 或 -2）"), ""); if (nv == null || !nv.trim()) return;
+      const d = Number(nv.trim().replace("＋", "+").replace("－", "-")); if (!isFinite(d) || !d) return alert(T("請輸入秒數，例如 4 或 -2"));
+      let n = 0; vv.tracks.forEach((t, k) => { if (k === 0 || t.start == null) return; (P.t = P.t || {})[id + "." + k] = Math.max(0, Math.round(t.start + d)); n++; });
+      fixMsg = T("✔ #{id} 的 {n} 個片段起點都{d}", { id, n, d: (d > 0 ? T("延後 ") : T("提早 ")) + Math.abs(d) + T(" 秒") }); toast(fixMsg); setP(P); init(); }
     else if (b.dataset.a === "x") exportData();
     else if (b.dataset.a === "u") undo();
     else if (b.dataset.a === "c" && confirm(T("清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）"))) { setP({}); init(); } };
