@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v55
+- After a radio update the site follows the running order that the maintainer's observer page works out from the switch silences (read from the Worker's new `/api/live`), until `data.json` is updated. New videos appear with the title and tracks the maintainer typed, or as "New video N" placeholders with their measured length, and every visitor sees a notice that the schedule is being re-measured. Export still writes `data.json` as published.
+- A new upload on the channel no longer shows a notice, and visitors no longer see it under "All tracks": an upload is not radio content until the radio plays it, and the local observer page reports real radio changes. In edit mode it is still listed under "All tracks", to place it once the radio plays it.
+- The old address (cozmoxjc.github.io/ZTMY-Station_SongTracker) now forwards to https://ztmy-station.pages.dev/, keeping `#edit` and the like. Settings saved in the browser stay with the old address.
+- Worker: `/observer/live` stores the observer's running order and `/api/live` serves it; the loop summary from the observer has its own message type.
+
 ## v54.4
 - Edit mode: the buttons in "Edit data" no longer turn into numbers. Refreshing the page text (collapsing the "Now playing" card, changing the language or the time zone) wrote each element's `data-k` value into it as its label; the settings labels keep their translation key there, but the track buttons and the "All tracks" rows use `data-k` for the track number. The translation key now has its own attribute, `data-i18n`.
 - Edit mode: "Export data.json" now writes `data.json` as it was loaded plus only what was edited (track lists, track starts, lengths typed in by hand). It used to also replace the anchor with the last "this video just started" press (screen time, delay included) and every `duration` with the radio-measured length.

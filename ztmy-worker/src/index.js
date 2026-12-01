@@ -576,15 +576,27 @@ async function observerApi(request, env, url) {
     return out({ ok: true });
   }
   if (url.pathname === "/observer/bye") { await setState(env, "obsBeat", "off"); return out({ ok: true }); }   // stopped on purpose: no alarm
+  if (url.pathname === "/observer/live") {   // the running order the observer has worked out after a radio update; the site uses it until data.json is updated
+    if (body.active === false) { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return out({ ok: true, active: false }); }
+    const str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
+    const list = Array.isArray(body.list) ? body.list.slice(0, 300).map(x => x && x.n != null
+      ? { n: +x.n, len: +x.len, after: x.after ?? null, cuts: Array.isArray(x.cuts) ? x.cuts.slice(0, 60).map(Number).filter(c => c >= 0) : [0],
+          title: str(x.title, 200), tracks: Array.isArray(x.tracks) ? x.tracks.slice(0, 60).map(t => str(t, 120)).filter(Boolean) : undefined }
+      : { id: +(x && x.id) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
+    if (!list.length || !body.anchor || !(+body.anchor.start > 0)) return out({ error: "list and anchor required" }, 400);
+    const live = { active: true, updated: now, closed: !!body.closed, loop_s: +body.loop_s || null, anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list, removed: Array.isArray(body.removed) ? body.removed.slice(0, 100).map(Number) : [] };
+    await setState(env, "liveList", JSON.stringify(live));
+    return out({ ok: true, entries: list.length });
+  }
   if (url.pathname === "/observer/change") {
     const key = String(body.key || "").slice(0, 120);
     if (!key) return out({ error: "key required" }, 400);
     if (await getState(env, "chg:" + key)) return out({ ok: true, duplicate: true });   // the same change is reported once
     await setState(env, "chg:" + key, String(now));
     const cands = body.new_len_s > 0 ? await matchUploads(env, +body.new_len_s).catch(e => { console.error("matchUploads", e); return []; }) : [];
-    const text = changeText(body, cands, now);
+    const text = changeText(body, cands, now);   // body.prelim = an early warning that is not confirmed yet: it goes to the DM only
     let issue = "";
-    if (env.GITHUB_TOKEN) { try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
+    if (env.GITHUB_TOKEN && !body.prelim) { try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
     await dm(env, text + (issue ? "\n" + issue : ""));
     return out({ ok: true, candidates: cands, issue });
   }
@@ -596,8 +608,9 @@ async function sameSecret(a, b) {   // constant-time comparison of two strings
 }
 // The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift, after, before, delta_s, new_len_s, at, detail }
 function changeText(b, cands, now) {
-  const kind = { insert: "插入新影片", remove: "移除影片", order: "順序改變", shift: "時刻表整段偏移" }[b.kind] || String(b.kind || "未知");
-  const lines = ["📻 **電台內容可能變了**（觀測頁回報）", `類型：${kind}`];
+  const kind = { insert: "插入新影片", remove: "移除影片", order: "順序改變", shift: "時刻表整段偏移", summary: "新清單繞完一圈" }[b.kind] || String(b.kind || "未知");
+  const lines = [b.kind === "summary" ? "📻 **電台新清單整理**（觀測頁回報）" : "📻 **電台內容可能變了**（觀測頁回報）", `類型：${kind}`];
+  if (b.title) lines.push(String(b.title).slice(0, 200));
   if (b.after || b.before) lines.push(`位置：${b.after ? "#" + b.after + " 之後" : ""}${b.after && b.before ? "、" : ""}${b.before ? "#" + b.before + " 之前" : ""}`);
   if (b.delta_s) lines.push(`之後的影片全部${b.delta_s > 0 ? "延後" : "提早"} ${Math.abs(+b.delta_s).toFixed(1)} 秒`);
   if (b.new_len_s) lines.push(`多出的那段約 ${(+b.new_len_s).toFixed(1)} 秒`);
@@ -738,6 +751,7 @@ async function publicApi(url, env) {
       case "/api/songs": return out(await apiSongs(env, q("q")), 200, 300);
       case "/api/list": return out(await apiList(env), 200, 60);
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
+      case "/api/live": { const v = await getState(env, "liveList"); return out(v ? JSON.parse(v) : { active: false }, 200, 30); }
       default: return out({ error: "unknown endpoint", see: "/api" }, 404, 3600);
     }
   } catch (e) {

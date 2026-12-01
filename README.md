@@ -3,7 +3,7 @@
 An unofficial, fan-made schedule for **ZTMY TV**, ZUTOMAYO's 24/7 radio stream on YouTube.
 See what's playing now, browse every track in the loop, and find out when a song comes up next, all in your own time zone.
 
-**▶ Open the site:** https://cozmoxjc.github.io/ZTMY-Station_SongTracker/
+**▶ Open the site:** https://ztmy-station.pages.dev/
 
 **📻 The radio on YouTube:** https://www.youtube.com/watch?v=2zKW4oyYVZM
 

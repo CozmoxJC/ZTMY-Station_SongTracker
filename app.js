@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v54.4";
-const BUILD = "54.4";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v55";
+const BUILD = "55";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -349,12 +349,12 @@ let fixSel = { v: "", k: "-1" }, fixMsg = "";
 const TZ_DEV = Intl.DateTimeFormat().resolvedOptions().timeZone;   // the device's own time zone ("Automatic")
 const tzOk = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch (e) { return false; } };
 const tzPref = () => { try { const z = localStorage.getItem("ztmy_tz"); return z && tzOk(z) ? z : "auto"; } catch (e) { return "auto"; } };
-let RAW, tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
+let RAW, RAW0, LIVE = null, tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
 const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or set "station_only": true by hand in data.json)
 const isOnly = RADIO.isOnly;
-const onlyTag = v => isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
-const onlyMark = v => isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
+const onlyTag = v => v.live_new ? ` <span class="only" title="${T("電台改版後新出現的影片，名稱還沒確認")}">${T("新")}</span>` : isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
+const onlyMark = v => v.live_new ? "【" + T("新") + "】" : isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
 const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
@@ -434,7 +434,8 @@ function renderList() {
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }).join("") + "</ul>";
-  const pend = NEWV.length ? `<details open class="now" style="margin-top:12px"><summary><b>${T("待確認的新影片（尚未排入電台時間軸，不影響上面的推算）")}</b></summary><ul>` + NEWV.map(i => { const g = guessName(i.title);
+  // New channel uploads waiting to be placed: edit mode only (an upload is not radio content until the radio plays it)
+  const pend = EDIT && NEWV.length ? `<details open class="now" style="margin-top:12px"><summary><b>${T("待確認的新影片（尚未排入電台時間軸，不影響上面的推算）")}</b></summary><ul>` + NEWV.map(i => { const g = guessName(i.title);
     return `<li><a href="https://youtu.be/${esc(i.youtube_id)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="mute num">${i.duration ? hms(i.duration) : ""}</span><ol><li style="border:0;padding:0">${nm({ name: g, guess: !!g })}</li></ol></li>`; }).join("") + "</ul></details>" : "";
   $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids + pend +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
@@ -760,6 +761,28 @@ function renderFix() {
 // Name of the service that made each translation (the Worker records it as "_by"); older rows without it say "machine translation".
 const TR_BY = { deepl: "DeepL", gemini: "Gemini", "workers-ai": "Workers AI" };
 const WORKER = "https://ztmy-radio-worker.cozmoxjcapi.workers.dev";
+// After a radio update the maintainer's observer page works out the new running order from the switch silences and sends
+// it to the Worker. Until data.json is updated the site uses that list: known videos in the new order, new ones as
+// placeholders with their measured length. A list older than 3 days, or switched off by the observer, is ignored.
+async function loadLive() {
+  try {
+    const r = await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) }), j = await r.json();
+    if (!j || !j.active || !Array.isArray(j.list) || Date.now() - j.updated > 3 * 864e5) return;
+    const byId = new Map(RAW0.videos.map(v => [v.id, v])), vids = [];
+    for (const x of j.list) {
+      if (x.n != null) {   // a new video: the title and tracks the maintainer typed in the observer, else placeholders; cuts = its switch silences
+        const nm = Array.isArray(x.tracks) ? x.tracks : [], cuts = Array.isArray(x.cuts) && x.cuts.length ? x.cuts : [0], n = Math.max(nm.length, cuts.length, 1);
+        const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: cuts[k] ?? null } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: cuts[k] ?? null });
+        vids.push({ id: 900 + x.n, title: x.title || T("新影片 {n}（觀測中）", { n: x.n }), duration: x.len, radio_duration: x.len, live_new: true, tracks });
+      }
+      else if (byId.has(x.id)) vids.push(byId.get(x.id));
+    }
+    if (vids.length < 10) return;
+    const a = vids[j.anchor.index] || vids[0];
+    RAW = { ...RAW0, videos: vids, loop: vids.reduce((t, v) => t + (v.radio_duration || v.duration || 0), 0), anchor: { video_id: a.id, start: new Date(j.anchor.start).toISOString(), basis: "broadcast" } };
+    LIVE = { updated: j.updated, closed: j.closed, news: vids.filter(v => v.live_new).length };
+  } catch (e) { LIVE = null; }   // no list, or the Worker cannot be reached: data.json as published
+}
 let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
 async function renderOwner() {
   const box = $("owner");
@@ -813,7 +836,8 @@ function init() {
 }
 /* ===== Notices (yellow box) and footer disclaimers ===== */
 function renderBanner() {
-  if (!EDIT) { $("banner").innerHTML = ""; return; }   // the notices are for the maintainer; visitors cannot do anything about them
+  const live = LIVE ? `<div class="banner">${T("電台剛更新了播放清單，時刻表目前依觀測即時推算（{t} 更新）{c}。新影片暫時顯示為「新影片 N」，名稱確認後會補上。", { t: fmt(LIVE.updated), c: LIVE.closed ? "" : T("，還沒聽完一整圈，後半段暫用舊清單") })}</div>` : "";
+  if (!EDIT) { $("banner").innerHTML = live; return; }   // the other notices are for the maintainer; visitors cannot do anything about them
   const ids = a => a.slice(0, 12).map(v => "#" + v.id).join(T("、")) + (a.length > 12 ? `…(${a.length})` : ""), out = [];
   const est = D.videos.filter(v => v.est), noTs = D.videos.filter(v => v.tracks.length > 1 && v.tracks.some(t => t.start == null));
   if (EDIT && !RAW.loop) out.push(T("data.json 裡沒有 \"loop\" 欄位，一輪總長無法套用（讀到的 loop = {v}）。", { v: RAW.loop }));
@@ -824,8 +848,7 @@ function renderBanner() {
   const age = RAW.fetched_at ? (Date.now() - Date.parse(RAW.fetched_at)) / 864e5 : null;
   if (age != null && age > 30) out.push(T("YouTube API 資料已超過 30 天沒有更新（{d} 天）。依 YouTube API 政策需定期刷新，資料可能過時。", { d: Math.floor(age) }) + (EDIT ? T("請重跑 fetch_durations.py 並重新上傳。") : ""));
   if (EDIT && age == null) out.push(T("data.json 沒有 fetched_at（API 資料更新日期）。重跑一次 fetch_durations.py 就會寫入。"));
-  if (NEWV.length) out.push(T("頻道出現 {n} 支新影片，尚未計入電台時間軸（不影響目前的播放推算）：", { n: NEWV.length }) + "<ul>" + NEWV.slice(0, 8).map(i => `<li><a href="https://youtu.be/${esc(i.youtube_id)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="mute">${i.duration ? hms(i.duration) : ""}</span>${EDIT ? ` <button data-newv="${esc(i.youtube_id)}">${T("▶ 電台現在正在播這支")}</button>` : ""}</li>`).join("") + "</ul>");
-  $("banner").innerHTML = out.map(t => `<div class="banner">${t}</div>`).join("");
+  $("banner").innerHTML = live + out.map(t => `<div class="banner">${t}</div>`).join("");
 }
 // The radio on YouTube (ZTMY TV "Station")
 const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v=" + STATION_ID;
@@ -889,7 +912,7 @@ function exportData() {
   // in by hand (or derived from records for a video whose length data.json does not have). Not exported: the radio-measured
   // lengths the page uses (data.json already has them in radio_duration) and the anchor. The anchor in data.json is broadcast
   // time measured by the observer page; a press on this page is screen time, delay included, and used to replace it.
-  const E = JSON.parse(JSON.stringify(RAW)), P = getP();
+  const E = JSON.parse(JSON.stringify(RAW0)), P = getP();   // data.json as published, never the observer's live list
   E.videos.forEach(v => {
     if (P.tr && P.tr[v.id]) v.tracks = JSON.parse(JSON.stringify(P.tr[v.id]));
     v.tracks.forEach((t, k) => { const s = P.t && P.t[v.id + "." + k]; if (s != null) t.start = s; });
@@ -1008,9 +1031,10 @@ async function main() {
     ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); if (tab === "owner") ownerJump = true; render();
     // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
     const cs = getComputedStyle(document.documentElement), sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });
-  RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
+  RAW0 = RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   await loadLang(wantLang());
+  await loadLive();
   applyLang();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {
