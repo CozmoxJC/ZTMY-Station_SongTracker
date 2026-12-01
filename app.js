@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v55";
-const BUILD = "55";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v55.1";
+const BUILD = "55.1";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -349,7 +349,7 @@ let fixSel = { v: "", k: "-1" }, fixMsg = "";
 const TZ_DEV = Intl.DateTimeFormat().resolvedOptions().timeZone;   // the device's own time zone ("Automatic")
 const tzOk = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch (e) { return false; } };
 const tzPref = () => { try { const z = localStorage.getItem("ztmy_tz"); return z && tzOk(z) ? z : "auto"; } catch (e) { return "auto"; } };
-let RAW, RAW0, LIVE = null, tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
+let RAW, RAW0, LIVE = null, PAUSE = null, liveSig = "", tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
 const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or set "station_only": true by hand in data.json)
 const isOnly = RADIO.isOnly;
@@ -363,6 +363,7 @@ const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.
 // "Now playing" tab
 // "Up next" tab: upcoming videos (with each track of multi-track videos and the expected time); the count is selectable, up to "All"
 function renderNext() {
+  if (PAUSE) { $("next").innerHTML = pauseNote(); return; }
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
   if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
@@ -385,6 +386,10 @@ function renderStick() {
   const dl = $("stk-dl");   // the live delay in use and where it comes from, always shown; "Adjust" is only for when it is not enough
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
+  st.classList.toggle("paused", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
+  if (PAUSE) { st.hidden = false; if ($("stk-card").dataset.p !== "1") { $("stk-card").dataset.p = "1"; $("stk-card").innerHTML = `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
+    if (mb0) mb0.innerHTML = ""; document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px"); return; }
+  delete $("stk-card").dataset.p;
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
   const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
   // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
@@ -414,7 +419,7 @@ function renderStick() {
 let cardSeen = true;
 function updateMini() {
   const mb = $("minibar"), pin = $("pin"); if (!mb || !pin) return;
-  mb.hidden = cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
+  mb.hidden = !!PAUSE || cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
 }
 const openV = new Set();
 function myRecords() {
@@ -428,6 +433,7 @@ function myRecords() {
 const recLine = (r, withTitle) => `<li>${r.ms ? `<span class="num mute">${fmt(r.ms)}</span> ` : ""}${withTitle ? `<b>#${r.vid} ${esc(((D.videos.find(v => v.id === r.vid) || {}).title) || "id " + r.vid)}</b><br>` : ""}${r.txt} <button data-a="${r.a}" ${r.attr}>${T("註銷")}</button></li>`;
 // "All tracks" tab: every video + my recorded times (cancellable)
 function renderList() {
+  if (PAUSE && !EDIT) { $("list").innerHTML = pauseNote(); return; }
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
   const vids = "<ul>" + D.videos.map(v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
     return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)} ${v.group ? '<span class="tag">' + esc(v.group) + "</span>" : ""}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></summary>
@@ -446,6 +452,7 @@ function renderList() {
 }
 // Highlights the video / track playing now with a background colour; the "All tracks" tab updates once per second
 function markPlaying() {
+  if (PAUSE) return;
   document.querySelectorAll("#list .playing").forEach(e => e.classList.remove("playing"));
   document.querySelectorAll("#list .nowtag").forEach(e => e.textContent = "");
   if (!ready()) return;
@@ -491,6 +498,7 @@ let songFilter = "all", showOther = false, songQ = "", selVid = null, browseOpen
 function songIndex() { return RADIO.songIndex(D, { seedKnown: true }); }
 // "Find a song" tab: the input is created only once (only the results below are updated afterwards), otherwise IME composition and the cursor position get interrupted
 function renderSongs() {
+  if (PAUSE) { $("songs").innerHTML = pauseNote(); return; }
   if (!$("q")) {
     $("songs").innerHTML = '<input id="q" style="width:100%" autocomplete="off"><div id="songres"></div>';
     let comp = false;
@@ -579,6 +587,7 @@ function updateSongs() {
 }
 // "Calibrate" tab: reset the reference point (which video started at what time)
 function renderCal() {
+  if (PAUSE) { $("cal").innerHTML = pauseNote(); return; }
   $("cal").innerHTML = `<p>${T("在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。", { z: esc(tz) })}</p>
   <div class="bar"><select id="cv">${D.videos.map(v => `<option value="${v.id}" ${v.id === ANCHOR0.video_id ? "selected" : ""}>${onlyMark(v)}#${v.id} ${esc(v.title)}</option>`).join("")}</select>
   ${dtHtml("ct")}<button id="cn">${T("現在")}</button><button id="cs">${T("儲存")}</button><button id="cr">${T("還原預設")}</button></div>
@@ -761,28 +770,36 @@ function renderFix() {
 // Name of the service that made each translation (the Worker records it as "_by"); older rows without it say "machine translation".
 const TR_BY = { deepl: "DeepL", gemini: "Gemini", "workers-ai": "Workers AI" };
 const WORKER = "https://ztmy-radio-worker.cozmoxjcapi.workers.dev";
-// After a radio update the maintainer's observer page works out the new running order from the switch silences and sends
-// it to the Worker. Until data.json is updated the site uses that list: known videos in the new order, new ones as
-// placeholders with their measured length. A list older than 3 days, or switched off by the observer, is ignored.
+// When the radio's list changes, the maintainer's observer page (or the /radio pause command) tells the Worker.
+// "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
+// playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
+// the site uses it (LIVE) until data.json carries it (data.json "list_confirmed" at or after the confirmation).
 async function loadLive() {
-  try {
-    const r = await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) }), j = await r.json();
-    if (!j || !j.active || !Array.isArray(j.list) || Date.now() - j.updated > 3 * 864e5) return;
-    const byId = new Map(RAW0.videos.map(v => [v.id, v])), vids = [];
-    for (const x of j.list) {
-      if (x.n != null) {   // a new video: the title and tracks the maintainer typed in the observer, else placeholders; cuts = its switch silences
-        const nm = Array.isArray(x.tracks) ? x.tracks : [], cuts = Array.isArray(x.cuts) && x.cuts.length ? x.cuts : [0], n = Math.max(nm.length, cuts.length, 1);
-        const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: cuts[k] ?? null } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: cuts[k] ?? null });
-        vids.push({ id: 900 + x.n, title: x.title || T("新影片 {n}（觀測中）", { n: x.n }), duration: x.len, radio_duration: x.len, live_new: true, tracks });
-      }
-      else if (byId.has(x.id)) vids.push(byId.get(x.id));
+  let j = null;
+  try { j = await (await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json(); }
+  catch (e) { return; }   // the Worker cannot be reached: keep what is in use (data.json at first)
+  const sig = JSON.stringify(j); if (sig === liveSig) return false; liveSig = sig;
+  RAW = RAW0; LIVE = null; PAUSE = null;
+  if (!j || !j.active) return true;
+  if (j.mode !== "confirmed") { PAUSE = { updated: j.updated, since: j.since || j.updated, facts: j.facts || {}, manual: !!j.manual }; return true; }   // also an older list without a mode
+  if (RAW0.list_confirmed && Date.parse(RAW0.list_confirmed) >= j.confirmed_at - 60000) return true;   // data.json already has this list
+  const byId = new Map(RAW0.videos.map(v => [v.id, v])), vids = [];
+  for (const x of j.list || []) {
+    if (x.n != null) {   // a new video: the title and tracks the maintainer typed, else placeholders; cuts = its switch silences
+      const nm = Array.isArray(x.tracks) ? x.tracks : [], cuts = Array.isArray(x.cuts) && x.cuts.length ? x.cuts : [0], n = Math.max(nm.length, cuts.length, 1);
+      const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: cuts[k] ?? null } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: cuts[k] ?? null });
+      vids.push({ id: 900 + x.n, title: x.title || T("新影片 {n}", { n: x.n }), duration: x.len, radio_duration: x.len, live_new: true, tracks });
     }
-    if (vids.length < 10) return;
-    const a = vids[j.anchor.index] || vids[0];
-    RAW = { ...RAW0, videos: vids, loop: vids.reduce((t, v) => t + (v.radio_duration || v.duration || 0), 0), anchor: { video_id: a.id, start: new Date(j.anchor.start).toISOString(), basis: "broadcast" } };
-    LIVE = { updated: j.updated, closed: j.closed, news: vids.filter(v => v.live_new).length };
-  } catch (e) { LIVE = null; }   // no list, or the Worker cannot be reached: data.json as published
+    else if (byId.has(x.id)) vids.push(byId.get(x.id));
+  }
+  if (vids.length < 10) return true;
+  const a = vids[j.anchor.index] || vids[0];
+  RAW = { ...RAW0, videos: vids, loop: vids.reduce((t, v) => t + (v.radio_duration || v.duration || 0), 0), anchor: { video_id: a.id, start: new Date(j.anchor.start).toISOString(), basis: "broadcast" } };
+  LIVE = { confirmed_at: j.confirmed_at };
+  return true;
 }
+// What the paused site says instead of a schedule
+const pauseNote = () => `<div class="now paused"><b>${T("播放清單變動中，確認前不顯示正在播什麼。")}</b><p class="mute">${T("可以按上面的「收看電台」直接看直播。")}</p></div>`;
 let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
 async function renderOwner() {
   const box = $("owner");
@@ -812,7 +829,7 @@ async function renderOwner() {
   if (ownerJump && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
 // "Playing then" under each message: shown to visitors only when data.json has "show_playing": true; edit mode always shows it, to check it before turning it on
-const showPlaying = () => EDIT || (RAW && RAW.show_playing === true);
+const showPlaying = () => !PAUSE && (EDIT || (RAW && RAW.show_playing === true));
 let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_trall") === "1"; } catch (e) { return false; } })();
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
@@ -836,7 +853,11 @@ function init() {
 }
 /* ===== Notices (yellow box) and footer disclaimers ===== */
 function renderBanner() {
-  const live = LIVE ? `<div class="banner">${T("電台剛更新了播放清單，時刻表目前依觀測即時推算（{t} 更新）{c}。新影片暫時顯示為「新影片 N」，名稱確認後會補上。", { t: fmt(LIVE.updated), c: LIVE.closed ? "" : T("，還沒聽完一整圈，後半段暫用舊清單") })}</div>` : "";
+  let live = "";
+  if (PAUSE) { const f = PAUSE.facts, got = [f.news ? T("新增 {n} 支新影片", { n: f.news }) : "", f.reorder ? T("順序有調整") : ""].filter(Boolean);
+    live = `<div class="banner">${PAUSE.manual && !got.length ? T("電台公告了播放清單更新，確認前暫停顯示時刻表。")
+      : T("電台的播放清單有變動，正在觀測中（最後更新 {t}）。{f}聽完一整圈、確認後會恢復時刻表。", { t: fmt(PAUSE.updated), f: got.length ? T("目前已確認：{x}。", { x: got.join(T("、")) }) : "" })}</div>`; }
+  else if (LIVE) live = `<div class="banner">${T("電台更新了播放清單，目前顯示的是 {d} 確認後的新清單。", { d: fmt(LIVE.confirmed_at) })}</div>`;
   if (!EDIT) { $("banner").innerHTML = live; return; }   // the other notices are for the maintainer; visitors cannot do anything about them
   const ids = a => a.slice(0, 12).map(v => "#" + v.id).join(T("、")) + (a.length > 12 ? `…(${a.length})` : ""), out = [];
   const est = D.videos.filter(v => v.est), noTs = D.videos.filter(v => v.tracks.length > 1 && v.tracks.some(t => t.start == null));
@@ -1035,6 +1056,7 @@ async function main() {
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   await loadLang(wantLang());
   await loadLive();
+  setInterval(async () => { if (await loadLive()) init(); }, 5 * 60e3);   // the list may change (or be confirmed) while the page is open
   applyLang();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {

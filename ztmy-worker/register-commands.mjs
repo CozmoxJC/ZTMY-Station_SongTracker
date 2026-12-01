@@ -1,4 +1,4 @@
-// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook, /remind) with Discord. Run once (and again only if you change the command):
+// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook, /remind, /radio) with Discord. Run once (and again only if you change the command):
 //   PowerShell:  $env:DISCORD_TOKEN="your bot token"; node register-commands.mjs
 // The token is read from the environment so it never ends up in a file.
 const APP_ID = "1574418270784590005";
@@ -104,6 +104,20 @@ const commands = [
         description_localizations: loc("移除 Webhook", "移除 Webhook", "Webhook を削除", "웹후크 삭제"),
         options: [{ name: "id", description: "The webhook ID shown by /webhook list", type: 3, required: true,
           description_localizations: loc("用 /webhook list 查到的 ID", "用 /webhook list 查到的 ID", "/webhook list で表示される ID", "/webhook list에 나오는 ID") }] },
+    ],
+  },
+  {
+    name: "radio",
+    description: "Pause or resume the website's schedule while the radio's list is changing (bot owner only)",
+    description_localizations: loc("電台清單變動時，暫停或恢復網站的時刻表（限 Bot 擁有者）", "电台列表变动时，暂停或恢复网站的时刻表（限 Bot 拥有者）", "ラジオの曲順が変わる間、サイトの時刻表を止める／戻す（Bot オーナー専用）", "라디오 목록이 바뀌는 동안 사이트 시간표를 멈추거나 되돌리기 (Bot 소유자 전용)"),
+    default_member_permissions: "0", contexts: [0, 1],
+    options: [
+      { name: "pause", description: "Pause the schedule (the site says the list is being observed)", type: 1,
+        description_localizations: loc("暫停時刻表（網站顯示「觀測中」）", "暂停时刻表（网站显示“观测中”）", "時刻表を止める（サイトに「観測中」と表示）", "시간표 멈추기 (사이트에 '관측 중' 표시)") },
+      { name: "resume", description: "Back to the published schedule (data.json)", type: 1,
+        description_localizations: loc("恢復成 data.json 的時刻表", "恢复成 data.json 的时刻表", "data.json の時刻表に戻す", "data.json 시간표로 되돌리기") },
+      { name: "status", description: "What the site is showing now", type: 1,
+        description_localizations: loc("網站目前的狀態", "网站目前的状态", "サイトの現在の状態", "사이트의 현재 상태") },
     ],
   },
   {

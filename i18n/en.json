@@ -307,10 +307,15 @@
  "網站會自動扣掉直播延遲：預設 15 秒；打開這裡的播放器，會改用量到的實際延遲。只有用其他裝置收看、時間還是對不上時，才需要按上面的按鈕或「微調」。": "The page subtracts the live delay by itself: 15 s by default, or the delay measured by the player here once you open it. Only if you watch on another device and the times still do not match do you need the buttons above or \"Fine-tune\".",
  "（{s} 秒後）": "(in {s} s)",
  "新": "New",
- "新影片 {n}（觀測中）": "New video {n} (being identified)",
  "新影片 {n}": "New video {n}",
  "電台改版後新出現的影片，名稱還沒確認": "A video that appeared after the radio's update; its name is not confirmed yet",
- "電台剛更新了播放清單，時刻表目前依觀測即時推算（{t} 更新）{c}。新影片暫時顯示為「新影片 N」，名稱確認後會補上。": "The radio has just updated its playlist. The schedule is currently worked out live from observation (updated {t}){c}. New videos show as \"New video N\" until their names are confirmed.",
- "，還沒聽完一整圈，後半段暫用舊清單": "; a full loop has not been heard yet, so the rest still follows the old list",
- "第 {k} 段": "Part {k}"
+ "第 {k} 段": "Part {k}",
+ "播放清單變動中，確認前不顯示正在播什麼。": "The radio's playlist is changing. What's playing isn't shown until the new list is confirmed.",
+ "可以按上面的「收看電台」直接看直播。": "You can still watch the stream with “Watch the radio” above.",
+ "電台的播放清單有變動，正在觀測中（最後更新 {t}）。{f}聽完一整圈、確認後會恢復時刻表。": "The radio's playlist has changed and is being observed (last update {t}). {f}The schedule comes back once a full loop has been heard and confirmed.",
+ "目前已確認：{x}。": "Confirmed so far: {x}. ",
+ "新增 {n} 支新影片": "{n} new video(s) added",
+ "順序有調整": "the order has changed",
+ "電台公告了播放清單更新，確認前暫停顯示時刻表。": "The radio has announced a playlist update. The schedule is paused until the new list is confirmed.",
+ "電台更新了播放清單，目前顯示的是 {d} 確認後的新清單。": "The radio updated its playlist. This is the new list confirmed on {d}."
 }

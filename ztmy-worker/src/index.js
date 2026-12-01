@@ -576,17 +576,12 @@ async function observerApi(request, env, url) {
     return out({ ok: true });
   }
   if (url.pathname === "/observer/bye") { await setState(env, "obsBeat", "off"); return out({ ok: true }); }   // stopped on purpose: no alarm
-  if (url.pathname === "/observer/live") {   // the running order the observer has worked out after a radio update; the site uses it until data.json is updated
+  if (url.pathname === "/observer/live") {   // the radio's list is changing: the site pauses its schedule ("observing"), or uses the list the maintainer confirmed
     if (body.active === false) { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return out({ ok: true, active: false }); }
-    const str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
-    const list = Array.isArray(body.list) ? body.list.slice(0, 300).map(x => x && x.n != null
-      ? { n: +x.n, len: +x.len, after: x.after ?? null, cuts: Array.isArray(x.cuts) ? x.cuts.slice(0, 60).map(Number).filter(c => c >= 0) : [0],
-          title: str(x.title, 200), tracks: Array.isArray(x.tracks) ? x.tracks.slice(0, 60).map(t => str(t, 120)).filter(Boolean) : undefined }
-      : { id: +(x && x.id) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
-    if (!list.length || !body.anchor || !(+body.anchor.start > 0)) return out({ error: "list and anchor required" }, 400);
-    const live = { active: true, updated: now, closed: !!body.closed, loop_s: +body.loop_s || null, anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list, removed: Array.isArray(body.removed) ? body.removed.slice(0, 100).map(Number) : [] };
+    const live = await liveFromBody(body, now);
+    if (live.error) return out({ error: live.error }, 400);
     await setState(env, "liveList", JSON.stringify(live));
-    return out({ ok: true, entries: list.length });
+    return out({ ok: true, mode: live.mode, entries: (live.list || []).length });
   }
   if (url.pathname === "/observer/change") {
     const key = String(body.key || "").slice(0, 120);
@@ -596,7 +591,8 @@ async function observerApi(request, env, url) {
     const cands = body.new_len_s > 0 ? await matchUploads(env, +body.new_len_s).catch(e => { console.error("matchUploads", e); return []; }) : [];
     const text = changeText(body, cands, now);   // body.prelim = an early warning that is not confirmed yet: it goes to the DM only
     let issue = "";
-    if (env.GITHUB_TOKEN && !body.prelim) { try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
+    if (env.GITHUB_TOKEN && body.kind === "confirmed") {   // an Issue only for a list the maintainer confirmed; what the observer works out by itself is a DM only
+      try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
     await dm(env, text + (issue ? "\n" + issue : ""));
     return out({ ok: true, candidates: cands, issue });
   }
@@ -606,10 +602,40 @@ async function sameSecret(a, b) {   // constant-time comparison of two strings
   const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
   const u = new Uint8Array(x), v = new Uint8Array(y); let d = 0; for (let k = 0; k < u.length; k++) d |= u[k] ^ v[k]; return d === 0;
 }
-// The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift, after, before, delta_s, new_len_s, at, detail }
+// mode "observing": the observer saw the list change (facts = what is confirmed so far); the site shows no schedule.
+// mode "confirmed": the maintainer confirmed the new list; the site uses it until data.json carries it (list_confirmed).
+async function liveFromBody(body, now) {
+  const mode = body.mode === "confirmed" ? "confirmed" : "observing", num = v => Number.isFinite(+v) ? +v : null;
+  const f = body.facts || {}, facts = { news: Math.max(0, num(f.news) || 0), reorder: !!f.reorder, removed: Array.isArray(f.removed) ? f.removed.slice(0, 100).map(Number).filter(x => x > 0) : [], closed: !!f.closed };
+  const live = { active: true, mode, updated: now, since: num(body.since) || now, facts };
+  if (mode === "observing") return live;
+  const str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
+  const list = Array.isArray(body.list) ? body.list.slice(0, 300).map(x => x && x.n != null
+    ? { n: +x.n, len: +x.len, after: x.after ?? null, cuts: Array.isArray(x.cuts) ? x.cuts.slice(0, 60).map(Number).filter(c => c >= 0) : [0],
+        title: str(x.title, 200), tracks: Array.isArray(x.tracks) ? x.tracks.slice(0, 60).map(t => str(t, 120)).filter(Boolean) : undefined }
+    : { id: +(x && x.id) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
+  if (!list.length || !body.anchor || !(+body.anchor.start > 0)) return { error: "list and anchor required" };
+  return { ...live, confirmed_at: num(body.confirmed_at) || now, loop_s: num(body.loop_s), anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list };
+}
+// /radio pause | resume | status (bot owner only): pause the site's schedule from the phone after an official announcement,
+// before the observer page is running; resume returns the site to data.json.
+async function cmdRadio(env, i, L) {
+  if ((i.member?.user?.id || i.user?.id) !== env.NOTIFY_USER_ID) return tr_(L, "ownerOnly");
+  const sub = ((i.data.options || [])[0] || {}).name, now = Date.now();
+  const cur = JSON.parse((await getState(env, "liveList")) || '{"active":false}');
+  if (sub === "pause") { await setState(env, "liveList", JSON.stringify({ active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } }));
+    return "⏸ 網站已暫停顯示時刻表（顯示「播放清單有變動，觀測中」）。開觀測頁後它會接手；要恢復用 `/radio resume`。"; }
+  if (sub === "resume") { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return "▶ 網站已恢復，改用 data.json 的時刻表。"; }
+  const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
+  if (!cur.active) return "目前網站正常使用 data.json 的時刻表。";
+  if (cur.mode === "confirmed") return `網站正在用你確認的新清單（確認於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。data.json 更新後會自動改回。`;
+  const f = cur.facts || {};
+  return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。`;
+}
+// The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift|summary|mismatch|confirmed, after, before, delta_s, new_len_s, at, detail }
 function changeText(b, cands, now) {
-  const kind = { insert: "插入新影片", remove: "移除影片", order: "順序改變", shift: "時刻表整段偏移", summary: "新清單繞完一圈" }[b.kind] || String(b.kind || "未知");
-  const lines = [b.kind === "summary" ? "📻 **電台新清單整理**（觀測頁回報）" : "📻 **電台內容可能變了**（觀測頁回報）", `類型：${kind}`];
+  const kind = { insert: "插入新影片", remove: "移除影片", order: "順序改變", shift: "時刻表整段偏移", summary: "新清單繞完一圈（請確認）", mismatch: "與時刻表不符", confirmed: "新清單已確認" }[b.kind] || String(b.kind || "未知");
+  const lines = [b.kind === "confirmed" ? "✅ **電台新清單已確認**（你在觀測頁按了確認）" : b.kind === "summary" ? "📻 **電台新清單整理**（觀測頁回報）" : b.prelim ? "📻 **電台內容可能變了**（觀測頁初步回報）" : "📻 **電台內容變了**（觀測頁回報）", `類型：${kind}`];
   if (b.title) lines.push(String(b.title).slice(0, 200));
   if (b.after || b.before) lines.push(`位置：${b.after ? "#" + b.after + " 之後" : ""}${b.after && b.before ? "、" : ""}${b.before ? "#" + b.before + " 之前" : ""}`);
   if (b.delta_s) lines.push(`之後的影片全部${b.delta_s > 0 ? "延後" : "提早"} ${Math.abs(+b.delta_s).toFixed(1)} 秒`);
@@ -672,6 +698,7 @@ async function interactions(request, env) {
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
       case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
       case "webhook": return quiet(await cmdWebhook(env, i, L));
+      case "radio": return quiet(await cmdRadio(env, i, L));
       case "remind": return quiet(await cmdRemind(env, i, L));
       default: return reply(tr_(L, "unknown"));
     }
