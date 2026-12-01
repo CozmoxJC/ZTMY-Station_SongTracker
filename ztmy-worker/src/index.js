@@ -580,6 +580,7 @@ async function observerApi(request, env, url) {
     if (body.active === false) { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return out({ ok: true, active: false }); }
     const live = await liveFromBody(body, now);
     if (live.error) return out({ error: live.error }, 400);
+    if (live.mode === "observing") { const cur = JSON.parse((await getState(env, "liveList")) || "{}"); if (cur.active && cur.mode === "confirmed") return out({ ok: true, kept: "confirmed" }); }   // confirmed from Discord: the observer follows
     await setState(env, "liveList", JSON.stringify(live));
     return out({ ok: true, mode: live.mode, entries: (live.list || []).length });
   }
@@ -608,28 +609,45 @@ async function liveFromBody(body, now) {
   const mode = body.mode === "confirmed" ? "confirmed" : "observing", num = v => Number.isFinite(+v) ? +v : null;
   const f = body.facts || {}, facts = { news: Math.max(0, num(f.news) || 0), reorder: !!f.reorder, removed: Array.isArray(f.removed) ? f.removed.slice(0, 100).map(Number).filter(x => x > 0) : [], closed: !!f.closed };
   const live = { active: true, mode, updated: now, since: num(body.since) || now, facts };
-  if (mode === "observing") return live;
-  const str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
+  if (mode === "observing") {   // after a full loop the observer adds the list it would confirm, for /radio confirm from the phone
+    if (body.pending) { const p = listFromBody(body.pending); if (!p.error) live.pending = { ...p, sheet: typeof body.pending.sheet === "string" ? body.pending.sheet.slice(0, 1800) : "" }; }
+    return live;
+  }
+  const p = listFromBody(body); if (p.error) return p;
+  return { ...live, confirmed_at: num(body.confirmed_at) || now, ...p };
+}
+function listFromBody(body) {
+  const num = v => Number.isFinite(+v) ? +v : null, str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
   const list = Array.isArray(body.list) ? body.list.slice(0, 300).map(x => x && x.n != null
     ? { n: +x.n, len: +x.len, after: x.after ?? null, cuts: Array.isArray(x.cuts) ? x.cuts.slice(0, 60).map(Number).filter(c => c >= 0) : [0],
         title: str(x.title, 200), tracks: Array.isArray(x.tracks) ? x.tracks.slice(0, 60).map(t => str(t, 120)).filter(Boolean) : undefined }
     : { id: +(x && x.id) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
   if (!list.length || !body.anchor || !(+body.anchor.start > 0)) return { error: "list and anchor required" };
-  return { ...live, confirmed_at: num(body.confirmed_at) || now, loop_s: num(body.loop_s), anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list };
+  return { loop_s: num(body.loop_s), anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list };
 }
-// /radio pause | resume | status (bot owner only): pause the site's schedule from the phone after an official announcement,
-// before the observer page is running; resume returns the site to data.json.
+// /radio pause | resume | status | confirm (bot owner only): pause the site's schedule from the phone after an official
+// announcement, before the observer page is running; resume returns the site to data.json; confirm applies the list the
+// observer worked out after a full loop (its confirmation sheet came by DM), when the maintainer is away from the computer.
 async function cmdRadio(env, i, L) {
   if ((i.member?.user?.id || i.user?.id) !== env.NOTIFY_USER_ID) return tr_(L, "ownerOnly");
   const sub = ((i.data.options || [])[0] || {}).name, now = Date.now();
   const cur = JSON.parse((await getState(env, "liveList")) || '{"active":false}');
   if (sub === "pause") { await setState(env, "liveList", JSON.stringify({ active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } }));
     return "⏸ 網站已暫停顯示時刻表（顯示「播放清單有變動，觀測中」）。開觀測頁後它會接手；要恢復用 `/radio resume`。"; }
+  if (sub === "confirm") {
+    if (!cur.active || cur.mode === "confirmed") return cur.mode === "confirmed" ? "新清單已經確認過了。" : "現在沒有待確認的新清單。";
+    if (!cur.pending) return "還沒有待確認的新清單：要等觀測頁聽完一整圈。";
+    const { pending, ...rest } = cur, live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list: pending.list };
+    await setState(env, "liveList", JSON.stringify(live));
+    let issue = ""; if (env.GITHUB_TOKEN) { try { issue = await openIssue(env, `Radio change: 新清單已確認：${pending.list.length} 支`, "✅ **電台新清單已確認**（在 Discord 用 /radio confirm 確認）\n" + pending.sheet); } catch (e) { console.error("issue", e); } }
+    return `✅ 已確認新清單（${pending.list.length} 支）：網站恢復顯示時刻表。新的 data.json 回到電腦前從觀測頁的確認單下載。${issue ? "\n" + issue : ""}`;
+  }
   if (sub === "resume") { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return "▶ 網站已恢復，改用 data.json 的時刻表。"; }
   const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
   if (!cur.active) return "目前網站正常使用 data.json 的時刻表。";
   if (cur.mode === "confirmed") return `網站正在用你確認的新清單（確認於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。data.json 更新後會自動改回。`;
   const f = cur.facts || {};
+  if (cur.pending) return `新清單已繞完一圈，等你確認（${cur.pending.list.length} 支）：\n${cur.pending.sheet}\n沒問題就輸入 \`/radio confirm\`。`;
   return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。`;
 }
 // The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift|summary|mismatch|confirmed, after, before, delta_s, new_len_s, at, detail }

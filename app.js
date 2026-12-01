@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v55.1";
-const BUILD = "55.1";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v55.2";
+const BUILD = "55.2";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -363,7 +363,7 @@ const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.
 // "Now playing" tab
 // "Up next" tab: upcoming videos (with each track of multi-track videos and the expected time); the count is selectable, up to "All"
 function renderNext() {
-  if (PAUSE) { $("next").innerHTML = pauseNote(); return; }
+  if (PAUSE) { $("next").innerHTML = ""; return; }
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
   if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
@@ -433,7 +433,7 @@ function myRecords() {
 const recLine = (r, withTitle) => `<li>${r.ms ? `<span class="num mute">${fmt(r.ms)}</span> ` : ""}${withTitle ? `<b>#${r.vid} ${esc(((D.videos.find(v => v.id === r.vid) || {}).title) || "id " + r.vid)}</b><br>` : ""}${r.txt} <button data-a="${r.a}" ${r.attr}>${T("註銷")}</button></li>`;
 // "All tracks" tab: every video + my recorded times (cancellable)
 function renderList() {
-  if (PAUSE && !EDIT) { $("list").innerHTML = pauseNote(); return; }
+  if (PAUSE && !EDIT) { $("list").innerHTML = ""; return; }
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
   const vids = "<ul>" + D.videos.map(v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
     return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)} ${v.group ? '<span class="tag">' + esc(v.group) + "</span>" : ""}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></summary>
@@ -498,7 +498,7 @@ let songFilter = "all", showOther = false, songQ = "", selVid = null, browseOpen
 function songIndex() { return RADIO.songIndex(D, { seedKnown: true }); }
 // "Find a song" tab: the input is created only once (only the results below are updated afterwards), otherwise IME composition and the cursor position get interrupted
 function renderSongs() {
-  if (PAUSE) { $("songs").innerHTML = pauseNote(); return; }
+  if (PAUSE) { $("songs").innerHTML = ""; return; }
   if (!$("q")) {
     $("songs").innerHTML = '<input id="q" style="width:100%" autocomplete="off"><div id="songres"></div>';
     let comp = false;
@@ -587,7 +587,7 @@ function updateSongs() {
 }
 // "Calibrate" tab: reset the reference point (which video started at what time)
 function renderCal() {
-  if (PAUSE) { $("cal").innerHTML = pauseNote(); return; }
+  if (PAUSE) { $("cal").innerHTML = ""; return; }
   $("cal").innerHTML = `<p>${T("在電台剛切到某支影片的那一秒，選影片並填入當下時間（目前時區：{z}）。", { z: esc(tz) })}</p>
   <div class="bar"><select id="cv">${D.videos.map(v => `<option value="${v.id}" ${v.id === ANCHOR0.video_id ? "selected" : ""}>${onlyMark(v)}#${v.id} ${esc(v.title)}</option>`).join("")}</select>
   ${dtHtml("ct")}<button id="cn">${T("現在")}</button><button id="cs">${T("儲存")}</button><button id="cr">${T("還原預設")}</button></div>
@@ -786,8 +786,10 @@ async function loadLive() {
   const byId = new Map(RAW0.videos.map(v => [v.id, v])), vids = [];
   for (const x of j.list || []) {
     if (x.n != null) {   // a new video: the title and tracks the maintainer typed, else placeholders; cuts = its switch silences
-      const nm = Array.isArray(x.tracks) ? x.tracks : [], cuts = Array.isArray(x.cuts) && x.cuts.length ? x.cuts : [0], n = Math.max(nm.length, cuts.length, 1);
-      const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: cuts[k] ?? null } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: cuts[k] ?? null });
+      const nm = Array.isArray(x.tracks) ? x.tracks : [], cuts = Array.isArray(x.cuts) && x.cuts.length ? x.cuts : [0], n = nm.length || cuts.length || 1;
+      // the cuts are switch silences, not track starts: they are used as track starts only when there are as many of each
+      const st = k => !nm.length || nm.length === cuts.length ? cuts[k] ?? null : k === 0 ? 0 : null;
+      const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: st(k) } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: st(k) });
       vids.push({ id: 900 + x.n, title: x.title || T("新影片 {n}", { n: x.n }), duration: x.len, radio_duration: x.len, live_new: true, tracks });
     }
     else if (byId.has(x.id)) vids.push(byId.get(x.id));
@@ -798,8 +800,6 @@ async function loadLive() {
   LIVE = { confirmed_at: j.confirmed_at };
   return true;
 }
-// What the paused site says instead of a schedule
-const pauseNote = () => `<div class="now paused"><b>${T("播放清單變動中，確認前不顯示正在播什麼。")}</b><p class="mute">${T("可以按上面的「收看電台」直接看直播。")}</p></div>`;
 let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
 async function renderOwner() {
   const box = $("owner");

@@ -116,6 +116,8 @@ const commands = [
         description_localizations: loc("暫停時刻表（網站顯示「觀測中」）", "暂停时刻表（网站显示“观测中”）", "時刻表を止める（サイトに「観測中」と表示）", "시간표 멈추기 (사이트에 '관측 중' 표시)") },
       { name: "resume", description: "Back to the published schedule (data.json)", type: 1,
         description_localizations: loc("恢復成 data.json 的時刻表", "恢复成 data.json 的时刻表", "data.json の時刻表に戻す", "data.json 시간표로 되돌리기") },
+      { name: "confirm", description: "Apply the new list the observer worked out after a full loop", type: 1,
+        description_localizations: loc("套用觀測頁繞完一圈後整理的新清單", "套用观测页绕完一圈后整理的新列表", "観測ページが一周後にまとめた新しい曲順を適用", "관측 페이지가 한 바퀴 후 정리한 새 목록 적용") },
       { name: "status", description: "What the site is showing now", type: 1,
         description_localizations: loc("網站目前的狀態", "网站目前的状态", "サイトの現在の状態", "사이트의 현재 상태") },
     ],
