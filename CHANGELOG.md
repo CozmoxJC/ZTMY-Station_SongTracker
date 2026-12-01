@@ -3,6 +3,10 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v54.4
+- Edit mode: the buttons in "Edit data" no longer turn into numbers. Refreshing the page text (collapsing the "Now playing" card, changing the language or the time zone) wrote each element's `data-k` value into it as its label; the settings labels keep their translation key there, but the track buttons and the "All tracks" rows use `data-k` for the track number. The translation key now has its own attribute, `data-i18n`.
+- Edit mode: "Export data.json" now writes `data.json` as it was loaded plus only what was edited (track lists, track starts, lengths typed in by hand). It used to also replace the anchor with the last "this video just started" press (screen time, delay included) and every `duration` with the radio-measured length.
+
 ## v54.3
 - Edit mode: "Record now" on a track whose start is already known no longer re-anchors the whole schedule. It used to add a sync point, so a track start that was a few seconds off moved every video by that much; it now only corrects that track's start inside its video. A new "Shift whole video" button moves all of a video's segment starts together, for a video whose segments are all off by the same amount. On the local site (localhost:8000) each video also lists the quiet points the observer page heard in it, as candidate segment boundaries.
 - `_headers` (uploaded with the site) lets the local observer page read the live `data.json`.

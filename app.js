@@ -241,8 +241,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v54.3";
-const BUILD = "54.3";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v54.4";
+const BUILD = "54.4";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -885,12 +885,19 @@ function renderFoot() {   // the first line stays visible; the other notes fold 
 
 // Exports the current result as data.json (durations, track starts, total length) to overwrite the file in the project
 function exportData() {
-  const E = JSON.parse(JSON.stringify(D)); delete E.solveInfo; if (E.loopUsed) E.loop = E.loopUsed; delete E.loopUsed;
-  E.videos.forEach(v => { if (v.est) v.duration = null; delete v.est; delete v.solved; delete v.off; });
-  // Export what the page is actually using: the latest record (rolling re-anchor) if there is one, otherwise the calibrated/original anchor.
-  // (Before v43 only ANCHOR0 was written, so a calibration made by recording never reached other devices.)
-  const A = D.effAnchor || ANCHOR0;
-  E.anchor = { video_id: A.video_id, start: new Date(Date.parse(A.start)).toISOString() }; delete E.effAnchor;
+  // data.json exactly as it was loaded, plus only what was edited in "Edit data": track lists and track starts, and lengths typed
+  // in by hand (or derived from records for a video whose length data.json does not have). Not exported: the radio-measured
+  // lengths the page uses (data.json already has them in radio_duration) and the anchor. The anchor in data.json is broadcast
+  // time measured by the observer page; a press on this page is screen time, delay included, and used to replace it.
+  const E = JSON.parse(JSON.stringify(RAW)), P = getP();
+  E.videos.forEach(v => {
+    if (P.tr && P.tr[v.id]) v.tracks = JSON.parse(JSON.stringify(P.tr[v.id]));
+    v.tracks.forEach((t, k) => { const s = P.t && P.t[v.id + "." + k]; if (s != null) t.start = s; });
+    if (P.d && P.d[v.id] > 0) v.duration = P.d[v.id];
+    else if (P.d && P.d[v.id] === -1) v.duration = null;
+    else if (!(v.duration > 0)) { const cur = D.videos.find(x => x.id === v.id); if (cur && cur.solved) v.duration = cur.duration; }
+  });
+  if (P.loop) E.loop = P.loop;
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "application/json" })); a.download = "data.json"; a.click();
 }
 // What the page does on load: bind buttons, read data.json, start the per-second update and clock sync
@@ -915,11 +922,12 @@ function applyLang() {
     // Most visitors need nothing: the delay is taken off automatically. The buttons need someone who can hear the switch; fine-tune works without knowing the songs
     $("stk-hint").innerHTML = `<p>${esc(T("網站已自動扣掉直播延遲（打開這裡的播放器會量實際延遲），大多數時候不用自己對時。只有用其他裝置收看、時間還是差好幾秒時，才需要下面的工具。"))}</p><p>${esc(T("認得目前播的歌：在電台換影片的瞬間，卡片已經顯示新的那支，就按「剛換到這支」；卡片還停在上一支，就按「剛換到下一支」。多首歌的影片換歌時也能用。"))}</p><p>${esc(T("不熟歌單：用「微調」，＋讓卡片快一點、−讓卡片慢一點，調到和畫面一致為止。"))}</p>`;
   }
-  // Header buttons and the labels inside the settings panel (elements with data-k hold their original Chinese text as the key)
+  // Header buttons and the labels inside the settings panel (elements with data-i18n hold their original Chinese text as the key).
+  // Not data-k: that is the track index on the buttons of "Edit data" and the rows of "All tracks", which this used to overwrite.
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
   hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("時區／語言"), T("時區、語言、外觀、時間格式"));
-  document.querySelectorAll("[data-k]").forEach(e => e.textContent = T(e.dataset.k));
+  document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
   showClk();
 }
@@ -974,7 +982,7 @@ async function main() {
   addEventListener("scroll", floatBtns, { passive: true }); addEventListener("resize", floatBtns); setTimeout(floatBtns, 1000);
   tzSearchUi();
   // Settings panel (⚙ button): each select on its own labelled row; the clock-sync status stays at the bottom
-  const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-k="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
+  const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
   const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
