@@ -4,6 +4,8 @@
 > Format: what changed / why.
 
 ## v56
+- Correction (after the release): ten copies of the 『あかねさす頃』MV were in the old list. Seven were removed (old #3, #38, #42, #54, #56, #66, #69) and three stay, as the new #27, #37 and #65 (old #29, #40, #71); both loops heard a video of exactly that length at those three places. The first bullet below wrongly says six were removed and one stays. The README's full track list now shows the new numbers too.
+- Worker: no more GitHub Issues. Confirming a new list is a DM only; the change is recorded here and in the commit that updates `data.json`. The `GITHUB_TOKEN` secret is no longer used.
 - The radio's new list (confirmed on 2026-12-03 after two identical loops heard by observer page 4.1) is now in `data.json`, renumbered in play order: #1–#65, starting from the same #1. What changed on the radio: "ZUTOMAYO 8bit Vol.1" (43:13, radio only) was added after the old #41; six copies of the 『あかねさす頃』MV were removed (old #3, #38, #42, #54, #56, #66, #69; the one between the old #39 and #41 stays); the old #4 moved after the old #49 and the old #43 after the old #65. One loop is now 12:02:35 (was 11:44:04).
 - Every video keeps its earlier id as `old_id`; the removed ones are kept in `retired_videos` (with `old_id` only). Old → new: 1→1, 2→2, 5–37→3–35, 39–41→36–38, 8bit→39, 44–49→40–45, 4→46, 50–53→47–50, 55→51, 57–65→52–60, 43→61, 67–68→62–63, 70–71→64–65.
 - The browser moves everything it stored by video id to the new ids, once: your records (track starts, track lists, lengths, sync points, every undo step), the calibration and the quiet points. Records of removed videos are dropped; the records as they were are kept under `ztmy_patch_before_2026-12-02`.

@@ -13,7 +13,7 @@ A Cloudflare Worker (with a D1 database) that runs next to the static site:
   - **/remind add song: minutes: repeat:**, **/remind list**, **/remind remove id:**: a DM before a song plays (5 minutes by default, 1–120 with `minutes`), once or every time (at most 10 per person). Reminders are stored in D1 until they are sent or removed.
   The schedule is calculated from the site's public `data.json` with the same maths as the site (`src/radio.js`).
 - `GET /api/owner-messages` and the other read-only endpoints below: public JSON.
-- `POST /observer/beat | change | bye`: for the maintainer's own observer page only (it must send the `OBSERVER_TOKEN` secret). A reported change of the radio's content becomes a Discord DM and, if `GITHUB_TOKEN` is set, a GitHub issue; if the heartbeat stops for 2 hours, the maintainer gets a DM.
+- `POST /observer/beat | change | bye`: for the maintainer's own observer page only (it must send the `OBSERVER_TOKEN` secret). A reported change of the radio's content becomes a Discord DM; if the heartbeat stops for 2 hours, the maintainer gets a DM.
 
 Setup and deployment: see the steps in the project notes. Secrets are set with `npx wrangler secret put` and are never committed.
 

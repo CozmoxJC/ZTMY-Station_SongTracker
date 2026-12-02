@@ -10,11 +10,11 @@
 //  5. Discord /subscribe and /unsubscribe: a server channel gets each owner message too (in the language chosen there).
 //  6. Discord /webhook (bot owner only): the same, for a server that does not want the bot, through a webhook URL it gives.
 //  7. Discord /remind: a DM a few minutes before a chosen song plays (once, or every time).
-//  8. POST /observer/...: the maintainer's own observer page reports that the radio's content changed (DM + GitHub
-//     issue) and sends a heartbeat; no heartbeat for 2 hours = a DM saying the observer stopped.
+//  8. POST /observer/...: the maintainer's own observer page reports that the radio's content changed (a DM) and sends a
+//     heartbeat; no heartbeat for 2 hours = a DM saying the observer stopped.
 //
 // Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional),
-// OBSERVER_TOKEN (the password the observer page sends), GITHUB_TOKEN (optional: fine-grained, Issues read/write on this repo only)
+// OBSERVER_TOKEN (the password the observer page sends)
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
@@ -559,7 +559,6 @@ async function userDm(env, userId, content) {   // a DM channel per user, rememb
 // ============================================================================================
 // Observer: the maintainer's local observer page reports radio changes and a heartbeat
 // ============================================================================================
-const REPO = "CozmoxJC/ZTMY-Station_SongTracker";
 const OBSERVER_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"];
 const OBSERVER_SILENT_MS = 2 * 3600e3;   // no heartbeat for this long = tell the maintainer the observer stopped
 async function observerApi(request, env, url) {
@@ -591,11 +590,8 @@ async function observerApi(request, env, url) {
     await setState(env, "chg:" + key, String(now));
     const cands = body.new_len_s > 0 ? await matchUploads(env, +body.new_len_s).catch(e => { console.error("matchUploads", e); return []; }) : [];
     const text = changeText(body, cands, now);   // body.prelim = an early warning that is not confirmed yet: it goes to the DM only
-    let issue = "";
-    if (env.GITHUB_TOKEN && body.kind === "confirmed") {   // an Issue only for a list the maintainer confirmed; what the observer works out by itself is a DM only
-      try { issue = await openIssue(env, "Radio change: " + String(body.title || body.kind || "unknown").slice(0, 80), text); } catch (e) { console.error("issue", e); issue = "（開 Issue 失敗，請看 wrangler tail）"; } }
-    await dm(env, text + (issue ? "\n" + issue : ""));
-    return out({ ok: true, candidates: cands, issue });
+    await dm(env, text);   // a DM only: confirmed changes are recorded in CHANGELOG.md and the commit that updates data.json
+    return out({ ok: true, candidates: cands });
   }
   return out({ error: "not found" }, 404);
 }
@@ -639,8 +635,7 @@ async function cmdRadio(env, i, L) {
     if (!cur.pending) return "還沒有待確認的新清單：要等觀測頁聽完一整圈。";
     const { pending, ...rest } = cur, live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list: pending.list };
     await setState(env, "liveList", JSON.stringify(live));
-    let issue = ""; if (env.GITHUB_TOKEN) { try { issue = await openIssue(env, `Radio change: 新清單已確認：${pending.list.length} 支`, "✅ **電台新清單已確認**（在 Discord 用 /radio confirm 確認）\n" + pending.sheet); } catch (e) { console.error("issue", e); } }
-    return `✅ 已確認新清單（${pending.list.length} 支）：網站恢復顯示時刻表。新的 data.json 回到電腦前從觀測頁的確認單下載。${issue ? "\n" + issue : ""}`;
+    return `✅ 已確認新清單（${pending.list.length} 支）：網站恢復顯示時刻表。新的 data.json 回到電腦前從觀測頁的確認單下載。`;
   }
   if (sub === "resume") { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return "▶ 網站已恢復，改用 data.json 的時刻表。"; }
   const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
@@ -673,11 +668,6 @@ async function matchUploads(env, lenS) {
   const sec = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d) || []; return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); };
   return vids.map(v => ({ id: v.id, title: v.snippet.title, len: sec(v.contentDetails.duration) })).filter(v => Math.abs(v.len - 0.5 - lenS) <= 3)
     .sort((a, b) => Math.abs(a.len - lenS) - Math.abs(b.len - lenS)).slice(0, 3);
-}
-async function openIssue(env, title, body) {
-  const r = await fetch(`https://api.github.com/repos/${REPO}/issues`, { method: "POST", headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": "ztmy-radio-worker", "Content-Type": "application/json" }, body: JSON.stringify({ title, body }) });
-  if (!r.ok) throw new Error("github " + r.status + " " + (await r.text()).slice(0, 200));
-  return (await r.json()).html_url;
 }
 // Every minute: tell the maintainer once if the observer has gone quiet (unless it said goodbye)
 async function observerWatch(env) {
