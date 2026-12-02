@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   id TEXT PRIMARY KEY,          -- YouTube message id, so the same message is never stored twice
   published_at TEXT NOT NULL,   -- ISO time from YouTube
   author TEXT,                  -- display name
+  avatar TEXT,                  -- the author's profile image URL as YouTube gives it (shown on the site, never downloaded)
   text TEXT NOT NULL,           -- original message
   tr TEXT,                      -- translations as JSON: {"zh-TW": "...", "en": "...", ...}; {} = nothing to translate
   tr_tries INTEGER DEFAULT 0,   -- failed translation attempts (retried each minute, up to 10)
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   created_at INTEGER NOT NULL   -- when we stored it (ms)
 );
 CREATE INDEX IF NOT EXISTS idx_owner_published ON owner_messages (published_at);
+-- Added in v57 (an existing database needs it once): ALTER TABLE owner_messages ADD COLUMN avatar TEXT;
 
 -- Anonymous "sync" reports from the website: how far a visitor had to shift the schedule.
 -- No IP, no account: a random id generated in the visitor's browser and a one-way, daily-changing network tag,

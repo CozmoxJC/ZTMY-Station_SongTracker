@@ -14,6 +14,8 @@ robocopy "%ROOT%\shared" "%OUT%\shared" /e /njh /njs /nfl /ndl >nul
 if errorlevel 8 (echo Could not copy shared & exit /b 1)
 robocopy "%ROOT%\i18n" "%OUT%\i18n" /e /njh /njs /nfl /ndl >nul
 if errorlevel 8 (echo Could not copy i18n & exit /b 1)
+robocopy "%ROOT%\lists" "%OUT%\lists" /e /njh /njs /nfl /ndl >nul
+if errorlevel 8 (echo Could not copy lists & exit /b 1)
 echo Uploading:
 dir /s /b "%OUT%"
 cd /d "%ROOT%\ztmy-worker"

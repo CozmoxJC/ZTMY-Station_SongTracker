@@ -1794,6 +1794,8 @@
  ],
  "short_warn_sec": 60,
  "fetched_at": "2026-11-19T11:56:03+00:00",
+ "list_since": "2026-12-01T15:18:27Z",
+ "previous_lists": [{ "file": "lists/before-2026-12-01.json", "until": "2026-12-01T10:53:29Z" }],
  "list_confirmed": "2026-12-02T16:33:28.741Z",
  "renumbered": "2026-12-02",
  "retired_videos": [

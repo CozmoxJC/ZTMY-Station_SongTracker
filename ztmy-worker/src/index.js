@@ -170,21 +170,22 @@ async function handleChatPage(env, data) {
   const owner = (data.items || []).filter(m => m.authorDetails && (m.authorDetails.isChatOwner || extra.has(m.authorDetails.channelId)) && m.snippet && m.snippet.displayMessage);
   for (const m of owner) {
     // INSERT OR IGNORE + the YouTube id as primary key: a message already stored is skipped (changes === 0).
-    const res = await env.DB.prepare("INSERT OR IGNORE INTO owner_messages (id, published_at, author, text, created_at) VALUES (?, ?, ?, ?, ?)")
-      .bind(m.id, m.snippet.publishedAt, m.authorDetails.displayName || "", m.snippet.displayMessage, Date.now()).run();
+    const res = await env.DB.prepare("INSERT OR IGNORE INTO owner_messages (id, published_at, author, avatar, text, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(m.id, m.snippet.publishedAt, m.authorDetails.displayName || "", m.authorDetails.profileImageUrl || null, m.snippet.displayMessage, Date.now()).run();
     if (!res.meta || !res.meta.changes) continue;
-    const text = m.snippet.displayMessage, at = m.snippet.publishedAt, who = m.authorDetails.displayName;
+    const text = m.snippet.displayMessage, at = m.snippet.publishedAt, who = m.authorDetails.displayName, av = m.authorDetails.profileImageUrl || "";
+    if (av) await setState(env, "ownerAvatar", av);   // for older rows stored before avatars were kept
     // The DM goes out first, with the original only; the translation is added to it a few seconds later
     // (or by retryTranslations() if every translator failed).
     const play = await playingThen(env, at);
-    const dmId = await dm(env, ownerMessageText(text, null, at, who) + play);
+    const dmId = await dm(env, ownerMessage(text, null, at, who, av, "zh-TW", play));
     await env.DB.prepare("UPDATE owner_messages SET dm_msg = ? WHERE id = ?").bind(dmId, m.id).run();
     const tr = needsTranslation(text) ? await translate(env, text) : {};   // {} = nothing to translate (emoji only)
     if (tr) {
       await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
-      if (tr["zh-TW"]) await run("editDm", () => editDm(env, dmId, ownerMessageText(text, tr, at, who) + play));
+      if (tr["zh-TW"]) await run("editDm", () => editDm(env, dmId, ownerMessage(text, tr, at, who, av, "zh-TW", play)));
     }
-    await run("broadcast", () => broadcast(env, m.id, text, tr, at, who));   // subscribed server channels
+    await run("broadcast", () => broadcast(env, m.id, text, tr, at, who, av));   // subscribed server channels
   }
   // Only the other viewers' messages are dropped here: they are never stored.
   if (data.nextPageToken) await setState(env, "pageToken", data.nextPageToken);
@@ -347,14 +348,15 @@ function needsTranslation(text) {
 // (1, 2, 5, 10, 20, 30 min, 1, 2, 4, 8, 12, 24 h after the message), and add the translation to the DM already sent.
 const RETRY_AFTER_MIN = [1, 2, 5, 10, 20, 30, 60, 120, 240, 480, 720, 1440];
 async function retryTranslations(env) {
-  const { results } = await env.DB.prepare("SELECT id, published_at, author, text, dm_msg, tr_tries, created_at FROM owner_messages WHERE tr IS NULL AND tr_tries < ? AND created_at > ? ORDER BY created_at LIMIT 10")
+  const { results } = await env.DB.prepare("SELECT id, published_at, author, avatar, text, dm_msg, tr_tries, created_at FROM owner_messages WHERE tr IS NULL AND tr_tries < ? AND created_at > ? ORDER BY created_at LIMIT 10")
     .bind(RETRY_AFTER_MIN.length, Date.now() - 2 * DAY).all();
   for (const m of results.filter(m => Date.now() - m.created_at >= RETRY_AFTER_MIN[m.tr_tries] * 60000).slice(0, 3)) {
     const tr = await translate(env, m.text);
     if (!tr) { await env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run(); continue; }
     await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
-    if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessageText(m.text, tr, m.published_at, m.author) + await playingThen(env, m.published_at));
-    await run("editPosts", () => editPosts(env, m.id, m.text, tr, m.published_at, m.author));
+    const av = m.avatar || await getState(env, "ownerAvatar") || "";
+    if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessage(m.text, tr, m.published_at, m.author, av, "zh-TW", await playingThen(env, m.published_at)));
+    await run("editPosts", () => editPosts(env, m.id, m.text, tr, m.published_at, m.author, av));
   }
 }
 
@@ -377,18 +379,20 @@ async function discord(env, path, body, method = "POST") {
 // Chat text is posted as typed, so "@everyone" or a role mention in it must never ping anyone
 const NO_PINGS = { parse: [] };
 const post = (env, ch, content) => discord(env, `/channels/${ch}/messages`, { content: content.slice(0, 2000), allowed_mentions: NO_PINGS });
+// body: a whole message ({ content, embeds, allowed_mentions }), e.g. from ownerMessage()
+const send = (env, ch, body) => discord(env, `/channels/${ch}/messages`, body);
 
-async function dm(env, content) {
+async function dm(env, body) {
   let ch = await getState(env, "dmChannel");
   if (!ch) {   // a DM channel with the user is created once and remembered
     ch = (await discord(env, "/users/@me/channels", { recipient_id: env.NOTIFY_USER_ID })).id;
     await setState(env, "dmChannel", ch);
   }
-  return (await post(env, ch, content)).id;   // message id, to edit it later
+  return (await (typeof body === "string" ? post(env, ch, body) : send(env, ch, body))).id;   // message id, to edit it later
 }
-async function editDm(env, messageId, content) {
+async function editDm(env, messageId, body) {
   const ch = await getState(env, "dmChannel");
-  if (ch) await discord(env, `/channels/${ch}/messages/${messageId}`, { content: content.slice(0, 2000) }, "PATCH");
+  if (ch) await discord(env, `/channels/${ch}/messages/${messageId}`, typeof body === "string" ? { content: body.slice(0, 2000) } : body, "PATCH");
 }
 
 // <t:unix:f> is a Discord timestamp: each reader sees it in their own time zone.
@@ -402,28 +406,34 @@ async function playingThen(env, publishedAt) {
   try {
     const c = locate(await loadRadio(env), Date.parse(publishedAt)), v = c.v, k = v.tracks.length > 1 ? c.track : null;
     const ms = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-    return `\n-# ♪ 推算當時播放：#${v.id} ${mdEsc(String((k && k.name) || v.title).slice(0, 80))}（${ms(c.within)} / ${ms(v.duration)}）`;
+    return `♪ 推算當時播放：#${v.id} ${String((k && k.name) || v.title).slice(0, 80)}（${ms(c.within)} / ${ms(v.duration)}）`;
   } catch (e) { return ""; }
 }
-function ownerMessageText(text, tr, publishedAt, author, lang = "zh-TW") {
-  const t = `<t:${Math.floor(Date.parse(publishedAt) / 1000)}:f>`;
-  const lines = [`-# 📢 ${mdEsc(author || "ACAね")}　${t}`, ...String(text).split("\n").filter(x => x.trim()).map(x => `### ${mdEsc(x)}`)];
+// An owner message as a Discord embed card, laid out like the YouTube chat: the avatar and the account name on top, the
+// original as the card text, the translation in a field below (behind a spoiler, so only the Japanese shows at first;
+// the translator's name in the field title), and the time as the card's timestamp (each reader sees their own time
+// zone). foot: an extra line under the card (the DM's "Playing then"). Nothing is drawn as an image.
+const okAvatar = u => /^https:\/\/[a-z0-9.-]+\.(ggpht|googleusercontent)\.com\//.test(u || "") ? u : undefined;
+function ownerEmbed(text, tr, publishedAt, author, avatar, lang = "zh-TW", foot = "") {
+  const e = { author: { name: String(author || "ACAね").slice(0, 256), icon_url: okAvatar(avatar) }, description: mdEsc(text).slice(0, 4000), color: 0x7fe0c8, timestamp: new Date(publishedAt).toISOString() };
   if (tr && tr[lang] && tr[lang] !== text) {
     const by = tr._by ? `（${TR_NAME[tr._by] || tr._by}）` : "";
-    String(tr[lang]).split("\n").forEach((x, k, a) => lines.push(`${k === 0 ? "🌐 " : ""}${x.trim() ? `||${mdEsc(x)}||` : ""}${k === a.length - 1 ? `　${by}` : ""}`));
+    e.fields = [{ name: `🌐${by}`, value: String(tr[lang]).split("\n").map(x => x.trim() ? `||${mdEsc(x)}||` : "").join("\n").slice(0, 1024) }];
   }
-  return lines.join("\n");
+  if (foot) e.footer = { text: foot.slice(0, 2048) };
+  return e;
 }
+const ownerMessage = (...a) => ({ content: "", embeds: [ownerEmbed(...a)], allowed_mentions: NO_PINGS });
 
 // ---- Server channels that subscribed with /subscribe ----
 // Discord answers 403 / 404 when the bot was removed, lost its permissions or the channel was deleted: that subscription
 // is then dropped, so it is not retried every minute. Other errors (Discord down, rate limit) leave it in place.
 const GONE = e => e && (e.status === 403 || e.status === 404);
-async function broadcast(env, msgId, text, tr, publishedAt, author) {
+async function broadcast(env, msgId, text, tr, publishedAt, author, avatar) {
   const { results } = await env.DB.prepare("SELECT channel_id, lang FROM subscriptions").all();
   for (const s of results) {
     try {
-      const p = await post(env, s.channel_id, ownerMessageText(text, tr, publishedAt, author, s.lang));
+      const p = await send(env, s.channel_id, ownerMessage(text, tr, publishedAt, author, avatar, s.lang));
       await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, s.channel_id, p.id, s.lang, Date.now()).run();
     } catch (e) {
       if (GONE(e)) { await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(s.channel_id).run(); console.log("subscription removed:", s.channel_id, e.message); }
@@ -433,7 +443,7 @@ async function broadcast(env, msgId, text, tr, publishedAt, author) {
   const hooks = (await env.DB.prepare("SELECT id, url, lang FROM webhooks").all()).results;
   for (const w of hooks) {
     try {
-      const p = await hookPost(w.url, ownerMessageText(text, tr, publishedAt, author, w.lang));
+      const p = await hookPost(w.url, ownerMessage(text, tr, publishedAt, author, avatar, w.lang));
       await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, "wh:" + w.id, p.id, w.lang, Date.now()).run();
     } catch (e) {
       if (e.status === 404 || e.status === 401) { await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(w.id).run(); console.log("webhook removed:", w.id, e.message); }   // deleted on their side
@@ -443,23 +453,24 @@ async function broadcast(env, msgId, text, tr, publishedAt, author) {
 }
 // Webhooks: a URL that lets anyone holding it post in one channel, so it is kept only in the database and never shown in full.
 // ?wait=true makes Discord return the message, whose id is needed to add a late translation.
-async function hookPost(url, content, method = "POST", messageId = "") {
+async function hookPost(url, body, method = "POST", messageId = "") {
+  if (typeof body === "string") body = { content: body.slice(0, 2000), allowed_mentions: NO_PINGS };
   const r = await fetch(messageId ? `${url}/messages/${messageId}` : `${url}?wait=true`, {
     method, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content: content.slice(0, 2000), allowed_mentions: NO_PINGS, ...(method === "POST" ? { username: "ZTMY Radio Bot" } : {}) }),
+    body: JSON.stringify({ ...body, ...(method === "POST" ? { username: "ZTMY Radio Bot" } : {}) }),
   });
   if (!r.ok) { const e = new Error(`webhook ${r.status}: ${(await r.text()).slice(0, 200)}`); e.status = r.status; throw e; }
   return r.json();
 }
 // A translation that arrived late is added to the messages already posted in those channels.
-async function editPosts(env, msgId, text, tr, publishedAt, author) {
+async function editPosts(env, msgId, text, tr, publishedAt, author, avatar) {
   const { results } = await env.DB.prepare("SELECT p.channel_id, p.discord_msg, p.lang, w.url FROM posts p LEFT JOIN webhooks w ON p.channel_id = 'wh:' || w.id WHERE p.msg_id = ?").bind(msgId).all();
   for (const p of results) {
     if (p.channel_id.startsWith("wh:")) {   // posted through a webhook: edit it through the same webhook
-      if (p.url) try { await hookPost(p.url, ownerMessageText(text, tr, publishedAt, author, p.lang), "PATCH", p.discord_msg); } catch (e) { console.error("webhook edit failed:", e.message); }
+      if (p.url) try { await hookPost(p.url, ownerMessage(text, tr, publishedAt, author, avatar, p.lang), "PATCH", p.discord_msg); } catch (e) { console.error("webhook edit failed:", e.message); }
       continue;
     }
-    try { await discord(env, `/channels/${p.channel_id}/messages/${p.discord_msg}`, { content: ownerMessageText(text, tr, publishedAt, author, p.lang).slice(0, 2000), allowed_mentions: NO_PINGS }, "PATCH"); }
+    try { await discord(env, `/channels/${p.channel_id}/messages/${p.discord_msg}`, ownerMessage(text, tr, publishedAt, author, avatar, p.lang), "PATCH"); }
     catch (e) { console.error("edit in", p.channel_id, "failed:", e.message); }
   }
 }
@@ -701,7 +712,9 @@ async function interactions(request, env) {
         const lang = opt("lang") || L;   // translation language: the option, otherwise the user's language
         const kw = String(opt("keyword") || "").trim();   // optional: only messages whose original or translation contains it
         const rows = (await recentOwnerMessages(env, 30, 5, kw)).reverse();   // the latest 5, shown oldest first like a chat
-        return reply(rows.length ? rows.map(m => ownerMessageText(m.text, m.tr, m.published_at, m.author, lang)).join("\n\n") : kw ? tr_(L, "noMatch", { q: mdEsc(kw) }) : tr_(L, "noOwner"));
+        if (!rows.length) return reply(kw ? tr_(L, "noMatch", { q: mdEsc(kw) }) : tr_(L, "noOwner"));
+        const av = await getState(env, "ownerAvatar") || "";
+        return json({ type: 4, data: { embeds: rows.map(m => ownerEmbed(m.text, m.tr, m.published_at, m.author, m.avatar || av, lang)), allowed_mentions: NO_PINGS } });
       }
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
       case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
@@ -736,7 +749,7 @@ async function recentOwnerMessages(env, days, limit, keyword = "") {
   // keyword: searched in the original and in every translation (stored as JSON text); % and _ are matched literally
   const like = keyword ? "%" + keyword.replace(/[\\%_]/g, c => "\\" + c) + "%" : null;
   const where = like ? " AND (text LIKE ? ESCAPE '\\' OR tr LIKE ? ESCAPE '\\')" : "";
-  const { results } = await env.DB.prepare(`SELECT id, published_at, author, text, tr FROM owner_messages WHERE published_at >= ?${where} ORDER BY published_at DESC LIMIT ?`)
+  const { results } = await env.DB.prepare(`SELECT id, published_at, author, avatar, text, tr FROM owner_messages WHERE published_at >= ?${where} ORDER BY published_at DESC LIMIT ?`)
     .bind(...(like ? [since, like, like, limit] : [since, limit])).all();
   return results.map(r => ({ ...r, tr: r.tr ? JSON.parse(r.tr) : null }));
 }

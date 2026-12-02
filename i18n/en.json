@@ -317,5 +317,6 @@
  "新增 {n} 支新影片": "{n} new video(s) added",
  "順序有調整": "the order has changed",
  "電台公告了播放清單更新，確認前暫停顯示時刻表。": "The radio has announced a playlist update. The schedule is paused until the new list is confirmed.",
- "電台更新了播放清單，目前顯示的是 {d} 確認後的新清單。": "The radio updated its playlist. This is the new list confirmed on {d}."
+ "電台更新了播放清單，目前顯示的是 {d} 確認後的新清單。": "The radio updated its playlist. This is the new list confirmed on {d}.",
+ "電台正在更新播放清單，無法推算": "the radio was changing its list; cannot be worked out"
 }

@@ -243,8 +243,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v56";
-const BUILD = "56";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v57";
+const BUILD = "57";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -826,6 +826,15 @@ async function loadLive() {
   LIVE = { confirmed_at: j.confirmed_at };
   return true;
 }
+// Earlier lists of the radio (data.json "previous_lists"), loaded only when an older chat message needs one:
+// file -> { R, until } (R in the shape shared/radio.js expects, as a visitor without records sees it), or null if it failed
+const prevLists = {};
+function loadPrevLists() {
+  const todo = (RAW.previous_lists || []).filter(p => !(p.file in prevLists));
+  if (!todo.length) return null;
+  todo.forEach(p => { prevLists[p.file] = undefined; });
+  return Promise.all(todo.map(async p => { try { const raw = await (await fetch(p.file + "?v=" + BUILD)).json(); prevLists[p.file] = { R: RADIO.prepare(raw), until: Date.parse(p.until) }; } catch (e) { prevLists[p.file] = null; } }));
+}
 let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
 async function renderOwner() {
   const box = $("owner");
@@ -839,14 +848,43 @@ async function renderOwner() {
   const rows = (ownerCache.rows || []).slice().sort((a, b) => Date.parse(a.published_at) - Date.parse(b.published_at));
   const day = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", weekday: "short" }).format(ms);
   const hm = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
-  // What the schedule says was playing at that moment (calculated, so it can be off by the stream delay)
-  const playing = ms => { if (!showPlaying() || !ready()) return ""; const L = locate(ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track;
-    return `<div class="oplay mute">♪ ${esc(T("當時播放"))}：#${v.id} ${s && s.name && RADIO.isSong(s) ? nm(s) : esc(v.title)}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`; };
+  // What the schedule says was playing at that moment (calculated, so it can be off by the stream delay), worked out with
+  // the list the radio was playing then: data.json "list_since" = when the current list started; before it, the list in
+  // "previous_lists" whose "until" is not passed yet. Between an old list's end and the next one's start the radio was
+  // changing its list: shown only where both lists give the same video at the same point (within 3 s), else "unknown".
+  const since = RAW.list_since ? Date.parse(RAW.list_since) : -Infinity;
+  if (showPlaying() && rows.some(m => Date.parse(m.published_at) < since)) { const need = loadPrevLists(); if (need) { need.then(() => { if (tab === "owner") renderOwner(); }); } }
+  const oldId = v => v.old_id ?? v.id, newOf = new Map(RAW.videos.map(v => [v.old_id ?? v.id, v]));
+  const playLine = (v, s, label) => `<div class="oplay mute">♪ ${esc(T("當時播放"))}：${label}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`;
+  // a track only when its start is known (fuzzy: a later track with no start may be playing), else the video title
+  const what = (v, s, L) => s && s.name && RADIO.isSong(s) && !L.fuzzy ? nm(s) : esc(v.title);
+  const atOld = (P, ms) => { const L = RADIO.locate(P.R, ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track, cur = newOf.get(v.id);   // old ids -> today's ids
+    return { L, v, s, label: (cur ? "#" + cur.id + " " : "") + what(v, s, L) }; };
+  const playing = ms => { if (!showPlaying() || !ready()) return "";
+    const cur = () => { const L = locate(ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track; return { L, v, s, label: "#" + v.id + " " + what(v, s, L) }; };
+    if (ms >= since) { const c = cur(); return playLine(c.v, c.s, c.label); }
+    const prev = (RAW.previous_lists || []).map(p => prevLists[p.file]);
+    if (prev.some(p => p === undefined)) return "";   // still loading
+    const P = prev.filter(Boolean).find(p => ms <= p.until);
+    if (P && ms <= P.until) return playLine(null, null, atOld(P, ms).label);
+    const last = prev.filter(Boolean).sort((x, y) => y.until - x.until)[0];
+    if (last && ms > last.until) {   // the list was changing: only where the old and the current list agree
+      const o = atOld(last, ms), c = cur();
+      if (o.v.id === oldId(c.v) && Math.abs(o.L.within - c.L.within) <= 3) return playLine(c.v, c.s, c.label);
+    }
+    return `<div class="oplay mute">♪ ${esc(T("當時播放"))}：${esc(T("電台正在更新播放清單，無法推算"))}</div>`; };
+  // Laid out like the YouTube chat: avatar, the account name in a pill, the message on the same line. The avatar is the
+  // URL YouTube gives with the message (only Google's image hosts are used); older rows without one borrow the latest one,
+  // and a letter in a circle shows when there is none or it does not load.
+  const okAv = u => typeof u === "string" && /^https:\/\/[a-z0-9.-]+\.(ggpht|googleusercontent)\.com\//.test(u) ? u : "";
+  const avLatest = okAv((rows.slice().reverse().find(m => okAv(m.avatar)) || {}).avatar);
+  const av = m => { const u = okAv(m.avatar) || avLatest, who = m.author || "ACAね";
+    return `<span class="oav" aria-hidden="true">${esc([...who.replace(/^@/, "")][0] || "A")}${u ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</span>`; };
   let last = "", n = 0;
   const msgs = rows.map(m => { const ms = Date.parse(m.published_at), d = day(ms), tr = m.tr && m.tr[LANG];
     const head = d !== last ? `<div class="oday"><span>${esc(d)}</span></div>` : ""; last = d;
     const trHtml = tr && tr !== m.text ? `<details class="otr" ${trAll ? "open" : ""}><summary>🌐 ${esc(T("翻譯"))}</summary><p>${esc(tr)} <span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span></p></details>` : "";
-    n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div><div class="obody"><p class="oja" lang="ja">${esc(m.text)}</p>${trHtml}${playing(ms)}</div></div>`; }).join("");
+    n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div>${av(m)}<div class="obody"><p class="oline"><span class="oname">${esc(m.author || "ACAね")}</span><span class="oja" lang="ja">${esc(m.text)}</span></p>${trHtml}${playing(ms)}</div></div>`; }).join("");
   box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${showPlaying() ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
     (ownerCache.error ? `<p class="mute">${T("暫時讀不到ACAね 的發言，請稍後再試。")}</p>`
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
