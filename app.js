@@ -9,6 +9,8 @@
  *   3. Functions starting with render: draw the data into each tab.
  *   4. init combines data.json + your records + calibration; main is what the page does on load.
  * Data: data.json (videos, tracks, durations). Your records live in the browser's localStorage: ztmy_patch (records), ztmy_anchor (calibration), ztmy_undo (undo history).
+ * When the radio's list changes, data.json may be renumbered in play order ("renumbered": date; each video keeps its earlier
+ * id as old_id): migrateIds() then moves everything stored by video id to the new ids, once per renumbering.
  * Idea: the radio loops in a fixed order. position = (now − reference time) mod loop length, then the cumulative video durations tell which video that is.
  */
 /* ===== core (pure functions, testable on their own) ===== */
@@ -241,8 +243,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v55.2";
-const BUILD = "55.2";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v56";
+const BUILD = "56";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -616,6 +618,30 @@ function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started 
     fixMsg = old != null ? T("✔ 已修正：「{n}」起點 {a} → {b}（只改這一首）", { n: vv.tracks[k].name || T("（未知）"), a: hms(old), b: hms(w) }) : T("✔ 已記錄：「{n}」起點 {t}", { n: vv.tracks[k].name || T("（未知）"), t: hms(w) });
   }
   toast(fixMsg); resetNudge(); setP(P); init();
+}
+// Records stored by video id follow a renumbered data.json: ztmy_patch (track starts P.t "id.k", track lists P.tr, lengths
+// P.d, sync points P.y), every undo step, the calibration anchor and the quiet points. Records of videos that left the list
+// are dropped; the patch as it was is kept under ztmy_patch_before_<date>. Done once per renumbering (ztmy_ids).
+function migrateIds(raw) {
+  const tag = raw && raw.renumbered; if (!tag) return;
+  try { if (localStorage.getItem("ztmy_ids") === tag) return; } catch (e) { return; }
+  const m = new Map(raw.videos.filter(v => v.old_id != null).map(v => [String(v.old_id), v.id])), to = id => m.get(String(id));
+  const byId = o => { const r = {}; for (const [id, x] of Object.entries(o || {})) { const n = to(id); if (n != null) r[n] = x; } return r; };
+  const patch = p => { if (!p || typeof p !== "object") return p; const q = { ...p };
+    if (p.t) { q.t = {}; for (const [key, sec] of Object.entries(p.t)) { const [id, k] = key.split("."), n = to(id); if (n != null) q.t[n + "." + k] = sec; } }
+    if (p.tr) q.tr = byId(p.tr); if (p.d) q.d = byId(p.d);
+    if (Array.isArray(p.y)) q.y = p.y.filter(y => to(y.v) != null).map(y => ({ ...y, v: to(y.v) }));
+    return q; };
+  try {
+    const before = localStorage.getItem("ztmy_patch");
+    if (before) { localStorage.setItem("ztmy_patch_before_" + tag, before); localStorage.setItem("ztmy_patch", JSON.stringify(patch(JSON.parse(before)))); }
+    const undo = JSON.parse(localStorage.getItem("ztmy_undo") || "[]");
+    if (undo.length) localStorage.setItem("ztmy_undo", JSON.stringify(undo.map(x => { try { return JSON.stringify(patch(JSON.parse(x))); } catch (e) { return x; } })));
+    const a = JSON.parse(localStorage.getItem("ztmy_anchor") || "null");
+    if (a && a.video_id != null) { const n = to(a.video_id); if (n != null) localStorage.setItem("ztmy_anchor", JSON.stringify({ ...a, video_id: n })); else localStorage.removeItem("ztmy_anchor"); }
+    const quiet = JSON.parse(localStorage.getItem("ztmy_quiet") || "null"); if (quiet) localStorage.setItem("ztmy_quiet", JSON.stringify(byId(quiet)));
+    localStorage.setItem("ztmy_ids", tag);
+  } catch (e) { console.warn("id migration", e); }
 }
 const getP = () => { try { return JSON.parse(localStorage.getItem("ztmy_patch")) || {}; } catch (e) { return {}; } };
 const getH = () => { try { return JSON.parse(localStorage.getItem("ztmy_undo")) || []; } catch (e) { return []; } };
@@ -1053,6 +1079,7 @@ async function main() {
     // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
     const cs = getComputedStyle(document.documentElement), sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });
   RAW0 = RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
+  migrateIds(RAW0);
   try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   await loadLang(wantLang());
   await loadLive();

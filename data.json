@@ -1,14 +1,15 @@
 {
  "show_playing": false,
  "anchor": {
-  "video_id": 1,
-  "start": "2026-11-27T21:52:36.674Z",
+  "video_id": 42,
+  "start": "2026-12-02T04:24:19.075Z",
   "basis": "broadcast"
  },
- "loop": 42243.6,
+ "loop": 43354.95,
  "videos": [
   {
    "id": 1,
+   "old_id": 1,
    "title": "『秒針を噛む』MV (ZUTOMAYO – Byoushinwo Kamu)",
    "group": null,
    "youtube_id": "GJI4Gv7NbmE",
@@ -25,6 +26,7 @@
   },
   {
    "id": 2,
+   "old_id": 2,
    "title": "【full】EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」",
    "group": null,
    "youtube_id": "xGs7efZUu1k",
@@ -155,102 +157,7 @@
   },
   {
    "id": 3,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
-   "tracks": [
-    {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
-     "start": 0
-    }
-   ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 212.15
-  },
-  {
-   "id": 4,
-   "title": "MTV Unplugged: ZUTOMAYO",
-   "group": null,
-   "youtube_id": null,
-   "duration": 3339,
-   "tracks": [
-    {
-     "name": "序（歩く）",
-     "song": null,
-     "kind": "other",
-     "start": 0
-    },
-    {
-     "name": "蹴っ飛ばした毛布",
-     "song": "蹴っ飛ばした毛布",
-     "start": 104
-    },
-    {
-     "name": "ばかじゃないのに",
-     "song": "ばかじゃないのに",
-     "start": 378
-    },
-    {
-     "name": "秒針を噛む",
-     "song": "秒針を噛む",
-     "start": 633
-    },
-    {
-     "name": "琥珀色の街、上海蟹の朝(Cover)",
-     "song": "琥珀色の街、上海蟹の朝",
-     "start": 956
-    },
-    {
-     "name": "出前ピザ",
-     "song": null,
-     "kind": "other",
-     "start": 1240
-    },
-    {
-     "name": "ろんりねす",
-     "song": "ろんりねす",
-     "start": 1414
-    },
-    {
-     "name": "間奏",
-     "song": null,
-     "kind": "other",
-     "start": 1620
-    },
-    {
-     "name": "マリンブルーの庭園",
-     "song": "マリンブルーの庭園",
-     "start": 1738
-    },
-    {
-     "name": "君がいて水になる",
-     "song": "君がいて水になる",
-     "start": 2038
-    },
-    {
-     "name": "脳裏上のクラッカー",
-     "song": "脳裏上のクラッカー",
-     "start": 2388
-    },
-    {
-     "name": "Dear. Mr「F」",
-     "song": "Dear. Mr「F」",
-     "start": 2685
-    },
-    {
-     "name": "お勉強しといてよ",
-     "song": "お勉強しといてよ",
-     "start": 3022
-    }
-   ],
-   "manual": true,
-   "radio_duration": 3335.43
-  },
-  {
-   "id": 5,
+   "old_id": 5,
    "title": "「ZOMBIE CRAB MEMORIES」ASIA TOURの思い出",
    "group": null,
    "youtube_id": "OKfqUXhRtJQ",
@@ -266,7 +173,8 @@
    "radio_duration": 389.1
   },
   {
-   "id": 6,
+   "id": 4,
+   "old_id": 6,
    "title": "『地球存在しない説』 (ZUTOMAYO - 地球存在しない説)（Audio Track）",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": null,
@@ -282,7 +190,8 @@
    "radio_duration": 66.8
   },
   {
-   "id": 7,
+   "id": 5,
+   "old_id": 7,
    "title": "『胸の煙』(from ｢ROAD GAME『テクノプア』~叢雲のつるぎ~｣) (ZUTOMAYO - One's Mind)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": null,
@@ -298,7 +207,8 @@
    "radio_duration": 336.28
   },
   {
-   "id": 8,
+   "id": 6,
+   "old_id": 8,
    "title": "『ハゼ馳せる果てるまで』MV",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "ElnxZtiBDvs",
@@ -314,7 +224,8 @@
    "radio_duration": 244.94
   },
   {
-   "id": 9,
+   "id": 7,
+   "old_id": 9,
    "title": "『秒針を噛む』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO - Byoushinwo Kamu",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "2Ux6BA8Jlr4",
@@ -330,7 +241,8 @@
    "radio_duration": 326.45
   },
   {
-   "id": 10,
+   "id": 8,
+   "old_id": 10,
    "title": "『TAIDADA』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - TAIDADA)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "ihZLtVsXEHs",
@@ -346,7 +258,8 @@
    "radio_duration": 253.46
   },
   {
-   "id": 11,
+   "id": 9,
+   "old_id": 11,
    "title": "『不死身の訓練』 (ZUTOMAYO - Learning How Not to Break)（Audio Track）",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "l1wiiEQdBx4",
@@ -362,7 +275,8 @@
    "radio_duration": 167.71
   },
   {
-   "id": 12,
+   "id": 10,
+   "old_id": 12,
    "title": "『海馬成長痛』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hippocompal Pain)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": null,
@@ -378,7 +292,8 @@
    "radio_duration": 295.17
   },
   {
-   "id": 13,
+   "id": 11,
+   "old_id": 13,
    "title": "『機械油』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」) ZUTOMAYO - Engine Oil",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "i8feIrHIO2k",
@@ -394,7 +309,8 @@
    "radio_duration": 272.42
   },
   {
-   "id": 14,
+   "id": 12,
+   "old_id": 14,
    "title": "『正しくなれない』MV（ZUTOMAYO – Can't Be Right）",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "258qUAI7rck",
@@ -410,7 +326,8 @@
    "radio_duration": 240.03
   },
   {
-   "id": 15,
+   "id": 13,
+   "old_id": 15,
    "title": "『サターン (ろんりー)』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」ZUTOMAYO - SATURN",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "FGGbV5o-btA",
@@ -426,7 +343,8 @@
    "radio_duration": 412.66
   },
   {
-   "id": 16,
+   "id": 14,
+   "old_id": 16,
    "title": "『MILABO』MV (ZUTOMAYO – MILABO)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "I88PrE-KUPk",
@@ -442,7 +360,8 @@
    "radio_duration": 266.94
   },
   {
-   "id": 17,
+   "id": 15,
+   "old_id": 17,
    "title": "『猫リセット』MV (ZUTOMAYO – Neko Reset)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "ZMk6yILqtcY",
@@ -459,7 +378,8 @@
    "radio_duration": 258.2
   },
   {
-   "id": 18,
+   "id": 16,
+   "old_id": 18,
    "title": "Reせんとくん 平城京召喚",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": null,
@@ -476,7 +396,8 @@
    "radio_duration": 183.86
   },
   {
-   "id": 19,
+   "id": 17,
+   "old_id": 19,
    "title": "【TVアニメOP】『ultra魂』MV (ZUTOMAYO – Ultra Soul)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "lpg5nhWapjU",
@@ -492,7 +413,8 @@
    "radio_duration": 84.08
   },
   {
-   "id": 20,
+   "id": 18,
+   "old_id": 20,
    "title": "【TVアニメOP】『ultra魂』MV (ZUTOMAYO – Ultra Soul)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "lpg5nhWapjU",
@@ -508,7 +430,8 @@
    "radio_duration": 84.17
   },
   {
-   "id": 21,
+   "id": 19,
+   "old_id": 21,
    "title": "『ミラーチューン』MV (ZUTOMAYO - MIRROR TUNE)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "5A27ckaEAfM",
@@ -525,7 +448,8 @@
    "radio_duration": 254.2
   },
   {
-   "id": 22,
+   "id": 20,
+   "old_id": 22,
    "title": "『イチジク煙』MV (ZUTOMAYO - Fig Smoke)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "4LDQXYTfWjA",
@@ -541,7 +465,8 @@
    "radio_duration": 240.84
   },
   {
-   "id": 23,
+   "id": 21,
+   "old_id": 23,
    "title": "『夏枯れ』Special Movie (ZUTOMAYO - Summer Slack)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "Nmemc-b6cdU",
@@ -557,7 +482,8 @@
    "radio_duration": 249.74
   },
   {
-   "id": 24,
+   "id": 22,
+   "old_id": 24,
    "title": "『綺羅キラー (feat. Mori Calliope)』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO - Kira Killer",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "HZK_9uWAqeo",
@@ -573,7 +499,8 @@
    "radio_duration": 258.93
   },
   {
-   "id": 25,
+   "id": 23,
+   "old_id": 25,
    "title": "『メディアノーチェ(百鬼夜行)』(from「坐・ZOMBIE CRAB LABO」) (ZUTOMAYO - Medianoche(Santa Compaña)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "YY1d-jglRJM",
@@ -589,7 +516,8 @@
    "radio_duration": 399.46
   },
   {
-   "id": 26,
+   "id": 24,
+   "old_id": 26,
    "title": "『あいつら全員同窓会』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO - Inside Joke",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "o2tonXY8lCY",
@@ -602,10 +530,11 @@
     }
    ],
    "yt_title": "【期間限定】ずっと真夜中でいいのに。『あいつら全員同窓会』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」) ZUTOMAYO – Inside Joke",
-   "radio_duration": 262.0
+   "radio_duration": 262
   },
   {
-   "id": 27,
+   "id": 25,
+   "old_id": 27,
    "title": "『暗く黒く（強）』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) （ZUTOMAYO - Darken (Strong)）",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "Al_9DytnKnY",
@@ -621,7 +550,8 @@
    "radio_duration": 498.65
   },
   {
-   "id": 28,
+   "id": 26,
+   "old_id": 28,
    "title": "『lowmotion algae』 (ZUTOMAYO - lowmotion algae)（Audio Track）",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "RHu1YnJvdDU",
@@ -637,7 +567,8 @@
    "radio_duration": 641.08
   },
   {
-   "id": 29,
+   "id": 27,
+   "old_id": 29,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "Z_k0hvdXYjM",
@@ -654,7 +585,8 @@
    "radio_duration": 211.76
   },
   {
-   "id": 30,
+   "id": 28,
+   "old_id": 30,
    "title": "【after movie】「文禍伝雷」奈良・平城京 2026.10.10-11",
    "group": "文禍伝雷 プレイリスト",
    "youtube_id": "p_IxpDAZQWA",
@@ -671,7 +603,8 @@
    "radio_duration": 235.81
   },
   {
-   "id": 31,
+   "id": 29,
+   "old_id": 31,
    "title": "ZUTOMAYO レア・グルーヴ集 (Rare Groove + Animation)",
    "group": null,
    "youtube_id": "lnkKlxEJUHk",
@@ -747,7 +680,8 @@
    "radio_duration": 576.37
   },
   {
-   "id": 32,
+   "id": 30,
+   "old_id": 32,
    "title": "『お勉強しといてよ』MV (ZUTOMAYO – STUDY ME)",
    "group": null,
    "youtube_id": "Atvsg_zogxo",
@@ -763,7 +697,8 @@
    "radio_duration": 288.35
   },
   {
-   "id": 33,
+   "id": 31,
+   "old_id": 33,
    "title": "『お勉強しといてよ』(from LIVE Blu-ray CLEANING LABO「温れ落ち度」)  ZUTOMAYO – STUDY ME",
    "group": null,
    "youtube_id": "_WQNWVZqw4Q",
@@ -779,7 +714,8 @@
    "radio_duration": 293.88
   },
   {
-   "id": 34,
+   "id": 32,
+   "old_id": 34,
    "title": "『残機』MV (ZUTOMAYO – Time Left)",
    "group": null,
    "youtube_id": "6OC92oxs4gA",
@@ -795,7 +731,8 @@
    "radio_duration": 233.35
   },
   {
-   "id": 35,
+   "id": 33,
+   "old_id": 35,
    "title": "『残機』(from ROAD GAME『テクノプア』~叢雲のつるぎ~) ZUTOMAYO – Time Left",
    "group": null,
    "youtube_id": "GNFjhvFnnDY",
@@ -811,7 +748,8 @@
    "radio_duration": 273.12
   },
   {
-   "id": 36,
+   "id": 34,
+   "old_id": 36,
    "title": "『正義』MV",
    "group": null,
    "youtube_id": "7kUbX4DoZoc",
@@ -827,7 +765,8 @@
    "radio_duration": 279.58
   },
   {
-   "id": 37,
+   "id": 35,
+   "old_id": 37,
    "title": "『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29)  ZUTOMAYO – Siegi",
    "group": null,
    "youtube_id": "toiX8Wio6fQ",
@@ -840,27 +779,11 @@
     }
    ],
    "yt_title": "【期間限定】ずっと真夜中でいいのに。『正義』(from やきやきヤンキーツアー＠東京ガーデンシアター2020.11.29) ZUTOMAYO - Seigi",
-   "radio_duration": 299.56
+   "radio_duration": 299.07
   },
   {
-   "id": 38,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
-   "tracks": [
-    {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
-     "start": 0
-    }
-   ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 211.43
-  },
-  {
-   "id": 39,
+   "id": 36,
+   "old_id": 39,
    "title": "【1 Hour Live Performance】 ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣",
    "group": null,
    "youtube_id": "Pudux9RKL9I",
@@ -935,7 +858,8 @@
    "radio_duration": 3523.64
   },
   {
-   "id": 40,
+   "id": 37,
+   "old_id": 40,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
@@ -952,7 +876,8 @@
    "radio_duration": 211.57
   },
   {
-   "id": 41,
+   "id": 38,
+   "old_id": 41,
    "title": "「オンラインライブ NIWA TO NIRA」",
    "group": null,
    "youtube_id": null,
@@ -1063,60 +988,73 @@
     }
    ],
    "manual": true,
-   "radio_duration": 4314.54
+   "radio_duration": 4315.76
   },
   {
-   "id": 42,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "id": 39,
+   "title": "ZUTOMAYO 8bit Vol.1",
+   "duration": 2593.04,
+   "radio_duration": 2593.04,
+   "radio_only": true,
+   "added": "2026-12-02",
    "tracks": [
     {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
+     "name": "正しくなれない",
+     "song": "正しくなれない",
      "start": 0
+    },
+    {
+     "name": "Ham",
+     "song": "Ham",
+     "start": null
+    },
+    {
+     "name": "お勉強しといてよ",
+     "song": "お勉強しといてよ",
+     "start": null
+    },
+    {
+     "name": "MILABO",
+     "song": "MILABO",
+     "start": null
+    },
+    {
+     "name": "暗く黒く",
+     "song": "暗く黒く",
+     "start": null
+    },
+    {
+     "name": "勘冴えて悔しいわ",
+     "song": "勘冴えて悔しいわ",
+     "start": null
+    },
+    {
+     "name": "秒針を噛む",
+     "song": "秒針を噛む",
+     "start": null
+    },
+    {
+     "name": "雲丹と栗",
+     "song": "雲丹と栗",
+     "start": null
+    },
+    {
+     "name": "脳裏上のクラッカー",
+     "song": "脳裏上のクラッカー",
+     "start": null
+    },
+    {
+     "name": "勘ぐれい",
+     "song": "勘ぐれい",
+     "start": null
     }
    ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 222.78
-  },
-  {
-   "id": 43,
-   "title": "『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies)",
-   "group": null,
    "youtube_id": null,
-   "duration": 723,
-   "tracks": [
-    {
-     "name": "序（入場）",
-     "song": null,
-     "kind": "other",
-     "start": 0
-    },
-    {
-     "name": "虚仮にしてくれ",
-     "song": "虚仮にしてくれ",
-     "start": 135
-    },
-    {
-     "name": "開会式",
-     "song": null,
-     "kind": "other",
-     "start": 384
-    },
-    {
-     "name": "嘘じゃない",
-     "song": "嘘じゃない",
-     "start": 489
-    }
-   ],
-   "manual": true,
-   "radio_duration": 717.17
+   "manual": true
   },
   {
-   "id": 44,
+   "id": 40,
+   "old_id": 44,
    "title": "『暗く黒く』MV（ZUTOMAYO – Darken）",
    "group": null,
    "youtube_id": "dcOwj-QE_ZE",
@@ -1132,7 +1070,8 @@
    "radio_duration": 258.1
   },
   {
-   "id": 45,
+   "id": 41,
+   "old_id": 45,
    "title": "『メディアノーチェ』MV (ZUTOMAYO - Medianoche)",
    "group": null,
    "youtube_id": "sBpITQ7oXxM",
@@ -1148,7 +1087,8 @@
    "radio_duration": 239.06
   },
   {
-   "id": 46,
+   "id": 42,
+   "old_id": 46,
    "title": "『TAIDADA』MV (ZUTOMAYO - TAIDADA)【ダンダダン MAD】",
    "group": null,
    "youtube_id": "IeyCdm9WwXM",
@@ -1164,7 +1104,8 @@
    "radio_duration": 225.84
   },
   {
-   "id": 47,
+   "id": 43,
+   "old_id": 47,
    "title": "『あいつら全員同窓会』MV (ZUTOMAYO - Inside Joke)",
    "group": null,
    "youtube_id": "ZUwaudw8ht0",
@@ -1180,7 +1121,8 @@
    "radio_duration": 255.87
   },
   {
-   "id": 48,
+   "id": 44,
+   "old_id": 48,
    "title": "『綺羅キラー (feat. Mori Calliope)』MV (ZUTOMAYO – Kira Killer)",
    "group": null,
    "youtube_id": "e5LaKxJVeVI",
@@ -1196,7 +1138,8 @@
    "radio_duration": 254.95
   },
   {
-   "id": 49,
+   "id": 45,
+   "old_id": 49,
    "title": "『海馬成長痛』MV (ZUTOMAYO – Hippocampal Pain)",
    "group": null,
    "youtube_id": "PLG2Uexyi9s",
@@ -1209,10 +1152,91 @@
     }
    ],
    "yt_title": "ずっと真夜中でいいのに。『海馬成長痛』MV (ZUTOMAYO – Hippocampal Pain)",
-   "radio_duration": 192.24
+   "radio_duration": 192.96
   },
   {
-   "id": 50,
+   "id": 46,
+   "old_id": 4,
+   "title": "MTV Unplugged: ZUTOMAYO",
+   "group": null,
+   "youtube_id": null,
+   "duration": 3339,
+   "tracks": [
+    {
+     "name": "序（歩く）",
+     "song": null,
+     "kind": "other",
+     "start": 0
+    },
+    {
+     "name": "蹴っ飛ばした毛布",
+     "song": "蹴っ飛ばした毛布",
+     "start": 104
+    },
+    {
+     "name": "ばかじゃないのに",
+     "song": "ばかじゃないのに",
+     "start": 378
+    },
+    {
+     "name": "秒針を噛む",
+     "song": "秒針を噛む",
+     "start": 633
+    },
+    {
+     "name": "琥珀色の街、上海蟹の朝(Cover)",
+     "song": "琥珀色の街、上海蟹の朝",
+     "start": 956
+    },
+    {
+     "name": "出前ピザ",
+     "song": null,
+     "kind": "other",
+     "start": 1240
+    },
+    {
+     "name": "ろんりねす",
+     "song": "ろんりねす",
+     "start": 1414
+    },
+    {
+     "name": "間奏",
+     "song": null,
+     "kind": "other",
+     "start": 1620
+    },
+    {
+     "name": "マリンブルーの庭園",
+     "song": "マリンブルーの庭園",
+     "start": 1738
+    },
+    {
+     "name": "君がいて水になる",
+     "song": "君がいて水になる",
+     "start": 2038
+    },
+    {
+     "name": "脳裏上のクラッカー",
+     "song": "脳裏上のクラッカー",
+     "start": 2388
+    },
+    {
+     "name": "Dear. Mr「F」",
+     "song": "Dear. Mr「F」",
+     "start": 2685
+    },
+    {
+     "name": "お勉強しといてよ",
+     "song": "お勉強しといてよ",
+     "start": 3022
+    }
+   ],
+   "manual": true,
+   "radio_duration": 3335.43
+  },
+  {
+   "id": 47,
+   "old_id": 50,
    "title": "『クズリ念(肯定)』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAY - KUZURI)",
    "group": null,
    "youtube_id": "vQDA4fUzNEk",
@@ -1228,7 +1252,8 @@
    "radio_duration": 294.6
   },
   {
-   "id": 51,
+   "id": 48,
+   "old_id": 51,
    "title": "『JK BOMBER』(from ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」ZUTOMAYO - JK BOMBER",
    "group": null,
    "youtube_id": "dLyx1tb5eSE",
@@ -1244,7 +1269,8 @@
    "radio_duration": 258.67
   },
   {
-   "id": 52,
+   "id": 49,
+   "old_id": 52,
    "title": "『マイノリティ脈絡』(from 本格中華喫茶・愛のペガサス ~羅武の香辛龍~) ZUTOMAYO - Minority Myakuraku",
    "group": null,
    "youtube_id": "tkUag9Hxv_w",
@@ -1260,7 +1286,8 @@
    "radio_duration": 315.03
   },
   {
-   "id": 53,
+   "id": 50,
+   "old_id": 53,
    "title": "ZTMY TV「Blues in the Closet」About Songwriting (Blues in the Closet) SUB/字幕",
    "group": null,
    "youtube_id": "23MKNbBizuo",
@@ -1277,24 +1304,8 @@
    "radio_duration": 362.46
   },
   {
-   "id": 54,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
-   "tracks": [
-    {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
-     "start": 0
-    }
-   ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 211.41
-  },
-  {
-   "id": 55,
+   "id": 51,
+   "old_id": 55,
    "title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢ROAD GAME『テクノプア』~叢雲のつるぎ~ (EDIT ver.)",
    "group": null,
    "youtube_id": "AeeykFh0mRA",
@@ -1398,24 +1409,8 @@
    "radio_duration": 5050.46
   },
   {
-   "id": 56,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
-   "tracks": [
-    {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
-     "start": 0
-    }
-   ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 211.73
-  },
-  {
-   "id": 57,
+   "id": 52,
+   "old_id": 57,
    "title": "『よもすがら』MV (ZUTOMAYO - yomosugara)",
    "group": null,
    "youtube_id": "rsjaFk0Z5es",
@@ -1428,10 +1423,11 @@
     }
    ],
    "yt_title": "ずっと真夜中でいいのに。『よもすがら』MV (ZUTOMAYO - yomosugara)",
-   "radio_duration": 218.93
+   "radio_duration": 218.31
   },
   {
-   "id": 58,
+   "id": 53,
+   "old_id": 58,
    "title": "『形』MV (ZUTOMAYO - Pain Give Form)",
    "group": null,
    "youtube_id": "6eFajRiOrpY",
@@ -1447,7 +1443,8 @@
    "radio_duration": 211.31
   },
   {
-   "id": 59,
+   "id": 54,
+   "old_id": 59,
    "title": "『クリームで会いにいけますか』MV (ZUTOMAYO - CREAM)",
    "group": null,
    "youtube_id": "JQ2913bVo30",
@@ -1463,7 +1460,8 @@
    "radio_duration": 240.41
   },
   {
-   "id": 60,
+   "id": 55,
+   "old_id": 60,
    "title": "『微熱魔』MV (ZUTOMAYO - Warmthaholic)",
    "group": null,
    "youtube_id": "plpVOHqh3lA",
@@ -1479,7 +1477,8 @@
    "radio_duration": 217.29
   },
   {
-   "id": 61,
+   "id": 56,
+   "old_id": 61,
    "title": "『シェードの埃は延長』MV (ZUTOMAYO - SHADE)",
    "group": null,
    "youtube_id": "zjEMFuj23B4",
@@ -1495,7 +1494,8 @@
    "radio_duration": 237.58
   },
   {
-   "id": 62,
+   "id": 57,
+   "old_id": 62,
    "title": "ZTMY TV「海馬成長痛」About Songwriting (Hippocampal Pain) SUB/字幕",
    "group": null,
    "youtube_id": "8Ptdz23O1JQ",
@@ -1512,7 +1512,8 @@
    "radio_duration": 414.35
   },
   {
-   "id": 63,
+   "id": 58,
+   "old_id": 63,
    "title": "『クズリ念』MV (ZUTOMAYO – KUZURI)",
    "group": null,
    "youtube_id": "ut889MZ9yNo",
@@ -1528,7 +1529,8 @@
    "radio_duration": 237.8
   },
   {
-   "id": 64,
+   "id": 59,
+   "old_id": 64,
    "title": "『嘘じゃない』MV (ZUTOMAYO – Truth In Lies)",
    "group": null,
    "youtube_id": "GfDXqY-V0EY",
@@ -1544,7 +1546,8 @@
    "radio_duration": 273.65
   },
   {
-   "id": 65,
+   "id": 60,
+   "old_id": 65,
    "title": "『サターン(Acoustic ver.)』Lyric Video",
    "group": null,
    "youtube_id": "ubrovjZUi64",
@@ -1557,27 +1560,45 @@
     }
    ],
    "yt_title": "ずっと真夜中でいいのに。『サターン(Acoustic ver.)』Lyric Video",
-   "radio_duration": 262.39
+   "radio_duration": 272.69
   },
   {
-   "id": 66,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "id": 61,
+   "old_id": 43,
+   "title": "『虚仮にしてくれ』『嘘じゃない』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - KOKE/Truth in lies)",
    "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
+   "youtube_id": null,
+   "duration": 723,
    "tracks": [
     {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
+     "name": "序（入場）",
+     "song": null,
+     "kind": "other",
      "start": 0
+    },
+    {
+     "name": "虚仮にしてくれ",
+     "song": "虚仮にしてくれ",
+     "start": 135
+    },
+    {
+     "name": "開会式",
+     "song": null,
+     "kind": "other",
+     "start": 384
+    },
+    {
+     "name": "嘘じゃない",
+     "song": "嘘じゃない",
+     "start": 489
     }
    ],
    "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 211.66
+   "radio_duration": 717.17
   },
   {
-   "id": 67,
+   "id": 62,
+   "old_id": 67,
    "title": "『勘ぐれい』『馴れ合いサーブ』(from 永遠深夜万博「名巧は愚なるが如し」) (ZUTOMAYO - Hunch Gray / Nareai Serve)",
    "group": null,
    "youtube_id": null,
@@ -1604,7 +1625,8 @@
    "radio_duration": 454.2
   },
   {
-   "id": 68,
+   "id": 63,
+   "old_id": 68,
    "title": "『Spotify “Go Stream” Live』 (ZUTOMAYO – Spotify “Go Stream” Live)",
    "group": null,
    "youtube_id": "gWX-RAwBctU",
@@ -1642,24 +1664,8 @@
    "radio_duration": 1077.46
   },
   {
-   "id": 69,
-   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "group": null,
-   "youtube_id": "Z_k0hvdXYjM",
-   "duration": 211,
-   "tracks": [
-    {
-     "name": "あかねさす頃",
-     "song": "あかねさす頃",
-     "start": 0
-    }
-   ],
-   "manual": true,
-   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
-   "radio_duration": 211.64
-  },
-  {
-   "id": 70,
+   "id": 64,
+   "old_id": 70,
    "title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ -｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』」(EDIT ver.)",
    "group": null,
    "youtube_id": "bzLHlxoEwL8",
@@ -1695,7 +1701,8 @@
    "radio_duration": 1740.27
   },
   {
-   "id": 71,
+   "id": 65,
+   "old_id": 71,
    "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "group": null,
    "youtube_id": "Z_k0hvdXYjM",
@@ -1787,9 +1794,127 @@
  ],
  "short_warn_sec": 60,
  "fetched_at": "2026-11-19T11:56:03+00:00",
- "effAnchor": {
-  "video_id": 18,
-  "start": "2026-11-22T16:22:14.459Z",
-  "press": 1795364534459.5
- }
+ "list_confirmed": "2026-12-02T16:33:28.741Z",
+ "renumbered": "2026-12-02",
+ "retired_videos": [
+  {
+   "old_id": 3,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 212.15
+  },
+  {
+   "old_id": 38,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.43
+  },
+  {
+   "old_id": 42,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 222.78
+  },
+  {
+   "old_id": 54,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.41
+  },
+  {
+   "old_id": 56,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.73
+  },
+  {
+   "old_id": 66,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.66
+  },
+  {
+   "old_id": 69,
+   "title": "『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "group": null,
+   "youtube_id": "Z_k0hvdXYjM",
+   "duration": 211,
+   "tracks": [
+    {
+     "name": "あかねさす頃",
+     "song": "あかねさす頃",
+     "start": 0
+    }
+   ],
+   "manual": true,
+   "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
+   "radio_duration": 211.64
+  }
+ ]
 }
