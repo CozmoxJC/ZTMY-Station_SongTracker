@@ -3,6 +3,9 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v57.1
+- ZUTOMAYO 8bit Vol.1 (#39): the track starts are filled in, worked out from the observer's records instead of by hand. The video is five blocks of two tracks: the four digital silences between blocks (at 7:52, 17:13, 25:28 and 34:24) were at the same place on all five plays heard (within 0.3 s); inside each block the start of the second track is the one quiet second in the fingerprints (4:02, 12:32, 21:23, 29:45, 38:52). The names follow the order already in `data.json`. The block starts are measured; the in-block starts are inferred, so they may be a second or two off.
+
 ## v57
 - "ACAね in chat" now looks like the YouTube live chat: the time, a round avatar, the account name in a pill, then the message on the same line (it wraps when long). Translations stay folded under the message, with "Show all translations" as before, and "Playing then" below them.
 - Worker: each stored message also keeps the author's profile image URL that YouTube sends with it (no extra API call), and `/api/owner-messages` returns it as `avatar`. The site shows the image from Google's servers and never downloads or stores it. Messages stored before this have no avatar and use the latest one; with none at all, a letter in a circle is shown. The D1 table needs the new column once: `ALTER TABLE owner_messages ADD COLUMN avatar TEXT;` (run it before deploying the Worker, or storing messages fails).
