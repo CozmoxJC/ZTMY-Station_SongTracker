@@ -243,8 +243,8 @@ async function doSync() {
   tick();
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v57.1";
-const BUILD = "57.1";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v58";
+const BUILD = "58";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -351,7 +351,7 @@ let fixSel = { v: "", k: "-1" }, fixMsg = "";
 const TZ_DEV = Intl.DateTimeFormat().resolvedOptions().timeZone;   // the device's own time zone ("Automatic")
 const tzOk = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return true; } catch (e) { return false; } };
 const tzPref = () => { try { const z = localStorage.getItem("ztmy_tz"); return z && tzOk(z) ? z : "auto"; } catch (e) { return "auto"; } };
-let RAW, RAW0, LIVE = null, PAUSE = null, liveSig = "", tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
+let RAW, RAW0, LIVE = null, PAUSE = null, FPNOW = null, liveSig = "", tz = tzPref() === "auto" ? TZ_DEV : tzPref(), tab = "next", isLive = true, qms = 0, selSong = null;
 const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 // Radio only = played only on the radio and not public on the YouTube channel (no youtube_id, or set "station_only": true by hand in data.json)
 const isOnly = RADIO.isOnly;
@@ -389,7 +389,8 @@ function renderStick() {
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
   st.classList.toggle("paused", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
-  if (PAUSE) { st.hidden = false; if ($("stk-card").dataset.p !== "1") { $("stk-card").dataset.p = "1"; $("stk-card").innerHTML = `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
+  if (PAUSE) { st.hidden = false; const fp = pausedNow(), key = fp ? fp.key : "1";
+    if ($("stk-card").dataset.p !== key) { $("stk-card").dataset.p = key; $("stk-card").innerHTML = fp ? fp.html : `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
     if (mb0) mb0.innerHTML = ""; document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px"); return; }
   delete $("stk-card").dataset.p;
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
@@ -797,6 +798,17 @@ function renderFix() {
 const TR_BY = { deepl: "DeepL", gemini: "Gemini", "workers-ai": "Workers AI" };
 const WORKER = "https://ztmy-radio-worker.cozmoxjcapi.workers.dev";
 // When the radio's list changes, the maintainer's observer page (or the /radio pause command) tells the Worker.
+// While paused: what audio fingerprinting on the observer says is playing (FPNOW from /api/live), moved on to this
+// visitor's screen (bt is broadcast time; the screen is DELAY_MS behind). Not the schedule: only the video and how far in.
+// -> { key, html } or null (nothing fresh, or past that video's end: the next one is still being recognised)
+function pausedNow() {
+  const n = FPNOW; if (!n || !n.bt) return null;
+  if (n.unknown) return { key: "fp?", html: `<div class="trk">${T("現在播的不在已知影片裡，可能是新影片。")}</div><div class="mute">${T("（電台的播放清單變動中；這是觀測頁用聲紋辨識聽到的）")}</div>` };
+  const v = RAW0.videos.find(x => x.id === n.id); if (!v) return null;
+  const dur = v.radio_duration || v.duration || 0, at = n.at + (Date.now() - DELAY_MS - n.bt) / 1000;
+  if (at < 0 || at > dur + 2) return null;
+  return { key: `fp${n.id}:${Math.floor(at)}`, html: `<div class="mute">${T("聲紋辨識：現在在播")}</div><div class="trk">#${v.id} ${esc(v.title)}</div><div class="mute">${hms(at)} / ${hms(dur)}　${T("（電台的播放清單變動中，確認前不顯示時刻表）")}</div>` };
+}
 // "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
 // playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
 // the site uses it (LIVE) until data.json carries it (data.json "list_confirmed" at or after the confirmation).
@@ -804,7 +816,10 @@ async function loadLive() {
   let j = null;
   try { j = await (await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json(); }
   catch (e) { return; }   // the Worker cannot be reached: keep what is in use (data.json at first)
-  const sig = JSON.stringify(j); if (sig === liveSig) return false; liveSig = sig;
+  // j.now (while paused): what the observer's audio fingerprinting says is playing. It changes often and needs no full
+  // redraw, so it is kept apart from the list (the comparison below leaves it out)
+  FPNOW = j && j.active && j.mode !== "confirmed" && j.now ? j.now : null;
+  const sig = JSON.stringify({ ...j, now: undefined }); if (sig === liveSig) return false; liveSig = sig;
   RAW = RAW0; LIVE = null; PAUSE = null;
   if (!j || !j.active) return true;
   if (j.mode !== "confirmed") { PAUSE = { updated: j.updated, since: j.since || j.updated, facts: j.facts || {}, manual: !!j.manual }; return true; }   // also an older list without a mode
@@ -1122,6 +1137,7 @@ async function main() {
   await loadLang(wantLang());
   await loadLive();
   setInterval(async () => { if (await loadLive()) init(); }, 5 * 60e3);   // the list may change (or be confirmed) while the page is open
+  setInterval(async () => { if (!PAUSE) return; const r = await loadLive(); if (r) init(); else renderStick(); }, 60e3);   // while paused: the fingerprint "now playing" every minute
   applyLang();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {

@@ -594,6 +594,18 @@ async function observerApi(request, env, url) {
     await setState(env, "liveList", JSON.stringify(live));
     return out({ ok: true, mode: live.mode, entries: (live.list || []).length });
   }
+  // What the fingerprints (observer 5.x) say is playing: { id, at (s into it), bt (broadcast ms it was at that point),
+  // verified } or { unknown: true, bt } for audio in no known video. While the site pauses its schedule it shows this
+  // instead of nothing; it is dropped after 15 minutes without an update (the observer sends one at every switch and
+  // every 5 minutes).
+  if (url.pathname === "/observer/now") {
+    const num = v => Number.isFinite(+v) ? +v : null, bt = num(body.bt);
+    if (!bt) return out({ error: "bt required" }, 400);
+    const n = body.unknown ? { unknown: true, bt, sent: now } : num(body.id) > 0 && num(body.at) != null ? { id: +body.id, at: +num(body.at).toFixed(1), bt, sent: now, verified: !!body.verified } : null;
+    if (!n) return out({ error: "id and at, or unknown, required" }, 400);
+    await setState(env, "fpNow", JSON.stringify(n));
+    return out({ ok: true });
+  }
   if (url.pathname === "/observer/change") {
     const key = String(body.key || "").slice(0, 120);
     if (!key) return out({ error: "key required" }, 400);
@@ -644,17 +656,22 @@ async function cmdRadio(env, i, L) {
   if (sub === "confirm") {
     if (!cur.active || cur.mode === "confirmed") return cur.mode === "confirmed" ? "新清單已經確認過了。" : "現在沒有待確認的新清單。";
     if (!cur.pending) return "還沒有待確認的新清單：要等觀測頁聽完一整圈。";
-    const { pending, ...rest } = cur, live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list: pending.list };
+    const { pending, ...rest } = cur, list = pending.list.map(x => ({ ...x })), named = [];
+    // a new video the maintainer has not named: the title of the one recent public upload whose length fits within 1.5 s
+    for (const x of list) if (x.n != null && !x.title) { const c = await matchUploads(env, x.len).catch(() => []), fit = c.filter(u => Math.abs(u.len - x.len) <= 1.5);
+      if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; named.push(`新影片 ${x.n} →「${fit[0].title}」`); } }
+    const live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list };
     await setState(env, "liveList", JSON.stringify(live));
-    return `✅ 已確認新清單（${pending.list.length} 支）：網站恢復顯示時刻表。新的 data.json 回到電腦前從觀測頁的確認單下載。`;
+    return `✅ 已確認新清單（${list.length} 支）：網站恢復顯示時刻表。${named.length ? "\n依長度套用了公開影片的標題：" + named.join("、") + "（不對的話，回到電腦前在觀測頁改名再確認一次）" : ""}\n新的 data.json 回到電腦前從觀測頁的確認單下載。`;
   }
   if (sub === "resume") { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return "▶ 網站已恢復，改用 data.json 的時刻表。"; }
   const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
   if (!cur.active) return "目前網站正常使用 data.json 的時刻表。";
   if (cur.mode === "confirmed") return `網站正在用你確認的新清單（確認於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。data.json 更新後會自動改回。`;
-  const f = cur.facts || {};
-  if (cur.pending) return `新清單已繞完一圈，等你確認（${cur.pending.list.length} 支）：\n${cur.pending.sheet}\n沒問題就輸入 \`/radio confirm\`。`;
-  return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。`;
+  const f = cur.facts || {}, fn = JSON.parse((await getState(env, "fpNow")) || "null"), fresh = fn && now - fn.sent < FP_NOW_FRESH_MS;
+  const fpLine = !fresh ? "" : fn.unknown ? "\n聲紋：現在播的不在已知影片裡（可能是新影片）。" : `\n聲紋確認現在在播 #${fn.id}（${Math.floor((fn.at + (now - fn.sent) / 1000) / 60)} 分左右）。`;
+  if (cur.pending) return `新清單已繞完一圈，等你確認（${cur.pending.list.length} 支）：\n${cur.pending.sheet}\n沒問題就輸入 \`/radio confirm\`。${fpLine}`;
+  return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。${fpLine}`;
 }
 // The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift|summary|mismatch|confirmed, after, before, delta_s, new_len_s, at, detail }
 function changeText(b, cands, now) {
@@ -680,6 +697,7 @@ async function matchUploads(env, lenS) {
   return vids.map(v => ({ id: v.id, title: v.snippet.title, len: sec(v.contentDetails.duration) })).filter(v => Math.abs(v.len - 0.5 - lenS) <= 3)
     .sort((a, b) => Math.abs(a.len - lenS) - Math.abs(b.len - lenS)).slice(0, 3);
 }
+const FP_NOW_FRESH_MS = 15 * 60e3;
 // Every minute: tell the maintainer once if the observer has gone quiet (unless it said goodbye)
 async function observerWatch(env) {
   const beat = await getState(env, "obsBeat"); if (!beat || beat === "off") return;
@@ -799,7 +817,10 @@ async function publicApi(url, env) {
       case "/api/songs": return out(await apiSongs(env, q("q")), 200, 300);
       case "/api/list": return out(await apiList(env), 200, 60);
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
-      case "/api/live": { const v = await getState(env, "liveList"); return out(v ? JSON.parse(v) : { active: false }, 200, 30); }
+      case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
+        // while the schedule is paused: what the fingerprints say is playing (fresh only)
+        if (live.active && live.mode !== "confirmed") { const n = JSON.parse((await getState(env, "fpNow")) || "null"); if (n && Date.now() - n.sent < FP_NOW_FRESH_MS) live.now = n; }
+        return out(live, 200, 30); }
       default: return out({ error: "unknown endpoint", see: "/api" }, 404, 3600);
     }
   } catch (e) {

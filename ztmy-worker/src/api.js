@@ -14,7 +14,7 @@ export const API_INDEX = {
     "/api/songs?q=TEXT": "song names matching TEXT (for autocomplete)",
     "/api/list": "the whole loop, starting from the current video",
     "/api/owner-messages": "messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days",
-    "/api/live": "the radio's list is changing: mode \"observing\" (the site pauses its schedule) or \"confirmed\" (the new list the maintainer confirmed); active: false otherwise",
+    "/api/live": "the radio's list is changing: mode \"observing\" (the site pauses its schedule; now = what audio fingerprinting says is playing, if fresh: { id, at, bt } or { unknown: true }) or \"confirmed\" (the new list the maintainer confirmed); active: false otherwise",
   },
   source: "https://github.com/CozmoxJC/ZTMY-Station_SongTracker",
 };

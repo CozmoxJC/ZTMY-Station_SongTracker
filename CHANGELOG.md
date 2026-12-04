@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v58
+- While the radio's list is changing (the schedule is paused), the "Now playing" card shows what the observer's audio fingerprinting hears: the video and how far into it, moved on to the visitor's screen (or "in no known video: probably a new one"). It is only shown while fresh (updated at every recognised switch and every 5 minutes, dropped after 15 minutes without one); the schedule itself stays hidden until the new list is confirmed. While paused, the site asks for it every minute.
+- Worker: `/observer/now` takes it from the observer (`{ id, at, bt, verified }` or `{ unknown, bt }`), `/api/live` returns it as `now` while observing, and `/radio status` mentions it.
+- Worker: `/radio confirm` gives a new video that has no name the title of the one recent public upload on the channel whose length fits within 1.5 s (as the change messages already suggested); the reply says which titles it used. Without exactly one such upload the video stays "new video n".
+- Observer page 5.2 (local, not part of the site): the early alert that the list changed now comes from the fingerprints (60 s of audio in no known video, or 30 s of another known video than expected; not the video just played, not around a player reload) and replaces the old preliminary alerts from silence lengths; it pauses the site at once. The confirmation sheet says how many entries of the loop the fingerprints vouched for, and when they vouched for (nearly) all, one loop is enough to confirm. A new list counts as closed only after at least half the old loop (the stream once repeated the video just played after a reload). On recorded data: no alert over 19 h of an unchanged list; all 65 entries of a real loop vouched for; every drill passed.
+
 ## v57.1
 - ZUTOMAYO 8bit Vol.1 (#39): the track starts are filled in, worked out from the observer's records instead of by hand. The video is five blocks of two tracks: the four digital silences between blocks (at 7:52, 17:13, 25:28 and 34:24) were at the same place on all five plays heard (within 0.3 s); inside each block the start of the second track is the one quiet second in the fingerprints (4:02, 12:32, 21:23, 29:45, 38:52). The names follow the order already in `data.json`. The block starts are measured; the in-block starts are inferred, so they may be a second or two off.
 
