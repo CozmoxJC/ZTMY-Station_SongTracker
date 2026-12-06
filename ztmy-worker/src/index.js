@@ -615,7 +615,7 @@ async function observerApi(request, env, url) {
   }
   // The to-check list (observer 5.3.6): [{ video, at (s into it), kind "missing" | "wrong", name?, why }]; replaces the last.
   if (url.pathname === "/observer/checks") {
-    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(x => ({ video: +x.video, at: Math.round(+x.at), kind: x.kind === "wrong" ? "wrong" : "missing",
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(x => ({ video: +x.video, at: Math.round(+x.at), kind: x.kind === "wrong" ? "wrong" : x.kind === "band" ? "band" : "missing",   // (v62) "band": a band introduction whose times are still to be marked
       name: x.name ? String(x.name).slice(0, 80) : null, why: String(x.why || "").slice(0, 200) })).filter(x => x.video > 0 && x.at >= 0);
     await setState(env, "checks", JSON.stringify({ items, updated: now }));
     return out({ ok: true, items: items.length });
@@ -850,6 +850,8 @@ async function viewersWatch(env, minute) {
   sent[step] = Date.now(); await setState(env, "viewersSent", JSON.stringify(sent));   // recorded first: a failed DM is not repeated every 2 minutes
   await dm(env, `👁 ZTMY TV 同時觀看人數達到 ${step.toLocaleString("en-US")} 人（現在 ${n.toLocaleString("en-US")} 人）\nhttps://youtu.be/${env.VIDEO_ID}`);
 }
+// (v62) the YouTube quota units the Worker has spent today (its own count; the quota day is Pacific time), for edit mode
+async function apiQuota(env) { return { day: quotaDay(), used: await ytUsed(env), limit: 10000, viewers_stop: VIEWERS_QUOTA_STOP }; }
 async function apiViewers(env) {
   const v = JSON.parse((await getState(env, "viewers")) || "null") || {};
   return { viewers: v.n ?? null, at: v.at || null, paused: !!v.paused, every_min: VIEWERS_EVERY_MIN };
@@ -891,6 +893,7 @@ async function publicApi(url, env) {
       case "/api/list": return out(await apiList(env), 200, 60);
       case "/api/checks": return out(await checksWithTimes(env), 200, 60);
       case "/api/viewers": return out(await apiViewers(env), 200, 30);
+      case "/api/quota": return out(await apiQuota(env), 200, 60);
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
       case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
         // while the schedule is paused: what the fingerprints say is playing (fresh only)

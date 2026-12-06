@@ -142,6 +142,8 @@ button.row{display:block;width:100%;text-align:left;padding:8px 12px;line-height
 #chk li{margin:4px 0}
 #ver{cursor:default;user-select:none;opacity:.6}
 body.navtop #chk{bottom:12px}
+#chk .qbar{height:4px;background:var(--line);border-radius:2px;margin:3px 0}#chk .qbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+#chk .chk-file{margin-top:6px;font-size:.9em}
 #chk .chk-band{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);line-height:1.6}
 #chk .chk-band button{margin-top:4px}
 .part{color:var(--mute,#888);font-size:.92em}

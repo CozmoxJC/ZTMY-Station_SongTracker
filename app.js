@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v61";
-const BUILD = "61";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v62";
+const BUILD = "62";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -862,7 +862,8 @@ async function loadChecks() {
   try { const j = await (await fetch(WORKER + "/api/checks", { cache: "no-store", signal: AbortSignal.timeout(5000) })).json(); CHK.items = j.items || []; CHK.updated = j.updated; } catch (e) {}
   CHK.at = Date.now(); renderChecks(true);
 }
-const chkDone = x => (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10);
+const chkDone = x => x.kind === "band" ? false   // (v62) answered by marking the times (inBandD), not by an answer
+  : (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10);
 // (v61) a point inside a marked band introduction (30 s either side, as the observer counts it) is answered by the marking
 function inBandD(v, at) { return v.tracks.some((t, k) => { if (t.part !== "band" || t.start == null) return false; const nx = v.tracks.slice(k + 1).find(u => u.start != null);
   return at >= t.start - 30 && at <= (nx ? nx.start : Infinity) + 30; }); }
@@ -877,18 +878,22 @@ function renderChecks(force) {
   let box = $("chk"); if (!EDIT) { if (box) box.hidden = true; return; }
   if (!box) { box = document.createElement("div"); box.id = "chk"; document.body.appendChild(box); box.onclick = chkClick; }
   if (Date.now() - CHK.at > 5 * 60e3) { CHK.at = Date.now(); loadChecks(); }
+  if (!FS.h && !FS.tried) { FS.tried = true; fsLoad().then(() => renderChecks(true)); }
   const L = chkList(), t = now(), act = L.find(x => t >= x.nx - 20000 && t <= x.nx + 40000 && !CHK.later.has(x.key));
   // (v60) band introduction: while a song of a long video plays, mark where its band introduction starts / ends
   const LB = ready() && !PAUSE ? locate(t) : null, cur = LB && LB.k >= 0 && LB.v.tracks.length > 1 && !LB.fuzzy ? LB.v.tracks[LB.k] : null, band = cur && RADIO.isSong(cur) ? cur : null;
   const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000), band && LB.v.id + "." + LB.k]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
-  box.hidden = !L.length && !CHK.open && !band; box.classList.toggle("act", !!act);
+  box.hidden = false;   // (v62) always there in edit mode: it also carries the quota and the data.json link box.classList.toggle("act", !!act);
   const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
   const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span></li>`;
   let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
   if (act) { const L0 = locate(t), here = L0.v.id === act.v.id ? L0.within : null;
     h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
-      (act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
-        : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + `<button data-c="band">${T("這是樂團介紹（時間之後再補）")}</button><button data-c="later">${T("稍後再說")}</button></div></div>`; }
+      (act.kind === "band" ? `<span class="mute">${T("用下面的 🎸 按鈕標開始和結束")}</span> ` : act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
+        : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + (act.kind === "band" ? "" : `<button data-c="band">${T("這是樂團介紹（時間之後再補）")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
+  if (Date.now() - (QUOTA.fetched || 0) > 120000) loadQuota();
+  if (QUOTA.used != null) { const r = QUOTA.used / QUOTA.limit; h += `<div class="chk-file">📊 ${esc(T("今天 YouTube 額度：{u} / {l}", { u: QUOTA.used.toLocaleString(LOCALE), l: QUOTA.limit.toLocaleString(LOCALE) }))}${QUOTA.used >= QUOTA.viewers_stop ? `<span class="bad">${esc(T("（觀看人數已暫停）"))}</span>` : ""}<div class="qbar"><i style="width:${Math.min(100, r * 100).toFixed(1)}%"></i></div><span class="mute">${esc(T("美國太平洋時間午夜（台灣下午 3～4 點）重算"))}</span></div>`; }
+  h += `<div class="chk-file">📄 ${FS.h ? (FS.err ? `<span class="bad">${esc(T("data.json 寫入失敗"))}</span>` : esc(T("直接寫進 data.json")) + (FS.at ? `（${hms((Date.now() - FS.at) / 1000)} ${esc(T("前"))}）` : "")) + ` <button data-c="fs">${esc(T("換檔案"))}</button>` : `<button data-c="fs">${esc(T("連接 data.json（按完直接寫入）"))}</button>`}</div>`;
   if (band) h += `<div class="chk-band">🎸 #${LB.v.id} ${esc(band.name || "")}${partTag(band)}　${hms(LB.within)}<br>` + (band.part === "band"
     ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`) + `</div>`;
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
@@ -898,6 +903,7 @@ function chkClick(e) {
   const b = e.target.closest("button[data-c]"); if (!b) return; const c = b.dataset.c;
   if (c === "tog") { CHK.open = !CHK.open; renderChecks(true); return; }
   if (c === "band-start" || c === "band-end") return bandMark(c === "band-start");
+  if (c === "fs") return fsLink();
   const key = b.closest("[data-k]") && b.closest("[data-k]").dataset.k, x = chkList().find(y => y.key === key); if (!x) return;
   if (c === "later") { CHK.later.add(key); renderChecks(true); return; }
   const L0 = locate(now()), here = L0.v.id === x.v.id ? Math.round(L0.within) : null, P = getP();
@@ -919,9 +925,39 @@ function chkClick(e) {
     (P.t = P.t || {})[x.video + "." + k] = here; review("moved"); fixMsg = T("✔ 已修正起點：{a} → {b}", { a: hms(x.at), b: hms(here) });
   }
   toast(fixMsg); setP(P); init(); renderChecks(true);
+  fileSync(x.video, c === "new-now" || c === "new-at" || c === "move-now" ? tracksOf(x.video) : null, P.rv && P.rv[P.rv.length - 1]);
 }
 // (v60) split the song playing now at this second: "start" adds its band-introduction part ("part": "band"), "end" the
 // rest of the song after it. A to-check point of this video asking now is answered "band" (the solo is not a new track).
+/* ===== (v62) Writing straight into the maintainer's data.json. In edit mode, "Link data.json" picks the project's data.json
+   once (Chrome / Edge; the browser keeps the choice, and after a reload asks once for permission on the next press).
+   Each answer or marking in the to-check panel then also goes into that file: the video's track list as this page now
+   has it, and the answer in "review". Everything else in the file is left as it is (read just before each write).
+   Only this browser and the file it was given are touched: no server, nothing for other visitors. ===== */
+const FS = { h: null, at: 0, err: "" };
+// (v62) edit mode: the YouTube quota the Worker has spent today (GET /api/quota), every 2 minutes while the panel shows
+let QUOTA = { used: null, fetched: 0 };
+async function loadQuota() { QUOTA.fetched = Date.now(); try { const j = await (await fetch(WORKER + "/api/quota", { signal: AbortSignal.timeout(5000) })).json(); QUOTA = { ...j, fetched: QUOTA.fetched }; renderChecks(true); } catch (e) {} }
+const fsDb = () => new Promise((ok, no) => { const r = indexedDB.open("ztmy_site", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const fsKv = (mode, f) => fsDb().then(db => new Promise((ok, no) => { const t = db.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); }));
+async function fsLoad() { if (FS.h || !window.indexedDB) return; try { FS.h = await fsKv("readonly", s => s.get("datajson")) || null; } catch (e) {} }
+async function fsLink() {
+  if (!window.showOpenFilePicker) return alert(T("這個瀏覽器不能直接寫檔案，請用 Chrome 或 Edge；或照舊在「補資料」匯出。"));
+  try { const [h] = await showOpenFilePicker({ id: "ztmy-data", types: [{ description: "data.json", accept: { "application/json": [".json"] } }] });
+    if ((await h.requestPermission({ mode: "readwrite" })) !== "granted") return; FS.h = h; FS.err = ""; await fsKv("readwrite", s => s.put(h, "datajson")); renderChecks(true); } catch (e) {}
+}
+async function fileSync(vid, tracks, rv) {
+  await fsLoad(); if (!FS.h || (!tracks && !rv)) return;
+  try {
+    if ((await FS.h.queryPermission({ mode: "readwrite" })) !== "granted" && (await FS.h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(T("沒有寫入權限"));
+    const text = await (await FS.h.getFile()).text(), E = JSON.parse(text), v = E.videos.find(w => w.id === vid);
+    if (tracks && v) v.tracks = JSON.parse(JSON.stringify(tracks));
+    if (rv && !(E.review || []).some(r => r.video === rv.video && Math.abs(r.at - rv.at) <= 10)) (E.review = E.review || []).push(rv);
+    const w = await FS.h.createWritable(); await w.write(JSON.stringify(E, null, 1) + (text.endsWith("\n") ? "\n" : "")); await w.close();
+    FS.at = Date.now(); FS.err = ""; toast(T("✔ 已寫進 data.json（記得推送和部署）"));
+  } catch (e) { FS.err = e.message || String(e); alert(T("寫進 data.json 失敗：{e}\n這次的修改仍在這個瀏覽器裡，可以到「補資料」匯出。", { e: FS.err })); }
+  renderChecks(true);
+}
 function bandMark(start) {
   const L0 = locate(now()), v = L0.v, k = L0.k, sec = Math.round(L0.within), P = getP();
   const tr = P.tr && P.tr[v.id] ? JSON.parse(JSON.stringify(P.tr[v.id])) : JSON.parse(JSON.stringify(RAW0.videos.find(w => w.id === v.id).tracks));
@@ -935,6 +971,7 @@ function bandMark(start) {
   if (start && act) (P.rv = P.rv || []).push({ video: act.video, at: act.at, kind: act.kind, result: "band", date: new Date().toISOString().slice(0, 10) });
   fixMsg = T(start ? "✔ 樂團介紹從 {t} 開始" : "✔ 樂團介紹到 {t} 結束", { t: hms(sec) });
   toast(fixMsg); setP(P); init(); renderChecks(true);
+  fileSync(v.id, tr, start && act ? P.rv[P.rv.length - 1] : null);
 }
 async function renderOwner() {
   const box = $("owner");
@@ -1009,8 +1046,8 @@ async function loadViewers() {
 }
 function viewersTick() { if (watchOpen && Date.now() - VIEW.fetched > 60000) loadViewers(); else if (watchOpen) showViewers(); }
 function showViewers() {
-  for (const el of document.querySelectorAll(".wviewers")) {   // the bar above the player, and under a pinned player
-    if (!watchOpen || VIEW.n == null) { el.textContent = ""; continue; }
+  for (const el of document.querySelectorAll(".wviewers")) {   // the bar above the player, or (v62: only) under a pinned player
+    if (!watchOpen || VIEW.n == null || (playerPinned && el.id !== "pinv")) { el.textContent = ""; continue; }
     const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
     el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
     el.title = T("YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。"); }

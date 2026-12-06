@@ -353,5 +353,18 @@
  "（{t} 前）": " ({t} ago)",
  "YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。": "Concurrent viewers as reported by YouTube, updated every 2 minutes. Updates pause when the day's API quota runs low, so the rest goes to chat translation.",
  "這是樂團介紹（時間之後再補）": "It's the band intro (times to follow)",
- "✔ 已記下：樂團介紹，時間之後再補": "✔ Noted: band intro, times to follow"
+ "✔ 已記下：樂團介紹，時間之後再補": "✔ Noted: band intro, times to follow",
+ "用下面的 🎸 按鈕標開始和結束": "Mark the start and end with the 🎸 buttons below",
+ "這個瀏覽器不能直接寫檔案，請用 Chrome 或 Edge；或照舊在「補資料」匯出。": "This browser cannot write files directly. Use Chrome or Edge, or export from \"Edit data\" as before.",
+ "沒有寫入權限": "no permission to write",
+ "✔ 已寫進 data.json（記得推送和部署）": "✔ Written to data.json (remember to push and deploy)",
+ "寫進 data.json 失敗：{e}\n這次的修改仍在這個瀏覽器裡，可以到「補資料」匯出。": "Could not write to data.json: {e}\nThe change is still in this browser; you can export it from \"Edit data\".",
+ "data.json 寫入失敗": "data.json write failed",
+ "直接寫進 data.json": "Writing straight to data.json",
+ "前": "ago",
+ "換檔案": "Change file",
+ "連接 data.json（按完直接寫入）": "Link data.json (write answers straight in)",
+ "今天 YouTube 額度：{u} / {l}": "YouTube quota today: {u} / {l}",
+ "（觀看人數已暫停）": " (viewer count paused)",
+ "美國太平洋時間午夜（台灣下午 3～4 點）重算": "Resets at midnight Pacific time (3–4 pm in Taiwan)"
 }

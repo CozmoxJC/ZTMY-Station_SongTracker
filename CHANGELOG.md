@@ -3,6 +3,13 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v62
+- Edit mode can write straight into the maintainer's `data.json`: "Link data.json" in the panel at the bottom left picks the project's file once (Chrome / Edge; after a reload the browser asks once for permission on the next press). Each answer and band-intro marking then also goes into that file: the video's track list as the page has it, and the answer in `review`; the rest of the file is read just before and left as it is. Only that browser and that file are touched; nothing goes to a server. Push and deploy as usual.
+- A to-check point answered "band intro (times to follow)" is asked again as a band-intro point until its times are marked: shown in the panel (with the 🎸 buttons when its song plays) and reminded by DM 5 minutes before, like the other points.
+- With the player pinned, only the viewer count under it is shown (the bar above showed a second one).
+- Edit mode shows the YouTube quota the Worker has spent today (`GET /api/quota`, its own count; the quota day starts at midnight Pacific time, 3–4 pm in Taiwan), with a note once the viewer count has paused.
+- Observer page 5.3.12 (local): sends those band-intro points (kind `band`) with its to-check list; the Worker accepts the kind.
+
 ## v61
 - With the player pinned, the viewer count is shown under it (the bar above the player, where it was, stays at the top of the page and scrolls away).
 - Edit mode, "To check": a point inside a marked band introduction (30 s either side) is no longer listed, as the observer already counts it; a new answer "It's the band intro (times to follow)" for when the times cannot be marked yet.
