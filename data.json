@@ -1706,6 +1706,17 @@
      "name": "眩しいDNAだけ",
      "song": "眩しいDNAだけ",
      "start": 1145
+    },
+    {
+     "name": "眩しいDNAだけ",
+     "song": "眩しいDNAだけ",
+     "start": 1386,
+     "part": "band"
+    },
+    {
+     "name": "眩しいDNAだけ",
+     "song": "眩しいDNAだけ",
+     "start": 1604
     }
    ],
    "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』｣(EDIT ver.)",
@@ -1933,6 +1944,15 @@
    "manual": true,
    "yt_title": "ずっと真夜中でいいのに。『あかねさす頃』MV (ZUTOMAYO - akanesasu)",
    "radio_duration": 211.64
+  }
+ ],
+ "review": [
+  {
+   "video": 36,
+   "at": 2978,
+   "kind": "missing",
+   "result": "band",
+   "date": "2026-12-06"
   }
  ]
 }

@@ -351,5 +351,7 @@
  "👁 {n} 人正在觀看": "👁 {n} watching",
  "（人數暫停更新）": " (count paused)",
  "（{t} 前）": " ({t} ago)",
- "YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。": "Concurrent viewers as reported by YouTube, updated every 2 minutes. Updates pause when the day's API quota runs low, so the rest goes to chat translation."
+ "YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。": "Concurrent viewers as reported by YouTube, updated every 2 minutes. Updates pause when the day's API quota runs low, so the rest goes to chat translation.",
+ "這是樂團介紹（時間之後再補）": "It's the band intro (times to follow)",
+ "✔ 已記下：樂團介紹，時間之後再補": "✔ Noted: band intro, times to follow"
 }

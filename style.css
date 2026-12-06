@@ -145,4 +145,6 @@ body.navtop #chk{bottom:12px}
 #chk .chk-band{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);line-height:1.6}
 #chk .chk-band button{margin-top:4px}
 .part{color:var(--mute,#888);font-size:.92em}
+#pinv{margin:-8px auto 6px;width:min(100%,calc(30vh*16/9));font-size:.88em;text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:760px){#pin.hasp{flex-wrap:wrap}#pin.hasp #pinv{flex-basis:100%;width:auto}}
 #watch .wviewers{align-self:center;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}

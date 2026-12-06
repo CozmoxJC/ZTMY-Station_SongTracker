@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v60";
-const BUILD = "60";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v61";
+const BUILD = "61";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -863,10 +863,13 @@ async function loadChecks() {
   CHK.at = Date.now(); renderChecks(true);
 }
 const chkDone = x => (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10);
+// (v61) a point inside a marked band introduction (30 s either side, as the observer counts it) is answered by the marking
+function inBandD(v, at) { return v.tracks.some((t, k) => { if (t.part !== "band" || t.start == null) return false; const nx = v.tracks.slice(k + 1).find(u => u.start != null);
+  return at >= t.start - 30 && at <= (nx ? nx.start : Infinity) + 30; }); }
 function chkList() {
   if (!D || !ready() || PAUSE) return [];
   const t = now();
-  return CHK.items.filter(x => !chkDone(x)).map(x => { const v = D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration) return null;
+  return CHK.items.filter(x => !chkDone(x)).map(x => { const v = D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration || inBandD(v, x.at)) return null;
     const nx = nextAt(t - 40000, v.off + x.at); return { ...x, v, nx, key: `${x.video}@${x.at}@${Math.round(nx / 60000)}` }; }).filter(Boolean).sort((a, b) => a.nx - b.nx);
 }
 const cdn = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -885,7 +888,7 @@ function renderChecks(force) {
   if (act) { const L0 = locate(t), here = L0.v.id === act.v.id ? L0.within : null;
     h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
       (act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
-        : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
+        : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + `<button data-c="band">${T("這是樂團介紹（時間之後再補）")}</button><button data-c="later">${T("稍後再說")}</button></div></div>`; }
   if (band) h += `<div class="chk-band">🎸 #${LB.v.id} ${esc(band.name || "")}${partTag(band)}　${hms(LB.within)}<br>` + (band.part === "band"
     ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`) + `</div>`;
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
@@ -909,6 +912,7 @@ function chkClick(e) {
     review("added"); fixMsg = T("✔ 已加上新曲目：{t}", { t: hms(sec) });
   } else if (c === "no") { review("no"); fixMsg = T("✔ 已記下：不用改"); }
   else if (c === "ok") { review("ok"); fixMsg = T("✔ 已記下：起點沒錯"); }
+  else if (c === "band") { review("band"); fixMsg = T("✔ 已記下：樂團介紹，時間之後再補"); }
   else if (c === "move-now") {
     if (here == null) return alert(T("現在播的不是這支影片。"));
     const tr = tracksOf(x.video), k = tr.findIndex(t => t.start != null && Math.abs(t.start - x.at) <= 1); if (k < 0) return alert(T("找不到這個起點，可能已經改過了。"));
@@ -1005,11 +1009,11 @@ async function loadViewers() {
 }
 function viewersTick() { if (watchOpen && Date.now() - VIEW.fetched > 60000) loadViewers(); else if (watchOpen) showViewers(); }
 function showViewers() {
-  const el = document.querySelector("#watch .wviewers"); if (!el) return;
-  if (!watchOpen || VIEW.n == null) { el.textContent = ""; return; }
-  const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
-  el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
-  el.title = T("YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。");
+  for (const el of document.querySelectorAll(".wviewers")) {   // the bar above the player, and under a pinned player
+    if (!watchOpen || VIEW.n == null) { el.textContent = ""; continue; }
+    const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
+    el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
+    el.title = T("YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。"); }
 }
 // Recombines all data and redraws; called after every change to the records
 function init() {
@@ -1069,6 +1073,8 @@ function renderWatch() {
   // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
   const moved = $("wplayer").parentNode !== dest; if (moved) dest.appendChild($("wplayer"));
+  // (v61) a pinned player takes the viewer count with it: the bar above stays at the top of the page and scrolls away
+  let pv = $("pinv"); if (!pv) { pv = document.createElement("div"); pv.id = "pinv"; pv.className = "wviewers mute"; } if (pinned) $("wplayer").after(pv); else if (pv.parentNode) pv.remove();
   // When the player is pinned, the chat goes below the pinned card (otherwise it would open above it); moving it reloads the chat once
   const cdest = pinned ? x : w, ch = $("wchat"); if (ch.parentNode !== cdest) { if (pinned) x.insertBefore(ch, x.firstChild); else w.appendChild(ch); }
   pin.classList.toggle("hasp", pinned); updateMini();
