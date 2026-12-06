@@ -1,6 +1,6 @@
 // Public JSON API for other programs (Discord bots, widgets...). Same schedule maths as the site and the bot (radio.js).
 // All times are ISO 8601 in UTC; the caller converts them to its own time zone.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, DEFAULT_DELAY_S } from "./radio.js";
+import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, isRest, DEFAULT_DELAY_S } from "./radio.js";
 
 
 const iso = ms => new Date(Math.round(ms)).toISOString();
@@ -14,6 +14,7 @@ export const API_INDEX = {
     "/api/next?song=NAME&count=3": "the next times a song plays (count 1-10)",
     "/api/songs?q=TEXT": "song names matching TEXT (for autocomplete)",
     "/api/list": "the whole loop, starting from the current video",
+    "/api/viewers": "the stream's concurrent viewer count (updated every 2 minutes; paused late in a quota day to leave the quota for the chat): { viewers, at, paused, every_min }",
     "/api/checks": "for the site's edit mode: points in long videos the observer asks the maintainer to check (a possibly missing or misplaced track start), each with when it plays next",
     "/api/owner-messages": "messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days",
     "/api/live": "the radio's list is changing: mode \"observing\" (the site pauses its schedule; now = what audio fingerprinting says is playing, if fresh: { id, at, bt } or { unknown: true }) or \"confirmed\" (the new list the maintainer confirmed); active: false otherwise",
@@ -25,11 +26,11 @@ export const API_INDEX = {
 export async function apiNow(env) {
   const R = await loadRadio(env), now = Date.now(), c = locate(R, now), v = c.v, D = R.D;
   const videoStart = now - c.within * 1000;
-  const song = c.track ? { index: c.k + 1, name: c.track.name || null, is_song: isSong(c.track), started_at: c.track.start != null ? iso(videoStart + c.track.start * 1000) : null } : null;
-  const ni = c.k >= 0 ? v.tracks.findIndex((x, j) => j > c.k && x.start != null) : -1;
+  const song = c.track ? { index: c.k + 1, name: c.track.name || null, is_song: isSong(c.track), part: c.track.part || null, started_at: c.track.start != null ? iso(videoStart + c.track.start * 1000) : null } : null;
+  const ni = c.k >= 0 ? v.tracks.findIndex((x, j) => j > c.k && x.start != null && !isRest(v, j)) : -1;
   const nv = D.videos[(c.i + 1) % D.videos.length];
   const next = ni >= 0
-    ? { type: "song", index: ni + 1, name: v.tracks[ni].name || null, is_song: isSong(v.tracks[ni]), starts_at: iso(videoStart + v.tracks[ni].start * 1000) }
+    ? { type: "song", index: ni + 1, name: v.tracks[ni].name || null, is_song: isSong(v.tracks[ni]), part: v.tracks[ni].part || null, starts_at: iso(videoStart + v.tracks[ni].start * 1000) }
     : { type: "video", video: vInfo(nv), starts_at: iso(videoStart + v.duration * 1000) };
   return {
     now: iso(now), assumed_delay_s: DEFAULT_DELAY_S,

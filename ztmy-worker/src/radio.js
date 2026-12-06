@@ -5,7 +5,7 @@ import "../../shared/radio.js";   // defines globalThis.ZTMYRadio (wrangler bund
 import BUNDLED from "../../data.json";   // the copy of data.json at deploy time, used when the site cannot be reached
 
 const Z = globalThis.ZTMYRadio;
-export const { nS, isSong, isOnly, locate, nextAt, prepare, segLabel, DEFAULT_DELAY_S } = Z;
+export const { nS, isSong, isOnly, isCont, isRest, locate, nextAt, prepare, segLabel, partLabel, DEFAULT_DELAY_S } = Z;
 
 const DATA_URL = "https://ztmy-station.pages.dev/data.json";
 const CACHE_MS = 5 * 60 * 1000;   // re-read data.json at most every 5 minutes

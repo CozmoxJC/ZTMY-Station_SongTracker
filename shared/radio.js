@@ -53,6 +53,16 @@
     return e ? e[li < 0 ? 2 : li] + num : (base !== s ? base : s);
   }
 
+  // A part of a song ("part" in data.json), shown after the song's name. "band": the band introduction in a live video's
+  // last song (each instrument's solo in turn, then the song goes on). The song is split into entries with the same
+  // "song": before, the part, after. Order as in SEG.
+  const PART = { band: ["（樂團介紹）", "（乐团介绍）", " (band intro)", "（バンド紹介）", " (밴드 소개)"] };
+  const partLabel = (t, lang) => { const e = t && PART[t.part]; if (!e) return ""; const li = SEG_LANGS.indexOf(lang); return e[li < 0 ? 2 : li]; };
+  // the entry goes on with the song of the entry before it (a part was split off): not another song
+  const isCont = (v, k) => k > 0 && !!v.tracks[k].song && nS(v.tracks[k - 1].song) === nS(v.tracks[k].song);
+  // the rest of a song after its part: no new start to announce ("next: 正義" again would mislead), so "what comes next" skips it
+  const isRest = (v, k) => isCont(v, k) && !v.tracks[k].part;
+
   // Live delay assumed when nothing better is known (a typical YouTube player shows the stream about 15 s late).
   // A broadcast-based anchor ("basis": "broadcast" in data.json) is shifted by this much so times match what viewers see.
   const DEFAULT_DELAY_S = 15;
@@ -135,6 +145,7 @@
     D.videos.forEach(v => v.tracks.forEach((t, k) => {
       const raw = t.song || t.name; if (!raw) return;
       if (opt.skipOther && !isSong(t)) return;
+      if (isCont(v, k)) return;   // the same song going on after a part (band intro): one place, the song's first entry
       const key = canon(raw); if (!m.has(key)) m.set(key, []); m.get(key).push({ v, t, k });
     }));
     return m;
@@ -152,5 +163,5 @@
     return { D, TOTAL, ANCH };
   }
 
-  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, segLabel, DEFAULT_DELAY_S, useRadioDurations, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
+  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, PART, partLabel, isCont, isRest, segLabel, DEFAULT_DELAY_S, useRadioDurations, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
 })();

@@ -55,6 +55,7 @@ export default {
         await run("reminders", () => sendReminders(env));
         await run("observerWatch", () => observerWatch(env));
         await run("checkReminders", () => checkReminders(env));
+        await run("viewers", () => viewersWatch(env, minute));
         if (minute === 0) await run("cleanup", () => cleanup(env));
       })(),
     ]));
@@ -110,6 +111,7 @@ async function listChat(env, chatId) {
   const token = await getState(env, "pageToken");
   const q = new URLSearchParams({ liveChatId: chatId, part: "snippet,authorDetails", maxResults: "2000", key: env.YT_API_KEY });
   if (token) q.set("pageToken", token);
+  await ytSpend(env, 5);
   const r = await fetch(`${yt(env)}/liveChat/messages?${q}`);
   if (!r.ok) {
     // The chat id changes if the stream is restarted: forget it and look it up again next minute.
@@ -129,6 +131,7 @@ async function streamChat(env, chatId, until) {
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), Math.max(1000, until - Date.now()));
   let got = 0, bytes = 0;
   try {
+    await ytSpend(env, 5);
     const r = await fetch(`${env.YT_STREAM_BASE || "https://youtube.googleapis.com/youtube/v3"}/liveChat/messages/stream?${q}`, { signal: ac.signal });
     if (!r.ok) throw new Error(`liveChat/messages/stream ${r.status}: ${(await r.text()).slice(0, 300)}`);
     const reader = r.body.getReader(), dec = new TextDecoder();
@@ -197,6 +200,7 @@ async function handleChatPage(env, data) {
 
 async function findLiveChatId(env) {
   const q = new URLSearchParams({ part: "liveStreamingDetails", id: env.VIDEO_ID, key: env.YT_API_KEY });
+  await ytSpend(env, 1);
   const r = await fetch(`${yt(env)}/videos?${q}`);
   if (!r.ok) throw new Error(`videos ${r.status}: ${(await r.text()).slice(0, 300)}`);   // YouTube explains the reason in the body
   const v = (await r.json()).items?.[0];
@@ -721,7 +725,7 @@ function changeText(b, cands, now) {
 }
 // Recent public uploads whose length matches (on the radio a public video lasts its YouTube length minus about 0.5 s)
 async function matchUploads(env, lenS) {
-  const get = async (path, p) => { const r = await fetch(`${yt(env)}/${path}?${new URLSearchParams({ ...p, key: env.YT_API_KEY })}`); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
+  const get = async (path, p) => { await ytSpend(env, 1); const r = await fetch(`${yt(env)}/${path}?${new URLSearchParams({ ...p, key: env.YT_API_KEY })}`); if (!r.ok) throw new Error(path + " " + r.status); return r.json(); };
   const ch = (await get("videos", { part: "snippet", id: env.VIDEO_ID })).items[0].snippet.channelId;
   const ids = (await get("playlistItems", { part: "contentDetails", playlistId: "UU" + ch.slice(2), maxResults: "50" })).items.map(x => x.contentDetails.videoId);
   const vids = (await get("videos", { part: "contentDetails,snippet", id: ids.join(",") })).items;
@@ -811,7 +815,44 @@ async function cleanup(env) {
   await env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(Date.now() - 30 * DAY).toISOString()).run();
   await env.DB.prepare("DELETE FROM state WHERE k LIKE 'chg:%' AND CAST(v AS INTEGER) < ?").bind(Date.now() - 7 * DAY).run();   // a change can be reported again after a week
   await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();   // reports stopped in v51; this empties what is left
+  await env.DB.prepare("DELETE FROM state WHERE k LIKE 'yt:%' AND k < ?").bind("yt:" + quotaDay(Date.now() - 7 * DAY)).run();   // the units counts of past quota days
   await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
+}
+
+// ============================================================================================
+// Viewer count (v60)
+// ============================================================================================
+// The stream's liveStreamingDetails.concurrentViewers every VIEWERS_EVERY_MIN minutes (videos.list, 1 unit), for the site
+// (GET /api/viewers) and a DM each time a new step is reached (20,000, 30,000, ...; each step at most once a day).
+// The Worker counts the YouTube units it spends per quota day (Google resets the quota at midnight Pacific time):
+// from VIEWERS_QUOTA_STOP on, the count pauses and the rest of the day's 10,000 is left for the chat.
+const VIEWERS_EVERY_MIN = 2, VIEWERS_QUOTA_STOP = 9000, VIEWERS_STEP0 = 20000, VIEWERS_STEP = 10000;
+const quotaDay = (t = Date.now()) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });   // YYYY-MM-DD
+async function ytSpend(env, units) {   // a failed count never blocks the call itself
+  try { await env.DB.prepare("INSERT INTO state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + CAST(excluded.v AS INTEGER)").bind("yt:" + quotaDay(), String(units)).run(); }
+  catch (e) { console.log("unit count failed:", e.message); }
+}
+const ytUsed = async env => +(await getState(env, "yt:" + quotaDay())) || 0;
+async function viewersWatch(env, minute) {
+  if (minute % VIEWERS_EVERY_MIN) return;
+  const used = await ytUsed(env), prev = JSON.parse((await getState(env, "viewers")) || "null") || {};
+  if (used >= VIEWERS_QUOTA_STOP) { if (!prev.paused) await setState(env, "viewers", JSON.stringify({ ...prev, paused: true, used })); return; }
+  await ytSpend(env, 1);
+  const q = new URLSearchParams({ part: "liveStreamingDetails", id: env.VIDEO_ID, key: env.YT_API_KEY });
+  const r = await fetch(`${yt(env)}/videos?${q}`);
+  if (!r.ok) throw new Error(`videos ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const d = (await r.json()).items?.[0]?.liveStreamingDetails || {}, n = d.concurrentViewers != null ? +d.concurrentViewers : null;
+  await setState(env, "viewers", JSON.stringify({ n, at: Date.now(), paused: false, used: used + 1 }));
+  if (n == null || n < VIEWERS_STEP0) return;
+  const step = VIEWERS_STEP0 + Math.floor((n - VIEWERS_STEP0) / VIEWERS_STEP) * VIEWERS_STEP, sent = JSON.parse((await getState(env, "viewersSent")) || "{}");
+  for (const k in sent) if (Date.now() - sent[k] > DAY) delete sent[k];
+  if (sent[step]) return;
+  sent[step] = Date.now(); await setState(env, "viewersSent", JSON.stringify(sent));   // recorded first: a failed DM is not repeated every 2 minutes
+  await dm(env, `👁 ZTMY TV 同時觀看人數達到 ${step.toLocaleString("en-US")} 人（現在 ${n.toLocaleString("en-US")} 人）\nhttps://youtu.be/${env.VIDEO_ID}`);
+}
+async function apiViewers(env) {
+  const v = JSON.parse((await getState(env, "viewers")) || "null") || {};
+  return { viewers: v.n ?? null, at: v.at || null, paused: !!v.paused, every_min: VIEWERS_EVERY_MIN };
 }
 
 // ============================================================================================
@@ -849,6 +890,7 @@ async function publicApi(url, env) {
       case "/api/songs": return out(await apiSongs(env, q("q")), 200, 300);
       case "/api/list": return out(await apiList(env), 200, 60);
       case "/api/checks": return out(await checksWithTimes(env), 200, 60);
+      case "/api/viewers": return out(await apiViewers(env), 200, 30);
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
       case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
         // while the schedule is paused: what the fingerprints say is playing (fresh only)

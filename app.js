@@ -98,8 +98,8 @@ function locate(ms) { return RADIO.locate(curR(), ms); }
 const sp = () => /^(zh|ja)/.test(LANG) ? "" : " ";   // sentence gap: none in Chinese / Japanese
 function syncSeg(L) {
   const v = L.v, t = L.k >= 0 ? v.tracks[L.k] : null, multi = v.tracks.length > 1 && t && t.start != null && t.start <= L.within;
-  const ni = multi ? v.tracks.findIndex((x, i) => i > L.k && x.start != null) : -1;
-  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: v.tracks[ni].name || T("（未知）") };
+  const ni = multi ? v.tracks.findIndex((x, i) => i > L.k && x.start != null && !RADIO.isRest(v, i)) : -1;
+  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: (v.tracks[ni].name || T("（未知）")) + RADIO.partLabel(v.tracks[ni], LANG) };
   const nx = D.videos[(L.i + 1) % D.videos.length];
   return { multi, cur: multi ? t.start : 0, next: v.duration, nextSong: false, name: "#" + nx.id + " " + nx.title };
 }
@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v59";
-const BUILD = "59";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v60";
+const BUILD = "60";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -343,7 +343,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const nmRaw = t => (t.name ? esc(t.name) : `<span class="unk">${T("（未知）")}</span>`) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "");
 // Segment names (intro, MC, interlude...) follow the page language; song names stay in their original language. "Edit data" keeps the raw names (nmRaw).
 const segLabel = n => RADIO.segLabel(n, LANG);
-const nm = t => t.name && !RADIO.isSong(t) ? esc(segLabel(t.name)) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "") : nmRaw(t);   // guess: name taken from the video title, not confirmed yet
+const nm = t => t.name && !RADIO.isSong(t) ? esc(segLabel(t.name)) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "") : nmRaw(t) + partTag(t);
+const partTag = t => t && t.part ? `<span class="part">${esc(RADIO.partLabel(t, LANG))}</span>` : "";   // (v60) "（樂團介紹）" after a song part
+const trNo = (v, k) => v.tracks.slice(0, k + 1).filter((_, j) => !RADIO.isCont(v, j)).length;   // track number, a song split by a part counted once   // guess: name taken from the video title, not confirmed yet
 const guessName = title => (/『(.+?)』/.exec(title || "") || [])[1] || null;   // 『song』 in a ZUTOMAYO title is usually the song name
 let ANCHOR0 = null;
 let fixRecsOpen = false;
@@ -374,7 +376,7 @@ function renderNext() {
   box.dataset.key = key;
   const v = L.v, curStart = qms - L.within * 1000, N = getNextN() === "all" ? D.videos.length - 1 : +getNextN();
   const trs = (arr, base) => arr.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${tfmt(base + t.start * 1000)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${!RADIO.isSong(t) ? T("（片段）") : ""}</li>`).join("");
-  const rest = v.tracks.length > 1 && L.k >= 0 ? v.tracks.slice(L.k + 1) : [];
+  const rest = v.tracks.length > 1 && L.k >= 0 ? v.tracks.filter((_, j) => j > L.k && !RADIO.isRest(v, j)) : [];
   const restHtml = rest.length ? `<li><b>${T("這支影片接下來的曲目")}</b><ul class="sub">${trs(rest, curStart)}</ul></li>` : "";
   const nx = [];
   // The video title is the heading; a single-track video shows its song name below it in normal weight
@@ -741,17 +743,17 @@ function markPlayingFix() {
   document.querySelectorAll("#fix .nowtag").forEach(e => e.remove());
   if (!ready()) return;
   const L = locate(qms), ji = $("jumpinfo");
-  if (ji) ji.textContent = T("現在：#{id} {title}", { id: L.v.id, title: L.v.title.slice(0, 18) }) + (L.k >= 0 && L.track && L.v.tracks.length > 1 ? T("／第 {k} 首 {n}", { k: L.k + 1, n: L.track.name || T("（未知）") }) : "");
+  if (ji) ji.textContent = T("現在：#{id} {title}", { id: L.v.id, title: L.v.title.slice(0, 18) }) + (L.k >= 0 && L.track && L.v.tracks.length > 1 ? T("／第 {k} 首 {n}", { k: trNo(L.v, L.k), n: (L.track.name || T("（未知）")) + RADIO.partLabel(L.track, LANG) }) : "");
   const b = document.querySelector(`#fix .vb[data-vid="${L.v.id}"]`); if (!b) return;
   b.classList.add("playing");
   const t = L.k >= 0 && b.querySelector(`.tr[data-vk="${L.v.id}.${L.k}"]`); if (t) t.classList.add("playing");
-  const h = b.querySelector("b"); if (h) h.insertAdjacentHTML("afterend", ` <span class="nowtag">${T("▶ 正在播放")}${L.k >= 0 && L.track && L.v.tracks.length > 1 ? T("：第 {k} 首 {n}", { k: L.k + 1, n: esc(L.track.name || T("（未知）")) }) : ""}</span>`);
+  const h = b.querySelector("b"); if (h) h.insertAdjacentHTML("afterend", ` <span class="nowtag">${T("▶ 正在播放")}${L.k >= 0 && L.track && L.v.tracks.length > 1 ? T("：第 {k} 首 {n}", { k: trNo(L.v, L.k), n: esc((L.track.name || T("（未知）")) + RADIO.partLabel(L.track, LANG)) }) : ""}</span>`);
 }
 // The block for one video in "Edit data": every video has the same features (start / end record, optional duration, track highlight)
 function fixBlock(v, P) {
   const multi = v.tracks.length > 1, bt = (a, k, label, title) => `<button data-a="${a}" data-v="${v.id}" data-k="${k}"${title ? ` title="${title}"` : ""}>${label}</button>`;
   const rows = v.tracks.map((t, k) => multi
-    ? `<div class="row tr" data-vk="${v.id}.${k}"><span style="min-width:12em">${nmRaw(t)}${t.kind === "other" ? ` <span class="mute">${T("（片段）")}</span>` : ""}</span><input type="text" data-v="${v.id}" data-k="${k}" value="${t.start != null ? hms(t.start) : ""}" placeholder="${T("起點")}">${bt("t", k, T("這首剛開始（記錄）"))}${bt("mu", k, "↑")}${bt("md", k, "↓")}${bt("ti", k, T("＋前"), T("在這首之前新增一段（例如開場、外送 Pizza）"))}${bt("tn", k, "✎", T("改名"))}${bt("tx", k, "✕", T("刪除"))}</div>`
+    ? `<div class="row tr" data-vk="${v.id}.${k}"><span style="min-width:12em">${nmRaw(t)}${partTag(t)}${t.kind === "other" ? ` <span class="mute">${T("（片段）")}</span>` : ""}</span><input type="text" data-v="${v.id}" data-k="${k}" value="${t.start != null ? hms(t.start) : ""}" placeholder="${T("起點")}">${bt("t", k, T("這首剛開始（記錄）"))}${bt("mu", k, "↑")}${bt("md", k, "↓")}${bt("ti", k, T("＋前"), T("在這首之前新增一段（例如開場、外送 Pizza）"))}${bt("tn", k, "✎", T("改名"))}${bt("tx", k, "✕", T("刪除"))}</div>`
     : `<div class="row tr" data-vk="${v.id}.${k}"><span style="min-width:12em">${nm(t)}</span>${bt("tn", k, "✎", T("改名"))}</div>`).join("");
   return `<div class="now vb" data-vid="${v.id}" style="margin:10px 0"><b>#${v.id} ${esc(v.title)}</b>${onlyTag(v)}${v.est ? ` <span class="unk">${T("（時長未知）")}</span>` : ""}
   <div class="row">${T("時長 ")}<input type="text" data-v="${v.id}" data-f="d" value="${v.est ? "" : hms(v.duration)}" placeholder="${T("留白＝未知")}">${v.solved ? `<span class="mute">${T("（由紀錄推算）")}</span>` : v.manual ? `<span class="mute">${T("（手動）")}</span>` : ""}
@@ -873,8 +875,10 @@ function renderChecks(force) {
   if (!box) { box = document.createElement("div"); box.id = "chk"; document.body.appendChild(box); box.onclick = chkClick; }
   if (Date.now() - CHK.at > 5 * 60e3) { CHK.at = Date.now(); loadChecks(); }
   const L = chkList(), t = now(), act = L.find(x => t >= x.nx - 20000 && t <= x.nx + 40000 && !CHK.later.has(x.key));
-  const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000)]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
-  box.hidden = !L.length && !CHK.open; box.classList.toggle("act", !!act);
+  // (v60) band introduction: while a song of a long video plays, mark where its band introduction starts / ends
+  const LB = ready() && !PAUSE ? locate(t) : null, cur = LB && LB.k >= 0 && LB.v.tracks.length > 1 && !LB.fuzzy ? LB.v.tracks[LB.k] : null, band = cur && RADIO.isSong(cur) ? cur : null;
+  const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000), band && LB.v.id + "." + LB.k]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
+  box.hidden = !L.length && !CHK.open && !band; box.classList.toggle("act", !!act);
   const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
   const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span></li>`;
   let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
@@ -882,12 +886,15 @@ function renderChecks(force) {
     h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
       (act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
         : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
+  if (band) h += `<div class="chk-band">🎸 #${LB.v.id} ${esc(band.name || "")}${partTag(band)}　${hms(LB.within)}<br>` + (band.part === "band"
+    ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`) + `</div>`;
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
   box.innerHTML = h;
 }
 function chkClick(e) {
   const b = e.target.closest("button[data-c]"); if (!b) return; const c = b.dataset.c;
   if (c === "tog") { CHK.open = !CHK.open; renderChecks(true); return; }
+  if (c === "band-start" || c === "band-end") return bandMark(c === "band-start");
   const key = b.closest("[data-k]") && b.closest("[data-k]").dataset.k, x = chkList().find(y => y.key === key); if (!x) return;
   if (c === "later") { CHK.later.add(key); renderChecks(true); return; }
   const L0 = locate(now()), here = L0.v.id === x.v.id ? Math.round(L0.within) : null, P = getP();
@@ -907,6 +914,22 @@ function chkClick(e) {
     const tr = tracksOf(x.video), k = tr.findIndex(t => t.start != null && Math.abs(t.start - x.at) <= 1); if (k < 0) return alert(T("找不到這個起點，可能已經改過了。"));
     (P.t = P.t || {})[x.video + "." + k] = here; review("moved"); fixMsg = T("✔ 已修正起點：{a} → {b}", { a: hms(x.at), b: hms(here) });
   }
+  toast(fixMsg); setP(P); init(); renderChecks(true);
+}
+// (v60) split the song playing now at this second: "start" adds its band-introduction part ("part": "band"), "end" the
+// rest of the song after it. A to-check point of this video asking now is answered "band" (the solo is not a new track).
+function bandMark(start) {
+  const L0 = locate(now()), v = L0.v, k = L0.k, sec = Math.round(L0.within), P = getP();
+  const tr = P.tr && P.tr[v.id] ? JSON.parse(JSON.stringify(P.tr[v.id])) : JSON.parse(JSON.stringify(RAW0.videos.find(w => w.id === v.id).tracks));
+  tr.forEach((t, j) => { const s2 = P.t && P.t[v.id + "." + j]; if (s2 != null) t.start = s2; });
+  const cur = tr[k]; if (!cur || cur.start == null || sec - cur.start < 5) return alert(T("這首才剛開始，請在樂團介紹真的開始後再按。"));
+  if (start === (cur.part === "band")) return;
+  const part = { name: cur.name, song: cur.song || cur.name, start: sec }; if (start) part.part = "band";
+  tr.splice(k + 1, 0, part);
+  (P.tr = P.tr || {})[v.id] = tr; if (P.t) Object.keys(P.t).forEach(x => { if (x.startsWith(v.id + ".")) delete P.t[x]; });
+  const act = chkList().find(x => x.video === v.id && now() >= x.nx - 20000 && now() <= x.nx + 120000);
+  if (start && act) (P.rv = P.rv || []).push({ video: act.video, at: act.at, kind: act.kind, result: "band", date: new Date().toISOString().slice(0, 10) });
+  fixMsg = T(start ? "✔ 樂團介紹從 {t} 開始" : "✔ 樂團介紹到 {t} 結束", { t: hms(sec) });
   toast(fixMsg); setP(P); init(); renderChecks(true);
 }
 async function renderOwner() {
@@ -971,7 +994,23 @@ let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
-function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); }
+function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); }
+/* ===== Viewer count (v60): the stream's concurrent viewers, read by the Worker every 2 minutes (GET /api/viewers), shown
+   next to the player controls while the player is open. Visitors only read the Worker's copy: no YouTube quota is used. ===== */
+let VIEW = { n: null, at: 0, paused: false, fetched: 0 };
+async function loadViewers() {
+  VIEW.fetched = Date.now();
+  try { const j = await (await fetch(WORKER + "/api/viewers", { signal: AbortSignal.timeout(5000) })).json(); VIEW = { n: j.viewers, at: j.at || 0, paused: !!j.paused, fetched: VIEW.fetched }; } catch (e) {}
+  showViewers();
+}
+function viewersTick() { if (watchOpen && Date.now() - VIEW.fetched > 60000) loadViewers(); else if (watchOpen) showViewers(); }
+function showViewers() {
+  const el = document.querySelector("#watch .wviewers"); if (!el) return;
+  if (!watchOpen || VIEW.n == null) { el.textContent = ""; return; }
+  const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
+  el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
+  el.title = T("YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。");
+}
 // Recombines all data and redraws; called after every change to the records
 function init() {
   let ov = null; try { ov = JSON.parse(localStorage.getItem("ztmy_anchor")); } catch (e) {}
@@ -1039,7 +1078,8 @@ function renderWatch() {
   // Closed: a single "Watch" button that opens a small menu (privacy mode, account mode, chat, links). Open: the player / chat controls.
   const chatBtns = chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button><button data-w="chatpos">${chatSide ? "↓ " + esc(T("聊天室放到下方")) : "→ " + esc(T("聊天室放到右邊"))}</button>` : "";
   w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button><button data-w="${playerPinned ? "unpin" : "pin"}">${playerPinned ? "📍 " + esc(T("取消固定")) : "📌 " + esc(T("固定在上方"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`)
-    : `<button data-w="menu" class="wmain" aria-expanded="${watchMenu}">▶ ${esc(T("收看電台"))} ${watchMenu ? "▴" : "▾"}</button>`) + chatBtns;
+    : `<button data-w="menu" class="wmain" aria-expanded="${watchMenu}">▶ ${esc(T("收看電台"))} ${watchMenu ? "▴" : "▾"}</button>`) + chatBtns + (watchOpen ? '<span class="wviewers mute"></span>' : "");
+  if (watchOpen) { if (Date.now() - VIEW.fetched > 60000) loadViewers(); else showViewers(); }
   w.classList.toggle("closed", !watchOpen);   // closed: the button and the privacy line sit side by side
   const menu = w.querySelector(".wmenu"); menu.hidden = watchOpen || !watchMenu;
   if (!menu.hidden) menu.innerHTML = `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + `<div class="wlinks">${link}</div>`;

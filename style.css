@@ -142,3 +142,7 @@ button.row{display:block;width:100%;text-align:left;padding:8px 12px;line-height
 #chk li{margin:4px 0}
 #ver{cursor:default;user-select:none;opacity:.6}
 body.navtop #chk{bottom:12px}
+#chk .chk-band{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);line-height:1.6}
+#chk .chk-band button{margin-top:4px}
+.part{color:var(--mute,#888);font-size:.92em}
+#watch .wviewers{align-self:center;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}

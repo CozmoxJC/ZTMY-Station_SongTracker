@@ -1,7 +1,7 @@
 // Discord slash commands that answer from the radio schedule: /now, /next, /list.
 // Replies follow the user's Discord language, and times use Discord timestamps (<t:unix:...>), which Discord shows
 // in each reader's own time zone, so no time-zone setting is needed.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, segLabel } from "./radio.js";
+import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, isCont, isRest, segLabel, partLabel } from "./radio.js";
 
 const SITE = "https://ztmy-station.pages.dev/";
 const PAGE_SIZE = 12;
@@ -72,7 +72,7 @@ const ts = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;   // Discord 
 const mmss = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const vName = (v, L) => `#${v.id} ${cut(v.title, 70)}${isOnly(v) ? ` 〔${t(L, "only")}〕` : ""}`;
-const trName = (tr, L) => (tr && tr.name ? (isSong(tr) ? tr.name : segLabel(tr.name, L)) : t(L, "unknownTrack"));   // segments follow the reader's language, songs stay in the original
+const trName = (tr, L) => (tr && tr.name ? (isSong(tr) ? tr.name + partLabel(tr, L) : segLabel(tr.name, L)) : t(L, "unknownTrack"));   // (v60) "（樂團介紹）" after a song part   // segments follow the reader's language, songs stay in the original
 
 // ---- /now -------------------------------------------------------------------------------------------
 export async function cmdNow(env, L) {
@@ -82,7 +82,7 @@ export async function cmdNow(env, L) {
   else if (c.track && c.track.name && c.track.name !== v.title) lines.push(`🎵 ${trName(c.track, L)}`);
   lines.push(`⏱ ${mmss(c.within)} / ${mmss(v.duration)}`);
   // Next: the next song with a known start inside this video, otherwise the next video.
-  const ni = c.k >= 0 ? v.tracks.findIndex((x, j) => j > c.k && x.start != null) : -1;
+  const ni = c.k >= 0 ? v.tracks.findIndex((x, j) => j > c.k && x.start != null && !isRest(v, j)) : -1;
   if (ni >= 0) {
     const at = now + (v.tracks[ni].start - c.within) * 1000;
     lines.push(`⏭ ${t(L, "next")}：${trName(v.tracks[ni], L)}　${ts(at, "t")}（${ts(at, "R")}）`);
@@ -153,7 +153,7 @@ export async function cmdList(env, L, page = 1) {
   for (let j = (p - 1) * PAGE_SIZE; j < Math.min(p * PAGE_SIZE, D.videos.length); j++) {
     const v = D.videos[(c.i + j) % D.videos.length];
     const when = j === 0 ? t(L, "nowTag") : ts(nextAt(R, now, v.off), "t");
-    out.push(`\`${String(j + 1).padStart(2)}\` ${when}　${vName(v, L)}${v.tracks.length > 1 ? `（${t(L, "tracks", { n: v.tracks.length })}）` : ""}`);
+    out.push(`\`${String(j + 1).padStart(2)}\` ${when}　${vName(v, L)}${v.tracks.length > 1 ? `（${t(L, "tracks", { n: v.tracks.filter((_, k) => !isCont(v, k)).length })}）` : ""}`);
   }
   if (p < n) out.push(`-# ${t(L, "listMore", { p: p + 1 })}`);
   return out.join("\n").slice(0, 2000);

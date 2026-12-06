@@ -342,5 +342,14 @@
  "現在播的不是這支影片。": "This video is not playing now.",
  "找不到這個起點，可能已經改過了。": "That start was not found; it may have been changed already.",
  "✔ 已修正起點：{a} → {b}": "✔ Start moved: {a} → {b}",
- "{t} 後": "in {t}"
+ "{t} 後": "in {t}",
+ "樂團介紹從現在開始": "Band intro starts now",
+ "樂團介紹到現在結束": "Band intro ends now",
+ "這首才剛開始，請在樂團介紹真的開始後再按。": "This song has only just started. Press it once the band intro has actually begun.",
+ "✔ 樂團介紹從 {t} 開始": "✔ Band intro starts at {t}",
+ "✔ 樂團介紹到 {t} 結束": "✔ Band intro ends at {t}",
+ "👁 {n} 人正在觀看": "👁 {n} watching",
+ "（人數暫停更新）": " (count paused)",
+ "（{t} 前）": " ({t} ago)",
+ "YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。": "Concurrent viewers as reported by YouTube, updated every 2 minutes. Updates pause when the day's API quota runs low, so the rest goes to chat translation."
 }
