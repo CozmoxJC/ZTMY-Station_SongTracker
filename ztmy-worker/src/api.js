@@ -2,6 +2,7 @@
 // All times are ISO 8601 in UTC; the caller converts them to its own time zone.
 import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, DEFAULT_DELAY_S } from "./radio.js";
 
+
 const iso = ms => new Date(Math.round(ms)).toISOString();
 const vInfo = v => ({ id: v.id, title: v.title, group: v.group || null, youtube_id: v.youtube_id || null, radio_only: isOnly(v), duration: v.duration, duration_estimated: !!v.est, tracks: v.tracks.length });
 
@@ -13,6 +14,7 @@ export const API_INDEX = {
     "/api/next?song=NAME&count=3": "the next times a song plays (count 1-10)",
     "/api/songs?q=TEXT": "song names matching TEXT (for autocomplete)",
     "/api/list": "the whole loop, starting from the current video",
+    "/api/checks": "for the site's edit mode: points in long videos the observer asks the maintainer to check (a possibly missing or misplaced track start), each with when it plays next",
     "/api/owner-messages": "messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days",
     "/api/live": "the radio's list is changing: mode \"observing\" (the site pauses its schedule; now = what audio fingerprinting says is playing, if fresh: { id, at, bt } or { unknown: true }) or \"confirmed\" (the new list the maintainer confirmed); active: false otherwise",
   },

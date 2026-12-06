@@ -12,13 +12,15 @@
 //  7. Discord /remind: a DM a few minutes before a chosen song plays (once, or every time).
 //  8. POST /observer/...: the maintainer's own observer page reports that the radio's content changed (a DM) and sends a
 //     heartbeat; no heartbeat for 2 hours = a DM saying the observer stopped.
+//  9. The observer's to-check list (points in long videos where a track start may be missing or wrong): kept here,
+//     shown by the site's edit mode (GET /api/checks) and announced by DM a few minutes before each point plays.
 //
 // Secrets (set with `npx wrangler secret put NAME`): YT_API_KEY, DISCORD_TOKEN, GEMINI_API_KEY, DEEPL_API_KEY (optional),
 // OBSERVER_TOKEN (the password the observer page sends)
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
-import { loadRadio, locate } from "./radio.js";
+import { loadRadio, locate, nextAt } from "./radio.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
 const DAY = 86400000;
@@ -52,6 +54,7 @@ export default {
         await run("retryTranslations", () => retryTranslations(env));
         await run("reminders", () => sendReminders(env));
         await run("observerWatch", () => observerWatch(env));
+        await run("checkReminders", () => checkReminders(env));
         if (minute === 0) await run("cleanup", () => cleanup(env));
       })(),
     ]));
@@ -606,6 +609,13 @@ async function observerApi(request, env, url) {
     await setState(env, "fpNow", JSON.stringify(n));
     return out({ ok: true });
   }
+  // The to-check list (observer 5.3.6): [{ video, at (s into it), kind "missing" | "wrong", name?, why }]; replaces the last.
+  if (url.pathname === "/observer/checks") {
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 100).map(x => ({ video: +x.video, at: Math.round(+x.at), kind: x.kind === "wrong" ? "wrong" : "missing",
+      name: x.name ? String(x.name).slice(0, 80) : null, why: String(x.why || "").slice(0, 200) })).filter(x => x.video > 0 && x.at >= 0);
+    await setState(env, "checks", JSON.stringify({ items, updated: now }));
+    return out({ ok: true, items: items.length });
+  }
   if (url.pathname === "/observer/change") {
     const key = String(body.key || "").slice(0, 120);
     if (!key) return out({ error: "key required" }, 400);
@@ -617,6 +627,28 @@ async function observerApi(request, env, url) {
     return out({ ok: true, candidates: cands });
   }
   return out({ error: "not found" }, 404);
+}
+// The to-check list with the next time each point plays (as seen on a typical player), soonest first.
+async function checksWithTimes(env) {
+  const c = JSON.parse((await getState(env, "checks")) || "null"); if (!c) return { updated: null, items: [] };
+  const R = await loadRadio(env), now = Date.now();
+  const items = c.items.map(x => { const v = R.D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration) return null;
+    return { ...x, title: v.title, next_at: new Date(nextAt(R, now - 30000, v.off + x.at)).toISOString() }; }).filter(Boolean)
+    .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at));
+  return { updated: new Date(c.updated).toISOString(), items };
+}
+// Every minute: a DM CHECK_LEAD_MIN minutes before a to-check point plays (once per play).
+const CHECK_LEAD_MIN = 5, SITE_URL = "https://ztmy-station.pages.dev";
+async function checkReminders(env) {
+  const c = await checksWithTimes(env); if (!c.items.length) return;
+  const now = Date.now(), due = c.items.filter(x => { const d = Date.parse(x.next_at) - now; return d > (CHECK_LEAD_MIN - 1) * 60000 && d <= CHECK_LEAD_MIN * 60000; });
+  if (!due.length) return;
+  const sent = JSON.parse((await getState(env, "checkSent")) || "{}"); for (const k in sent) if (now - sent[k] > DAY) delete sent[k];
+  const fresh = due.filter(x => !sent[`${x.video}@${x.at}@${x.next_at}`]); if (!fresh.length) return;
+  const hm = iso => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(11, 16);   // Taiwan time, like the other DMs
+  const lines = fresh.map(x => `• **${hm(x.next_at)}**　#${x.video} ${mdEsc(x.title.slice(0, 60))}　播到 ${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}\n　${mdEsc(x.why)}`);
+  await dm(env, `⏰ ${CHECK_LEAD_MIN} 分鐘後要確認${fresh.length > 1 ? ` ${fresh.length} 處` : ""}：\n${lines.join("\n")}\n到時在網站的編輯模式按鈕確認：${SITE_URL}`);
+  fresh.forEach(x => { sent[`${x.video}@${x.at}@${x.next_at}`] = now; }); await setState(env, "checkSent", JSON.stringify(sent));
 }
 async function sameSecret(a, b) {   // constant-time comparison of two strings
   const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
@@ -816,6 +848,7 @@ async function publicApi(url, env) {
       }
       case "/api/songs": return out(await apiSongs(env, q("q")), 200, 300);
       case "/api/list": return out(await apiList(env), 200, 60);
+      case "/api/checks": return out(await checksWithTimes(env), 200, 60);
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
       case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
         // while the schedule is paused: what the fingerprints say is playing (fresh only)

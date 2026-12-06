@@ -13,7 +13,7 @@ A Cloudflare Worker (with a D1 database) that runs next to the static site:
   - **/remind add song: minutes: repeat:**, **/remind list**, **/remind remove id:**: a DM before a song plays (5 minutes by default, 1–120 with `minutes`), once or every time (at most 10 per person). Reminders are stored in D1 until they are sent or removed.
   The schedule is calculated from the site's public `data.json` with the same maths as the site (`src/radio.js`).
 - `GET /api/owner-messages` and the other read-only endpoints below: public JSON.
-- `POST /observer/beat | change | bye`: for the maintainer's own observer page only (it must send the `OBSERVER_TOKEN` secret). A reported change of the radio's content becomes a Discord DM; if the heartbeat stops for 2 hours, the maintainer gets a DM.
+- `POST /observer/beat | change | bye | now | live | checks`: for the maintainer's own observer page only (it must send the `OBSERVER_TOKEN` secret). A reported change of the radio's content becomes a Discord DM; if the heartbeat stops for 2 hours, the maintainer gets a DM.
 
 Setup and deployment: see the steps in the project notes. Secrets are set with `npx wrangler secret put` and are never committed.
 
@@ -30,6 +30,7 @@ Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC i
 | `GET /api/next?song=NAME&count=3` | the next `count` (1–10) times a song plays; `NAME` can be part of the title. 404 if nothing matches |
 | `GET /api/songs?q=TEXT` | song names matching `TEXT`, for autocomplete |
 | `GET /api/list` | every video in loop order, starting from the one playing now, with its next start time |
+| `GET /api/checks` | for the site's edit mode: points in long videos the observer asks the maintainer to check (a track start that may be missing or wrong), each with `next_at`; the Worker also sends a Discord DM 5 minutes before each one plays |
 | `GET /api/owner-messages` | messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days, with translations |
 
 Example: `GET /api/now`

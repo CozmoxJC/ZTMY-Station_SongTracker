@@ -242,9 +242,10 @@ async function doSync() {
   SYNC = r; syncDone = true; showClk();
   tick();
 }
-/* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden, #edit in the URL enables it and #view disables it ===== */
-const VERSION = "v58";
-const BUILD = "58";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+/* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
+   Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
+const VERSION = "v59";
+const BUILD = "59";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -329,10 +330,9 @@ const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^R
   document.head.appendChild(st);
 })();
 let EDIT = false, NEWV = [];   // NEWV: new channel videos not yet placed in the loop (new_videos.json)
+function setEdit(on) { localStorage.setItem("ztmy_edit", on ? "1" : "0"); history.replaceState(null, "", location.pathname + location.search); location.reload(); }
 function calcEdit() {
-  if (location.hash === "#edit") localStorage.setItem("ztmy_edit", "1");
-  if (location.hash === "#view") localStorage.setItem("ztmy_edit", "0");
-  // On localhost the page opens in edit mode unless #view / "Leave edit mode" stored "0" (to test what visitors see)
+  // On localhost the page opens in edit mode unless "Leave edit mode" (or the shortcut) stored "0" (to test what visitors see)
   const ed = localStorage.getItem("ztmy_edit");
   EDIT = ed === "1" || (["localhost", "127.0.0.1"].includes(location.hostname) && ed !== "0");
   document.querySelectorAll(".edit-only").forEach(b => b.hidden = !EDIT);
@@ -851,6 +851,64 @@ function loadPrevLists() {
   return Promise.all(todo.map(async p => { try { const raw = await (await fetch(p.file + "?v=" + BUILD)).json(); prevLists[p.file] = { R: RADIO.prepare(raw), until: Date.parse(p.until) }; } catch (e) { prevLists[p.file] = null; } }));
 }
 let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
+/* ===== To check (edit mode, v59): points in long videos the observer asks about (a track start that may be missing or
+   wrong), from the Worker. The panel counts down to the next one and, while it plays, asks with buttons; an answer is a
+   record like any other ("Edit data", undo, export) and, exported in data.json ("review"), stops the observer asking. ===== */
+let CHK = { items: [], at: 0, open: false, later: new Set() };
+async function loadChecks() {
+  if (!EDIT) return;
+  try { const j = await (await fetch(WORKER + "/api/checks", { cache: "no-store", signal: AbortSignal.timeout(5000) })).json(); CHK.items = j.items || []; CHK.updated = j.updated; } catch (e) {}
+  CHK.at = Date.now(); renderChecks(true);
+}
+const chkDone = x => (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10);
+function chkList() {
+  if (!D || !ready() || PAUSE) return [];
+  const t = now();
+  return CHK.items.filter(x => !chkDone(x)).map(x => { const v = D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration) return null;
+    const nx = nextAt(t - 40000, v.off + x.at); return { ...x, v, nx, key: `${x.video}@${x.at}@${Math.round(nx / 60000)}` }; }).filter(Boolean).sort((a, b) => a.nx - b.nx);
+}
+const cdn = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function renderChecks(force) {
+  let box = $("chk"); if (!EDIT) { if (box) box.hidden = true; return; }
+  if (!box) { box = document.createElement("div"); box.id = "chk"; document.body.appendChild(box); box.onclick = chkClick; }
+  if (Date.now() - CHK.at > 5 * 60e3) { CHK.at = Date.now(); loadChecks(); }
+  const L = chkList(), t = now(), act = L.find(x => t >= x.nx - 20000 && t <= x.nx + 40000 && !CHK.later.has(x.key));
+  const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000)]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
+  box.hidden = !L.length && !CHK.open; box.classList.toggle("act", !!act);
+  const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
+  const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span></li>`;
+  let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
+  if (act) { const L0 = locate(t), here = L0.v.id === act.v.id ? L0.within : null;
+    h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
+      (act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
+        : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
+  if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
+  box.innerHTML = h;
+}
+function chkClick(e) {
+  const b = e.target.closest("button[data-c]"); if (!b) return; const c = b.dataset.c;
+  if (c === "tog") { CHK.open = !CHK.open; renderChecks(true); return; }
+  const key = b.closest("[data-k]") && b.closest("[data-k]").dataset.k, x = chkList().find(y => y.key === key); if (!x) return;
+  if (c === "later") { CHK.later.add(key); renderChecks(true); return; }
+  const L0 = locate(now()), here = L0.v.id === x.v.id ? Math.round(L0.within) : null, P = getP();
+  const review = result => (P.rv = P.rv || []).push({ video: x.video, at: x.at, kind: x.kind, result, date: new Date().toISOString().slice(0, 10) });
+  const tracksOf = id => { if (P.tr && P.tr[id]) return JSON.parse(JSON.stringify(P.tr[id]));   // the raw list (names not localized) with this browser's starts
+    const r = RAW0.videos.find(v => v.id === id), tr = JSON.parse(JSON.stringify(r.tracks)); tr.forEach((t, k) => { const s2 = P.t && P.t[id + "." + k]; if (s2 != null) t.start = s2; }); return tr; };
+  if (c === "new-now" || c === "new-at") {
+    const sec = c === "new-now" ? here : x.at; if (sec == null) return alert(T("現在播的不是這支影片，請用「是，從 {t} 開始」。", { t: hms(x.at) }));
+    const name = prompt(T("新曲目的名稱（不知道可以留空）"), ""); if (name === null) return;
+    const tr = tracksOf(x.video); tr.push({ name: name.trim() || null, song: name.trim() || null, start: sec }); tr.sort((p, q) => (p.start ?? 1e9) - (q.start ?? 1e9));
+    (P.tr = P.tr || {})[x.video] = tr; if (P.t) Object.keys(P.t).forEach(k => { if (k.startsWith(x.video + ".")) delete P.t[k]; });
+    review("added"); fixMsg = T("✔ 已加上新曲目：{t}", { t: hms(sec) });
+  } else if (c === "no") { review("no"); fixMsg = T("✔ 已記下：不用改"); }
+  else if (c === "ok") { review("ok"); fixMsg = T("✔ 已記下：起點沒錯"); }
+  else if (c === "move-now") {
+    if (here == null) return alert(T("現在播的不是這支影片。"));
+    const tr = tracksOf(x.video), k = tr.findIndex(t => t.start != null && Math.abs(t.start - x.at) <= 1); if (k < 0) return alert(T("找不到這個起點，可能已經改過了。"));
+    (P.t = P.t || {})[x.video + "." + k] = here; review("moved"); fixMsg = T("✔ 已修正起點：{a} → {b}", { a: hms(x.at), b: hms(here) });
+  }
+  toast(fixMsg); setP(P); init(); renderChecks(true);
+}
 async function renderOwner() {
   const box = $("owner");
   if (!ownerCache || Date.now() - ownerCache.at > 120000) {
@@ -913,7 +971,7 @@ let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
-function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } }
+function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); }
 // Recombines all data and redraws; called after every change to the records
 function init() {
   let ov = null; try { ov = JSON.parse(localStorage.getItem("ztmy_anchor")); } catch (e) {}
@@ -997,7 +1055,7 @@ function renderWatch() {
   const nt = w.querySelector(".wnote"); nt.hidden = !watchInfo; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("") + (watchOpen || watchMenu ? "" : `<p class="wlinks">${link}</p>`);
 }
 function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
-  $("foot").innerHTML = `<p>${T("粉絲自製的非官方網站，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")}</p>
+  $("foot").innerHTML = `<p>${T("粉絲自製的非官方網站，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")} <span id="ver">${VERSION}</span></p>
   <details><summary>${T("說明與聲明")}</summary>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
@@ -1021,6 +1079,7 @@ function exportData() {
     else if (!(v.duration > 0)) { const cur = D.videos.find(x => x.id === v.id); if (cur && cur.solved) v.duration = cur.duration; }
   });
   if (P.loop) E.loop = P.loop;
+  if (P.rv && P.rv.length) E.review = (E.review || []).concat(P.rv.filter(r => !(E.review || []).some(x => x.video === r.video && Math.abs(x.at - r.at) <= 10)));   // to-check answers: the observer stops asking
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(E, null, 1)], { type: "application/json" })); a.download = "data.json"; a.click();
 }
 // What the page does on load: bind buttons, read data.json, start the per-second update and clock sync
@@ -1084,12 +1143,22 @@ async function main() {
     const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"), showVer = () => { if (vs) { vs.textContent = VERSION; vs.hidden = !EDIT; } };   // the version number is for the maintainer
-  calcEdit(); showVer(); addEventListener("hashchange", () => { calcEdit(); showVer(); if (RAW) init(); renderWatch(); });
-  // "Leave edit mode" button (removing #edit from the URL alone does not leave it; the setting is remembered in this browser)
+  calcEdit(); showVer();
+  // Edit mode on / off (remembered in this browser): Ctrl+Shift+E then "ztmy" within 5 s, or 5 taps on the version number in the footer
+  let edSeq = null;
+  addEventListener("keydown", e => {
+    if (e.ctrlKey && e.shiftKey && !e.altKey && (e.key === "E" || e.key === "e")) { e.preventDefault(); edSeq = { at: Date.now(), s: "" }; return; }
+    if (!edSeq || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+    if (Date.now() - edSeq.at > 5000) { edSeq = null; return; }
+    edSeq.s += e.key.toLowerCase(); if (!"ztmy".startsWith(edSeq.s)) { edSeq = null; return; }
+    if (edSeq.s === "ztmy") { e.preventDefault(); edSeq = null; setEdit(!EDIT); } });
+  let verTaps = [];
+  // "Leave edit mode" button
   // "The radio is playing this one now": copies the time and opens the workflow that places the video in the loop
   $("banner").addEventListener("click", e => { const b = e.target.closest("button[data-newv]"); if (!b) return; const t = new Date().toISOString();
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.resolve()).catch(() => {}); window.open("https://github.com/CozmoxJC/ZTMY-Station_SongTracker/actions/workflows/place-new-video.yml", "_blank", "noopener"); alert(T("已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。", { t, id: b.dataset.newv })); });
-  $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { localStorage.setItem("ztmy_edit", "0"); history.replaceState(null, "", location.pathname + location.search); location.reload(); } });
+  $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { setEdit(false); return; }
+    if (e.target.id === "ver") { const t = Date.now(); verTaps = verTaps.filter(x => t - x < 3000).concat(t); if (verTaps.length >= 5) { verTaps = []; setEdit(!EDIT); } } });
   // Floating "back to top" button, shown after scrolling down
   const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); document.body.appendChild(tp);
   tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
