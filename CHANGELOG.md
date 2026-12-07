@@ -3,6 +3,12 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v63
+- Edit mode, writing to data.json: a write that fails is kept (in this browser) and the panel shows why, with "Retry writing (n)", which writes everything kept in one go. Answers given here that the published data.json does not have yet (one whose write failed under v62) are kept to be written too. 12-07 19:09 a write failed and its reason had been only in a dialog that was gone.
+- Worker: `GET /api/time` (the server's clock, never cached), for the observer page's clock check.
+- data.json: #2 名巧は愚なるが如し — `song` of 眩しいDNAだけ and 秒針を噛む without the romanisation (they now group with the other versions in "Find a song"), and no `song` on ナレーション① and MC① (found by stage B2).
+- Observer page 5.3.13 (local): checks this computer's clock against the Worker every 30 minutes and shows the true playback delay (a clock running 2 s slow had shown 0.05 s); "maybe a track start is missing" points are matched by pitch (stage B2): dropped when the music after them is clearly the song already playing, kept naming the song when it is clearly another, kept with a note when it cannot tell; the drill table shows a long check's result as soon as it has one.
+
 ## v62
 - Edit mode can write straight into the maintainer's `data.json`: "Link data.json" in the panel at the bottom left picks the project's file once (Chrome / Edge; after a reload the browser asks once for permission on the next press). Each answer and band-intro marking then also goes into that file: the video's track list as the page has it, and the answer in `review`; the rest of the file is read just before and left as it is. Only that browser and that file are touched; nothing goes to a server. Push and deploy as usual.
 - A to-check point answered "band intro (times to follow)" is asked again as a band-intro point until its times are marked: shown in the panel (with the 🎸 buttons when its song plays) and reminded by DM 5 minutes before, like the other points.

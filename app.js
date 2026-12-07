@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v62";
-const BUILD = "62";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v63";
+const BUILD = "63";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -893,7 +893,9 @@ function renderChecks(force) {
         : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + (act.kind === "band" ? "" : `<button data-c="band">${T("這是樂團介紹（時間之後再補）")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
   if (Date.now() - (QUOTA.fetched || 0) > 120000) loadQuota();
   if (QUOTA.used != null) { const r = QUOTA.used / QUOTA.limit; h += `<div class="chk-file">📊 ${esc(T("今天 YouTube 額度：{u} / {l}", { u: QUOTA.used.toLocaleString(LOCALE), l: QUOTA.limit.toLocaleString(LOCALE) }))}${QUOTA.used >= QUOTA.viewers_stop ? `<span class="bad">${esc(T("（觀看人數已暫停）"))}</span>` : ""}<div class="qbar"><i style="width:${Math.min(100, r * 100).toFixed(1)}%"></i></div><span class="mute">${esc(T("美國太平洋時間午夜（台灣下午 3～4 點）重算"))}</span></div>`; }
-  h += `<div class="chk-file">📄 ${FS.h ? (FS.err ? `<span class="bad">${esc(T("data.json 寫入失敗"))}</span>` : esc(T("直接寫進 data.json")) + (FS.at ? `（${hms((Date.now() - FS.at) / 1000)} ${esc(T("前"))}）` : "")) + ` <button data-c="fs">${esc(T("換檔案"))}</button>` : `<button data-c="fs">${esc(T("連接 data.json（按完直接寫入）"))}</button>`}</div>`;
+  { const pn = fsPend(), np = Object.keys(pn.tr).length + pn.rv.length;
+    h += `<div class="chk-file">📄 ${FS.h ? (FS.err ? `<span class="bad">${esc(T("data.json 寫入失敗"))}：${esc(FS.err)}</span>` : esc(T("直接寫進 data.json")) + (FS.at ? `（${hms((Date.now() - FS.at) / 1000)} ${esc(T("前"))}）` : ""))
+      + (np ? ` <button data-c="fs-retry">${esc(T("重試寫入（{n} 筆）", { n: np }))}</button>` : "") + ` <button data-c="fs">${esc(T("換檔案"))}</button>` : `<button data-c="fs">${esc(T("連接 data.json（按完直接寫入）"))}</button>`}</div>`; }
   if (band) h += `<div class="chk-band">🎸 #${LB.v.id} ${esc(band.name || "")}${partTag(band)}　${hms(LB.within)}<br>` + (band.part === "band"
     ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`) + `</div>`;
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
@@ -904,6 +906,7 @@ function chkClick(e) {
   if (c === "tog") { CHK.open = !CHK.open; renderChecks(true); return; }
   if (c === "band-start" || c === "band-end") return bandMark(c === "band-start");
   if (c === "fs") return fsLink();
+  if (c === "fs-retry") return fileSync(null, null, null);
   const key = b.closest("[data-k]") && b.closest("[data-k]").dataset.k, x = chkList().find(y => y.key === key); if (!x) return;
   if (c === "later") { CHK.later.add(key); renderChecks(true); return; }
   const L0 = locate(now()), here = L0.v.id === x.v.id ? Math.round(L0.within) : null, P = getP();
@@ -940,22 +943,34 @@ let QUOTA = { used: null, fetched: 0 };
 async function loadQuota() { QUOTA.fetched = Date.now(); try { const j = await (await fetch(WORKER + "/api/quota", { signal: AbortSignal.timeout(5000) })).json(); QUOTA = { ...j, fetched: QUOTA.fetched }; renderChecks(true); } catch (e) {} }
 const fsDb = () => new Promise((ok, no) => { const r = indexedDB.open("ztmy_site", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const fsKv = (mode, f) => fsDb().then(db => new Promise((ok, no) => { const t = db.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = () => no(t.error); }));
-async function fsLoad() { if (FS.h || !window.indexedDB) return; try { FS.h = await fsKv("readonly", s => s.get("datajson")) || null; } catch (e) {} }
+async function fsLoad() { if (FS.h || !window.indexedDB) return; try { FS.h = await fsKv("readonly", s => s.get("datajson")) || null; } catch (e) {}
+  // (v63) answers given here that the published data.json does not have yet (e.g. one whose write failed under v62): kept to be written
+  if (FS.h && !localStorage.getItem("ztmy_fs_seeded")) { const pn = fsPend(), pub = (RAW0 && RAW0.review) || [];
+    for (const r of getP().rv || []) if (!pub.some(x => x.video === r.video && Math.abs(x.at - r.at) <= 10) && !pn.rv.some(x => x.video === r.video && x.at === r.at)) pn.rv.push(r);
+    fsPendSet(pn); try { localStorage.setItem("ztmy_fs_seeded", "1"); } catch (e) {} } }
 async function fsLink() {
   if (!window.showOpenFilePicker) return alert(T("這個瀏覽器不能直接寫檔案，請用 Chrome 或 Edge；或照舊在「補資料」匯出。"));
   try { const [h] = await showOpenFilePicker({ id: "ztmy-data", types: [{ description: "data.json", accept: { "application/json": [".json"] } }] });
     if ((await h.requestPermission({ mode: "readwrite" })) !== "granted") return; FS.h = h; FS.err = ""; await fsKv("readwrite", s => s.put(h, "datajson")); renderChecks(true); } catch (e) {}
 }
+// (v63) a write that fails is kept (localStorage "ztmy_fs_pending": the video's tracks, the answers) and the panel shows
+// why, with "Retry"; the retry writes everything kept in one go. 12-07 19:09: a write failed and the reason was only in
+// a dialog that was gone.
+const FS_PEND = "ztmy_fs_pending";
+const fsPend = () => { try { return JSON.parse(localStorage.getItem(FS_PEND) || "null") || { tr: {}, rv: [] }; } catch (e) { return { tr: {}, rv: [] }; } };
+const fsPendSet = p => { try { if (Object.keys(p.tr).length || p.rv.length) localStorage.setItem(FS_PEND, JSON.stringify(p)); else localStorage.removeItem(FS_PEND); } catch (e) {} };
 async function fileSync(vid, tracks, rv) {
-  await fsLoad(); if (!FS.h || (!tracks && !rv)) return;
+  await fsLoad(); if (!FS.h) return;
+  const p = fsPend(); if (tracks) p.tr[vid] = JSON.parse(JSON.stringify(tracks)); if (rv) p.rv.push(rv); fsPendSet(p);
+  if (!Object.keys(p.tr).length && !p.rv.length) return;
   try {
     if ((await FS.h.queryPermission({ mode: "readwrite" })) !== "granted" && (await FS.h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(T("沒有寫入權限"));
-    const text = await (await FS.h.getFile()).text(), E = JSON.parse(text), v = E.videos.find(w => w.id === vid);
-    if (tracks && v) v.tracks = JSON.parse(JSON.stringify(tracks));
-    if (rv && !(E.review || []).some(r => r.video === rv.video && Math.abs(r.at - rv.at) <= 10)) (E.review = E.review || []).push(rv);
+    const text = await (await FS.h.getFile()).text(), E = JSON.parse(text);
+    for (const id in p.tr) { const v = E.videos.find(w => w.id === +id); if (v) v.tracks = p.tr[id]; }
+    for (const r of p.rv) if (!(E.review || []).some(x => x.video === r.video && Math.abs(x.at - r.at) <= 10)) (E.review = E.review || []).push(r);
     const w = await FS.h.createWritable(); await w.write(JSON.stringify(E, null, 1) + (text.endsWith("\n") ? "\n" : "")); await w.close();
-    FS.at = Date.now(); FS.err = ""; toast(T("✔ 已寫進 data.json（記得推送和部署）"));
-  } catch (e) { FS.err = e.message || String(e); alert(T("寫進 data.json 失敗：{e}\n這次的修改仍在這個瀏覽器裡，可以到「補資料」匯出。", { e: FS.err })); }
+    fsPendSet({ tr: {}, rv: [] }); FS.at = Date.now(); FS.err = ""; toast(T("✔ 已寫進 data.json（記得推送和部署）"));
+  } catch (e) { FS.err = (e.name && e.name !== "Error" ? e.name + ": " : "") + (e.message || String(e)); }
   renderChecks(true);
 }
 function bandMark(start) {

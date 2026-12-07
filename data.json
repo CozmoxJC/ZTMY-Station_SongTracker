@@ -40,17 +40,16 @@
     },
     {
      "name": "ナレーション① - Narration1",
-     "song": "ナレーション① - Narration1",
      "start": 20
     },
     {
      "name": "眩しいDNAだけ - Mabusii DNA Dake",
-     "song": "眩しいDNAだけ - Mabusii DNA Dake",
+     "song": "眩しいDNAだけ",
      "start": 171
     },
     {
      "name": "秒針を噛む - Byoushinwo Kamu",
-     "song": "秒針を噛む - Byoushinwo Kamu",
+     "song": "秒針を噛む",
      "start": 417
     },
     {
@@ -130,7 +129,6 @@
     },
     {
      "name": "MC① - MC1",
-     "song": "MC① - MC1",
      "start": 4451
     },
     {

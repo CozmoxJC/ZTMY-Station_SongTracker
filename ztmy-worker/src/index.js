@@ -894,6 +894,7 @@ async function publicApi(url, env) {
       case "/api/checks": return out(await checksWithTimes(env), 200, 60);
       case "/api/viewers": return out(await apiViewers(env), 200, 30);
       case "/api/quota": return out(await apiQuota(env), 200, 60);
+      case "/api/time": { const r = out({ now: Date.now() }, 200, 0); r.headers.set("Cache-Control", "no-store"); return r; }   // (v63) the observer checks the computer's clock against it
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
       case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
         // while the schedule is paused: what the fingerprints say is playing (fresh only)
