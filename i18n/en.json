@@ -349,10 +349,8 @@
  "👁 {n} 人正在觀看": "👁 {n} watching",
  "（人數暫停更新）": " (count paused)",
  "（{t} 前）": " ({t} ago)",
- "YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。": "Concurrent viewers as reported by YouTube, updated every 2 minutes. Updates pause when the day's API quota runs low, so the rest goes to chat translation.",
  "這是樂團介紹（時間之後再補）": "It's the band intro (times to follow)",
  "✔ 已記下：樂團介紹，時間之後再補": "✔ Noted: band intro, times to follow",
- "用下面的 🎸 按鈕標開始和結束": "Mark the start and end with the 🎸 buttons below",
  "這個瀏覽器不能直接寫檔案，請用 Chrome 或 Edge；或照舊在「補資料」匯出。": "This browser cannot write files directly. Use Chrome or Edge, or export from \"Edit data\" as before.",
  "沒有寫入權限": "no permission to write",
  "✔ 已寫進 data.json（記得推送和部署）": "✔ Written to data.json (remember to push and deploy)",
@@ -373,7 +371,6 @@
  "重新載入": "Reload",
  "風格": "Style",
  "經典": "Classic",
- "夜光（試作）": "Glow (preview)",
  "時刻": "Time",
  "曲名": "Track",
  "還有": "In",
@@ -386,5 +383,10 @@
  "先不要再問": "Don't ask again",
  "這一題以後都不再問（網站、觀測頁、Discord）？要再問時，從 data.json 的 review 刪掉這一筆即可。": "Never ask about this point again (site, observer page, Discord)? To ask again, delete its entry from \"review\" in data.json.",
  "✔ 已記下：這一題不再問": "✔ Noted: this point won't be asked again",
- "（已連接 data.json：曲目的修改也會直接寫進檔案；時長和校準紀錄仍要「匯出」。）": "(data.json is linked: changes to tracks are also written straight into it; durations and calibration records still need \"Export\".)"
+ "（已連接 data.json：曲目的修改也會直接寫進檔案；時長和校準紀錄仍要「匯出」。）": "(data.json is linked: changes to tracks are also written straight into it; durations and calibration records still need \"Export\".)",
+ "{t} 起": "from {t}",
+ "用「現在播放」卡片裡的 🎸 按鈕標開始和結束": "Mark the start and end with the 🎸 buttons in the “Now playing” card",
+ "YouTube 回報的同時觀看人數，約每分鐘更新（當天 API 額度用得多時改為每 2 分鐘，快用完時暫停，留給聊天室翻譯）。": "Concurrent viewers as reported by YouTube, updated about every minute (every 2 minutes once much of the day's API quota is used, paused when it is nearly gone, to leave it for the chat translations).",
+ "你選的歌": "Your pick",
+ "觀測站（開發中）": "Observation station (in development)"
 }

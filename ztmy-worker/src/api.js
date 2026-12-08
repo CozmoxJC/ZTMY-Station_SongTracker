@@ -16,7 +16,7 @@ export const API_INDEX = {
     "/api/list": "the whole loop, starting from the current video",
     "/api/time": "the server's clock in ms ({ now }), never cached: lets a page measure how far its computer's clock is off",
     "/api/quota": "the YouTube Data API units the Worker has spent today, by its own count (the quota day starts at midnight Pacific time): { day, used, limit, viewers_stop }",
-    "/api/viewers": "the stream's concurrent viewer count (updated every 2 minutes; paused late in a quota day to leave the quota for the chat): { viewers, at, paused, every_min }",
+    "/api/viewers": "the stream's concurrent viewer count (updated every minute, every 2 minutes late in a quota day, and paused near its end to leave the quota for the chat): { viewers, at, paused, every_min }",
     "/api/checks": "for the site's edit mode: points in long videos the observer asks the maintainer to check (a possibly missing or misplaced track start), each with when it plays next",
     "/api/owner-messages": "messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days",
     "/api/live": "the radio's list is changing: mode \"observing\" (the site pauses its schedule; now = what audio fingerprinting says is playing, if fresh: { id, at, bt } or { unknown: true }) or \"confirmed\" (the new list the maintainer confirmed); active: false otherwise",

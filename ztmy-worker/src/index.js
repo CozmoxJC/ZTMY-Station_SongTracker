@@ -831,20 +831,23 @@ async function cleanup(env) {
 // ============================================================================================
 // Viewer count (v60)
 // ============================================================================================
-// The stream's liveStreamingDetails.concurrentViewers every VIEWERS_EVERY_MIN minutes (videos.list, 1 unit), for the site
+// The stream's liveStreamingDetails.concurrentViewers (videos.list, 1 unit) every minute, or every VIEWERS_EVERY_MIN minutes
+// once the day has used VIEWERS_SLOW_AT units (v69: the chat alone takes about 7,200 a day, so a whole day at one a minute
+// would leave little room under VIEWERS_QUOTA_STOP; this way a day ends near 8,600), for the site
 // (GET /api/viewers) and a DM each time a new step is reached (20,000, 30,000, ...; each step at most once a day).
 // The Worker counts the YouTube units it spends per quota day (Google resets the quota at midnight Pacific time):
 // from VIEWERS_QUOTA_STOP on, the count pauses and the rest of the day's 10,000 is left for the chat.
-const VIEWERS_EVERY_MIN = 2, VIEWERS_QUOTA_STOP = 9000, VIEWERS_STEP0 = 20000, VIEWERS_STEP = 10000;
+const VIEWERS_EVERY_MIN = 2, VIEWERS_SLOW_AT = 8000, VIEWERS_QUOTA_STOP = 9000, VIEWERS_STEP0 = 20000, VIEWERS_STEP = 10000;
 const quotaDay = (t = Date.now()) => new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });   // YYYY-MM-DD
 async function ytSpend(env, units) {   // a failed count never blocks the call itself
   try { await env.DB.prepare("INSERT INTO state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + CAST(excluded.v AS INTEGER)").bind("yt:" + quotaDay(), String(units)).run(); }
   catch (e) { console.log("unit count failed:", e.message); }
 }
 const ytUsed = async env => +(await getState(env, "yt:" + quotaDay())) || 0;
+const viewersEvery = used => used < VIEWERS_SLOW_AT ? 1 : VIEWERS_EVERY_MIN;
 async function viewersWatch(env, minute) {
-  if (minute % VIEWERS_EVERY_MIN) return;
-  const used = await ytUsed(env), prev = JSON.parse((await getState(env, "viewers")) || "null") || {};
+  const used = await ytUsed(env); if (minute % viewersEvery(used)) return;
+  const prev = JSON.parse((await getState(env, "viewers")) || "null") || {};
   if (used >= VIEWERS_QUOTA_STOP) { if (!prev.paused) await setState(env, "viewers", JSON.stringify({ ...prev, paused: true, used })); return; }
   await ytSpend(env, 1);
   const q = new URLSearchParams({ part: "liveStreamingDetails", id: env.VIDEO_ID, key: env.YT_API_KEY });
@@ -856,14 +859,14 @@ async function viewersWatch(env, minute) {
   const step = VIEWERS_STEP0 + Math.floor((n - VIEWERS_STEP0) / VIEWERS_STEP) * VIEWERS_STEP, sent = JSON.parse((await getState(env, "viewersSent")) || "{}");
   for (const k in sent) if (Date.now() - sent[k] > DAY) delete sent[k];
   if (sent[step]) return;
-  sent[step] = Date.now(); await setState(env, "viewersSent", JSON.stringify(sent));   // recorded first: a failed DM is not repeated every 2 minutes
+  sent[step] = Date.now(); await setState(env, "viewersSent", JSON.stringify(sent));   // recorded first: a failed DM is not repeated at the next count
   await dm(env, `👁 ZTMY TV 同時觀看人數達到 ${step.toLocaleString("en-US")} 人（現在 ${n.toLocaleString("en-US")} 人）\nhttps://youtu.be/${env.VIDEO_ID}`);
 }
 // (v62) the YouTube quota units the Worker has spent today (its own count; the quota day is Pacific time), for edit mode
 async function apiQuota(env) { return { day: quotaDay(), used: await ytUsed(env), limit: 10000, viewers_stop: VIEWERS_QUOTA_STOP }; }
 async function apiViewers(env) {
   const v = JSON.parse((await getState(env, "viewers")) || "null") || {};
-  return { viewers: v.n ?? null, at: v.at || null, paused: !!v.paused, every_min: VIEWERS_EVERY_MIN };
+  return { viewers: v.n ?? null, at: v.at || null, paused: !!v.paused, every_min: viewersEvery(v.used || 0) };
 }
 
 // ============================================================================================

@@ -1,5 +1,5 @@
 {
- "show_playing": false,
+ "show_playing": true,
  "anchor": {
   "video_id": 42,
   "start": "2026-12-02T04:24:19.075Z",

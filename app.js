@@ -246,8 +246,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v68";
-const BUILD = "68";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v69";
+const BUILD = "69";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -313,13 +313,14 @@ function applyNavPos() {
 }
 function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || "auto"; return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
 THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
-// (v66) Style: "classic" (navy and mint, light or dark) or "glow" (black, LED type, dark only). The choice is offered in edit mode
-// only until the glow style is finished; the DotGothic16 face is fetched only when glow is on.
-const lookPref = () => { try { return localStorage.getItem("ztmy_look") === "glow" ? "glow" : "classic"; } catch (e) { return "classic"; } };
+// (v66) Style: "classic" (navy and mint, light or dark) or (v69) "obs", the "observation station" (ink, amber and an ON AIR red,
+// dark only), which replaces the "glow" preview (a stored "glow" becomes "obs"). Its two faces are fetched only when it is on.
+const lookPref = () => { try { const v = localStorage.getItem("ztmy_look"); return v === "obs" || v === "glow" ? "obs" : "classic"; } catch (e) { return "classic"; } };
+const isObs = () => document.documentElement.dataset.look === "obs";
 function applyLook() {
-  const g = lookPref() === "glow"; document.documentElement.dataset.look = g ? "glow" : "classic";
-  if (g && !document.getElementById("glowfont")) { const l = document.createElement("link"); l.id = "glowfont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=DotGothic16&display=swap"; document.head.appendChild(l); }
-  const ts = document.getElementById("theme"); if (ts) ts.disabled = g;   // glow has a dark version only
+  const g = lookPref() === "obs"; document.documentElement.dataset.look = g ? "obs" : "classic";
+  if (g && !document.getElementById("obsfont")) { const l = document.createElement("link"); l.id = "obsfont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap"; document.head.appendChild(l); }
+  const ts = document.getElementById("theme"); if (ts) ts.disabled = g;   // "obs" has a dark version only
 }
 applyLook();
 async function loadLang(l) {   // downloads i18n/<l>.json once; on failure the page stays in Traditional Chinese
@@ -381,9 +382,9 @@ function renderNext() {
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
   if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
-  const glow = document.documentElement.dataset.look === "glow";
-  const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL, glow, LANG, HOUR12].join("|"), box = $("nextlist");
-  if (box.dataset.key === key) { if (glow) boardTick(); return; }   // Do not redraw when nothing changed (the full list is large); the board's "time left" still counts
+  const board = isObs();   // (v69) the board of rows is the "obs" style's "Up next"
+  const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL, board, LANG, HOUR12].join("|"), box = $("nextlist");
+  if (box.dataset.key === key) { if (board) boardTick(); return; }   // Do not redraw when nothing changed (the full list is large); the board's "time left" still counts
   box.dataset.key = key;
   const v = L.v, curStart = qms - L.within * 1000, N = getNextN() === "all" ? D.videos.length - 1 : +getNextN();
   const trs = (arr, base) => arr.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${tfmt(base + t.start * 1000)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${!RADIO.isSong(t) ? T("（片段）") : ""}</li>`).join("");
@@ -392,7 +393,7 @@ function renderNext() {
   const nx = [];
   // The video title is the heading; a single-track video shows its song name below it in normal weight
   const head = w => `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}` + (w.tracks.length === 1 ? `<br><span class="tn">${nm(w.tracks[0])}</span>` : "");
-  if (glow) { box.innerHTML = boardHtml(L, v, rest, curStart, N); return; }
+  if (board) { box.innerHTML = boardHtml(L, v, rest, curStart, N); return; }
   for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>${head(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
   box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
 }
@@ -406,7 +407,7 @@ function songOffs(name) {
   const occ = songIndex().get(name) || []; ringOcc = { k, offs: occ.map(o => o.v.off + (o.t.start ?? 0)) }; return ringOcc.offs;
 }
 function ringSvg(L, c) {
-  const glow = document.documentElement.dataset.look === "glow", TAU = Math.PI * 2, C = 80, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
+  const obs = isObs(), TAU = Math.PI * 2, C = 80, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
   const pt = (f, r, dx = 0, dy = 0) => { const a = f * TAU - Math.PI / 2; return [C + dx + r * Math.cos(a), C + dy + r * Math.sin(a)]; };
   const seg = (f0, f1, cls, r0, r1, dx = 0, dy = 0, g = 0.0015) => { f0 += g; f1 -= g; if (f1 <= f0) f1 = f0 + 0.0005;
     const la = f1 - f0 > 0.5 ? 1 : 0, [x0, y0] = pt(f0, r1, dx, dy), [x1, y1] = pt(f1, r1, dx, dy), [x2, y2] = pt(f1, r0, dx, dy), [x3, y3] = pt(f0, r0, dx, dy);
@@ -414,48 +415,59 @@ function ringSvg(L, c) {
   const arc = (f0, f1, r, cls) => { if (f1 - f0 >= 0.9999) f1 = f0 + 0.9999; const [x0, y0] = pt(f0, r), [x1, y1] = pt(f1, r); return `<path class="${cls}" d="M${n(x0)} ${n(y0)}A${r} ${r} 0 ${f1 - f0 > 0.5 ? 1 : 0} 1 ${n(x1)} ${n(y1)}"></path>`; };
   const f0 = L.v.off / TOTAL, f1 = (L.v.off + L.v.duration) / TOTAL;
   let out = "", rIn, rMark;
-  if (!glow) {   // classic: one block per video at its real length; the video playing is lit and lifted a little out of the band
+  if (obs) {   // (v69) "obs": a thinner band of videos (the part already played dim), the video playing in amber, an hour scale
+    // outside (no sweep: the loop is known, nothing is being searched for), a red line at now; the centre names what plays next
+    const R0 = 52, R1 = 64; rIn = R0; rMark = R1 + 13;
+    for (const v of D.videos) if (v !== L.v) { const e = (v.off + v.duration) / TOTAL; out += seg(v.off / TOTAL, e, e <= p ? "rg-p" : "rg-u", R0, R1); }
+    out += seg(f0, f1, "rg-c", R0 - 1, R1 + 2);
+    for (let h = 0; h * 3600 < TOTAL; h++) { const f = h * 3600 / TOTAL, [x0, y0] = pt(f, R1 + 4), [x1, y1] = pt(f, R1 + (h % 3 ? 7 : 10)); out += `<line class="rg-tk" x1="${n(x0)}" y1="${n(y0)}" x2="${n(x1)}" y2="${n(y1)}"></line>`; }
+    const [xa, ya] = pt(p, R0 - 5), [xb, yb] = pt(p, R1 + 5); out += `<line class="rg-n" x1="${n(xa)}" y1="${n(ya)}" x2="${n(xb)}" y2="${n(yb)}"></line>`;
+  } else {   // classic: one block per video at its real length; the video playing is lit and lifted a little out of the band
     const R0 = 46, R1 = 72; rIn = R0; rMark = R1 + 7;
     for (const v of D.videos) if (v !== L.v) { const e = (v.off + v.duration) / TOTAL; out += seg(v.off / TOTAL, e, e <= p ? "rg-p" : "rg-u", R0, R1); }
     const a = (f0 + f1) / 2 * TAU - Math.PI / 2, dx = 2 * Math.cos(a), dy = 2 * Math.sin(a);
     out += `<g filter="url(#rgLift)">${seg(f0, f1, "rg-c", R0 - 1, R1 + 3, dx, dy)}</g>`;
     const [xa, ya] = pt(p, R0 - 6, dx, dy), [xb, yb] = pt(p, R1 + 6, dx, dy); out += `<line class="rg-n" x1="${n(xa)}" y1="${n(ya)}" x2="${n(xb)}" y2="${n(yb)}"></line>`;
-  } else {   // glow: a thin track lit up to now, short ticks where videos change, the video playing drawn thicker, a glowing dot at now
-    const R = 66; rIn = R - 4; rMark = R + 13;
-    out += arc(0, 1, R, "rg-tr") + (p > 0.001 ? arc(0, p, R, "rg-tp") : "");
-    for (const v of D.videos) { const [x0, y0] = pt(v.off / TOTAL, R + 4), [x1, y1] = pt(v.off / TOTAL, R + 8); out += `<line class="rg-tk" x1="${n(x0)}" y1="${n(y0)}" x2="${n(x1)}" y2="${n(y1)}"></line>`; }
-    out += arc(f0, f1, R, "rg-tc");
-    const [x, y] = pt(p, R); out += `<circle class="rg-dot" cx="${n(x)}" cy="${n(y)}" r="5" filter="url(#rgGlow)"></circle>`;
   }
   (c.marks || []).forEach(m => { const [x, y] = pt(m.f, rMark); out += `<path class="rg-s${m.next ? " nx" : ""}" d="M0 -4L4 4L-4 4Z" transform="translate(${n(x)} ${n(y)}) rotate(${(m.f * 360 + 180).toFixed(1)}) scale(${m.next ? 1.4 : 1})"></path>`; });
   // the song's name fits inside the ring: one line up to 6 characters, else two lines of up to 6 (longer names are cut)
   const nmx = [...c.name], two = nmx.length > 6, l1 = two ? nmx.slice(0, Math.ceil(Math.min(nmx.length, 12) / 2)).join("") : c.name, l2 = two ? cut8(nmx.slice(l1.length).join(""), 6) : "", fs = two ? 13 : 16;
   const ty = two ? [72, 87, 103] : [82, 0, 99];
-  return `<svg class="ring" viewBox="-6 -6 172 172" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"></feDropShadow></filter><filter id="rgGlow" x="-150%" y="-150%" width="400%" height="400%"><feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#fff" flood-opacity="0.8"></feDropShadow></filter></defs>${out}`
-    + `<text class="rg-name" x="80" y="${ty[0]}" font-size="${fs}" text-anchor="middle">${esc(l1)}</text>${two ? `<text class="rg-name" x="80" y="${ty[1]}" font-size="${fs}" text-anchor="middle">${esc(l2)}</text>` : ""}<text class="rg-sub${c.song ? " song" : ""}" x="80" y="${ty[2]}" text-anchor="middle">${esc(c.sub)}</text></svg>`;
+  let mid = `<text class="rg-name" x="80" y="${ty[0]}" font-size="${fs}" text-anchor="middle">${esc(l1)}</text>${two ? `<text class="rg-name" x="80" y="${ty[1]}" font-size="${fs}" text-anchor="middle">${esc(l2)}</text>` : ""}<text class="rg-sub${c.song ? " song" : ""}" x="80" y="${ty[2]}" text-anchor="middle">${esc(c.sub)}</text>`;
+  if (obs && c.label != null) { const ch = [...c.name], tw = ch.length > 7, a = tw ? ch.slice(0, 7).join("") : c.name, b = tw ? cut8(ch.slice(7).join(""), 7) : "";
+    mid = `<text class="rg-lab" x="80" y="${tw ? 61 : 67}" text-anchor="middle">${esc(c.label)}</text><text class="rg-name" x="80" y="${tw ? 79 : 87}" font-size="13" text-anchor="middle">${esc(a)}</text>`
+      + (tw ? `<text class="rg-name" x="80" y="94" font-size="13" text-anchor="middle">${esc(b)}</text>` : "") + `<text class="rg-sub obs${c.song ? " song" : ""}" x="80" y="${tw ? 113 : 108}" text-anchor="middle">${esc(c.sub)}</text>`; }
+  return `<svg class="ring" viewBox="-6 -6 172 172" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"></feDropShadow></filter></defs>${out}${mid}</svg>`;
 }
 const cut8 = (s, n = 8) => (s = String(s || "")).length > n ? s.slice(0, n - 1) + "…" : s;
 function ringCenter(L, sg, left) {
   const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) }), tn = t => t.name && !RADIO.isSong(t) ? segLabel(t.name) : (t.song || t.name || ""), c0 = L.track ? tn(L.track) : L.v.tracks.length === 1 ? (tn(L.v.tracks[0]) || L.v.title) : "";   // (v67) the centre names the song playing
   if (selSong) { const offs = songOffs(selSong); if (offs.length) {
     const nx = offs.map(o => ({ o, t: nextAt(qms, o) })).sort((x, y) => x.t - y.t)[0], d = Math.max(0, Math.round((nx.t - qms) / 1000));
+    if (isObs()) return { song: true, label: T("你選的歌"), name: selSong, sub: hms(d), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
+      aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) };
     return { song: true, name: c0, sub: T("{s} {d} 後", { s: cut8(selSong, 7), d: hms(d) }), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
       aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) }; } }
+  if (isObs()) {   // the next video is named by its first song when it opens with one (a title is too long for the centre)
+    const nv = D.videos[(L.i + 1) % D.videos.length], ft = nv.tracks.find((t, i) => !RADIO.isRest(nv, i)), fs = !sg.nextSong && ft && ft.name && RADIO.isSong(ft) && !ft.start;
+    return { label: sg.nextSong || fs ? T("下一首") : T("下一支"), name: sg.nextSong ? sg.name : fs ? (ft.song || ft.name) : nv.title, sub: hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) }; }
   return { name: c0, sub: (sg.nextSong ? T("下一首") : T("下一支")) + " " + hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) };
 }
-// (v66) "Glow" style: "Up next" as a board of rows, one per track: time, name, video, time left (to the second). The video is
-// named on its first row; phones show it under the name and only there. A row is added for a new day.
+// (v66) "Glow", now (v69) "obs" style: "Up next" as a board of rows, one per track, to the second. (v69) Each video opens with a heading row
+// (its title, radio-only tag, start time) instead of a video column that was empty on every row but the first; the time
+// left sits right after the time, so the eye does not jump to the far edge. A row is added for a new day.
 function boardHtml(L, v, rest, curStart, N) {
   const day = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short" }).format(ms);
   const rows = []; let lastDay = day(qms);
-  const row = (ms, t, w, first) => { const song = RADIO.isSong(t), d = ms != null ? day(ms) : lastDay;
-    if (d !== lastDay) { rows.push(`<div class="bd">${esc(d)}</div>`); lastDay = d; }
-    rows.push(`<div class="br${song ? "" : " seg"}${first ? "" : " cont"}"><span class="bt num">${ms != null ? tfmt(ms) : `<span class="unk">${T("起點未知")}</span>`}</span><span class="bn">${nm(t)}${song ? "" : T("（片段）")}</span>`
-      + `<span class="bv">${first ? esc(w.title) + onlyTag(w) : ""}</span><span class="bl num"${ms != null ? ` data-t="${ms}"` : ""}>${ms != null ? hms(Math.max(0, (ms - qms) / 1000)) : ""}</span></div>`); };
-  rest.forEach((t, k) => row(t.start != null ? curStart + t.start * 1000 : null, t, v, k === 0));
+  const dayRow = ms => { if (ms == null) return; const d = day(ms); if (d !== lastDay) { rows.push(`<div class="bd">${esc(d)}</div>`); lastDay = d; } };
+  const head = (label, ms) => { dayRow(ms); rows.push(`<div class="bg"><span class="bgv">${label}</span>${ms != null ? `<span class="num bgt">${T("{t} 起", { t: tfmt(ms) })}</span>` : ""}</div>`); };
+  const row = (ms, t) => { dayRow(ms); const song = RADIO.isSong(t);
+    rows.push(`<div class="br${song ? "" : " seg"}"><span class="bt num">${ms != null ? tfmt(ms) : `<span class="unk">${T("起點未知")}</span>`}</span><span class="bl num"${ms != null ? ` data-t="${ms}"` : ""}>${ms != null ? hms(Math.max(0, (ms - qms) / 1000)) : ""}</span><span class="bn">${nm(t)}${song ? "" : T("（片段）")}</span></div>`); };
+  if (rest.length) { head(esc(T("這支影片接下來的曲目")), null); rest.forEach(t => row(t.start != null ? curStart + t.start * 1000 : null, t)); }
   for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off);
-    w.tracks.forEach((t, k) => { if (!RADIO.isRest(w, k)) row(w.tracks.length === 1 ? st : t.start != null ? st + t.start * 1000 : null, t, w, k === 0); }); }
-  return `<div class="board"><div class="bh"><span>${T("時刻")}</span><span>${T("曲名")}</span><span>${T("影片")}</span><span>${T("還有")}</span></div>${rows.join("")}</div>`;
+    head(`${esc(w.title)}${onlyTag(w)}`, st);
+    w.tracks.forEach((t, k) => { if (!RADIO.isRest(w, k)) row(w.tracks.length === 1 ? st : t.start != null ? st + t.start * 1000 : null, t); }); }
+  return `<div class="board"><div class="bh"><span>${T("時刻")}</span><span>${T("還有")}</span><span>${T("曲名")}</span></div>${rows.join("")}</div>`;
 }
 function boardTick() { document.querySelectorAll("#nextlist .bl[data-t]").forEach(e => { const t = hms(Math.max(0, (+e.dataset.t - qms) / 1000)); if (e.textContent !== t) e.textContent = t; }); }
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
@@ -464,7 +476,7 @@ function renderStick() {
   const dl = $("stk-dl");   // the live delay in use and where it comes from; (v65) inside "Time off?", not on the card every visitor glances at
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
-  st.classList.toggle("paused", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
+  st.classList.toggle("paused", !!PAUSE); document.body.classList.toggle("offair", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
   if (PAUSE) { st.hidden = false; const fp = pausedNow(), key = fp ? fp.key : "1";
     if ($("stk-card").dataset.p !== key) { $("stk-card").dataset.p = key; $("stk-card").innerHTML = fp ? fp.html : `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
     if (mb0) mb0.innerHTML = ""; document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px"); return; }
@@ -959,7 +971,6 @@ function renderChecks(force) {
   // (v60) band introduction: while a song of a long video plays, mark where its band introduction starts / ends
   const LB = ready() && !PAUSE ? locate(t) : null, cur = LB && LB.k >= 0 && LB.v.tracks.length > 1 && !LB.fuzzy ? LB.v.tracks[LB.k] : null, band = cur && RADIO.isSong(cur) ? cur : null;
   const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000), band && LB.v.id + "." + LB.k]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
-  box.hidden = false;   // (v62) always there in edit mode: it also carries the quota and the data.json link
   box.classList.toggle("act", !!act); box.classList.toggle("open", !!CHK.open);   // (v65) the ring had been inside the comment above, so a live question looked idle
   document.title = (act ? "● " : "") + document.title.replace(/^● /, "");
   const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
@@ -969,15 +980,22 @@ function renderChecks(force) {
   let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
   if (act) { const L0 = locate(t), here = L0.v.id === act.v.id ? L0.within : null;
     h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
-      (act.kind === "band" ? `<span class="mute">${T("用下面的 🎸 按鈕標開始和結束")}</span> ` : act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
+      (act.kind === "band" ? `<span class="mute">${T("用「現在播放」卡片裡的 🎸 按鈕標開始和結束")}</span> ` : act.kind === "missing" ? `<button data-c="new-now">${T("是，新曲目從現在開始")}</button><button data-c="new-at">${T("是，從 {t} 開始", { t: at(act) })}</button><button data-c="no">${T("不是，不用改")}</button>`
         : `<button data-c="ok">${T("起點沒錯")}</button><button data-c="move-now">${T("起點改成現在")}</button>`) + (act.kind === "band" ? "" : `<button data-c="band">${T("這是樂團介紹（時間之後再補）")}</button>`) + `<button data-c="later">${T("稍後再說")}</button></div></div>`; }
   if (Date.now() - (QUOTA.fetched || 0) > 120000) loadQuota();
-  if (QUOTA.used != null) { const r = QUOTA.used / QUOTA.limit; h += `<div class="chk-file">📊 ${esc(T("今天 YouTube 額度：{u} / {l}", { u: QUOTA.used.toLocaleString(LOCALE), l: QUOTA.limit.toLocaleString(LOCALE) }))}${QUOTA.used >= QUOTA.viewers_stop ? `<span class="bad">${esc(T("（觀看人數已暫停）"))}</span>` : ""}<div class="qbar"><i style="width:${Math.min(100, r * 100).toFixed(1)}%"></i></div><span class="mute">${esc(T("美國太平洋時間午夜（台灣下午 3～4 點）重算"))}</span></div>`; }
-  { const pn = fsPend(), np = Object.keys(pn.tr).length + pn.rv.length;
-    h += `<div class="chk-file">📄 ${FS.h ? (FS.err ? `<span class="bad">${esc(T("data.json 寫入失敗"))}：${esc(FS.err)}</span>` : esc(T("直接寫進 data.json")) + (FS.at ? `（${hms((Date.now() - FS.at) / 1000)} ${esc(T("前"))}）` : ""))
-      + (np ? ` <button data-c="fs-retry">${esc(T("重試寫入（{n} 筆）", { n: np }))}</button>` : "") + ` <button data-c="fs">${esc(T("換檔案"))}</button>` : `<button data-c="fs">${esc(T("連接 data.json（按完直接寫入）"))}</button>`}</div>`; }
-  if (band) h += `<div class="chk-band">🎸 #${LB.v.id} ${esc(band.name || "")}${partTag(band)}　${hms(LB.within)}<br>` + (band.part === "band"
-    ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`) + `</div>`;
+  const quotaHtml = QUOTA.used == null ? "" : `<div class="chk-file">📊 ${esc(T("今天 YouTube 額度：{u} / {l}", { u: QUOTA.used.toLocaleString(LOCALE), l: QUOTA.limit.toLocaleString(LOCALE) }))}${QUOTA.used >= QUOTA.viewers_stop ? `<span class="bad">${esc(T("（觀看人數已暫停）"))}</span>` : ""}<div class="qbar"><i style="width:${Math.min(100, QUOTA.used / QUOTA.limit * 100).toFixed(1)}%"></i></div><span class="mute">${esc(T("美國太平洋時間午夜（台灣下午 3～4 點）重算"))}</span></div>`;
+  const pn = fsPend(), np = Object.keys(pn.tr).length + pn.rv.length;
+  const fileHtml = `<div class="chk-file">📄 ${FS.h ? (FS.err ? `<span class="bad">${esc(T("data.json 寫入失敗"))}：${esc(FS.err)}</span>` : esc(T("直接寫進 data.json")))
+    + (np ? ` <button data-c="fs-retry">${esc(T("重試寫入（{n} 筆）", { n: np }))}</button>` : "") + ` <button data-c="fs">${esc(T("換檔案"))}</button>` : `<button data-c="fs">${esc(T("連接 data.json（按完直接寫入）"))}</button>`}</div>`;
+  const bandHtml = !band ? "" : `🎸 ${esc(band.name || "")}${partTag(band)}　<span class="num">${hms(LB.within)}</span> ` + (band.part === "band"
+    ? `<button data-c="band-end">${T("樂團介紹到現在結束")}</button>` : `<button data-c="band-start">${T("樂團介紹從現在開始")}</button>`);
+  // (v69) the quota and the data.json link live in the settings panel (edit mode), the band buttons in the now-playing card;
+  // the panel itself shows only when there is something to do: a point to check, or a write to data.json that failed or waits
+  const put = (id, html) => { const el = $(id); if (!el) return; if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; } el.hidden = !html; };
+  put("sedit", quotaHtml + fileHtml); put("stk-band", bandHtml);
+  const show = L.length > 0 || !!FS.err || np > 0; box.hidden = !show;
+  if (!show) return;
+  if (FS.err || np) h += fileHtml;
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
   box.innerHTML = h;
 }
@@ -1106,7 +1124,7 @@ async function renderOwner() {
     if (ms >= since) { const c = cur(); return playLine(c.v, c.s, c.label); }
     const prev = (RAW.previous_lists || []).map(p => prevLists[p.file]);
     if (prev.some(p => p === undefined)) return "";   // still loading
-    const P = prev.filter(Boolean).find(p => ms <= p.until);
+    const P = prev.filter(Boolean).sort((x, y) => x.until - y.until).find(p => ms <= p.until);   // the earliest list still in use then
     if (P && ms <= P.until) return playLine(null, null, atOld(P, ms).label);
     const last = prev.filter(Boolean).sort((x, y) => y.until - x.until)[0];
     if (last && ms > last.until) {   // the list was changing: only where the old and the current list agree
@@ -1140,7 +1158,7 @@ function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
 function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); }
-/* ===== Viewer count (v60): the stream's concurrent viewers, read by the Worker every 2 minutes (GET /api/viewers), shown
+/* ===== Viewer count (v60): the stream's concurrent viewers, read by the Worker every minute (v69; every 2 minutes late in a quota day) (GET /api/viewers), shown
    next to the player controls while the player is open. Visitors only read the Worker's copy: no YouTube quota is used. ===== */
 let VIEW = { n: null, at: 0, paused: false, fetched: 0 };
 async function loadViewers() {
@@ -1154,7 +1172,7 @@ function showViewers() {
     if (!watchOpen || VIEW.n == null || (playerPinned && el.id !== "pinv")) { el.textContent = ""; continue; }
     const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
     el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
-    el.title = T("YouTube 回報的同時觀看人數，每 2 分鐘更新；當天 API 額度快用完時暫停更新，留給聊天室翻譯。"); }
+    el.title = T("YouTube 回報的同時觀看人數，約每分鐘更新（當天 API 額度用得多時改為每 2 分鐘，快用完時暫停，留給聊天室翻譯）。"); }
 }
 // Recombines all data and redraws; called after every change to the records
 function init() {
@@ -1284,7 +1302,7 @@ function applyLang() {
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ns = $("navpos"); if (ns) { const np = navPos(); ns.setAttribute("aria-label", T("分頁列位置")); ns.innerHTML = [["bottom", "底部"], ["top", "頂部"]].map(([v, k]) => `<option value="${v}" ${v === np ? "selected" : ""}>${T(k)}</option>`).join(""); }
   tzMenu(); if ($("tzq")) $("tzq").placeholder = T("輸入國家或城市，例如：日本、Paris");
-  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["glow", "夜光（試作）"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
+  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["obs", "觀測站（開發中）"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
     $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("時間對不上？");
@@ -1320,7 +1338,7 @@ async function main() {
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div id="stk-nx" class="mute"></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div>';
+  st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div class="nudge mute"><div id="stk-nx" class="mute"></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work
@@ -1365,11 +1383,12 @@ async function main() {
   const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
   const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
-  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; ksel.closest("label").hidden = !EDIT;   // (v66) edit mode only until "glow" is finished
+  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; // (v69) open to every visitor; "obs" is marked "in development" until it is finished
   ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
   const nsel = srow("分頁列位置", document.createElement("select")); nsel.id = "navpos";
+  const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("clk").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
   nsel.onchange = e => { try { localStorage.setItem("ztmy_navpos", e.target.value); } catch (x) {} applyNavPos(); };
   applyNavPos(); if (window.ResizeObserver) new ResizeObserver(applyNavPos).observe(document.querySelector("nav"));
   // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings

@@ -31,7 +31,7 @@ Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC i
 | `GET /api/songs?q=TEXT` | song names matching `TEXT`, for autocomplete |
 | `GET /api/list` | every video in loop order, starting from the one playing now, with its next start time |
 | `GET /api/checks` | for the site's edit mode: points in long videos the observer asks the maintainer to check (a track start that may be missing or wrong), each with `next_at`; the Worker also sends a Discord DM 5 minutes before each one plays |
-| `GET /api/viewers` | the stream's concurrent viewer count as YouTube reports it: `{ viewers, at, paused, every_min }`; read every 2 minutes, paused for the rest of a quota day once the Worker has spent 9,000 units (the rest is left for the chat). A DM goes out when it first reaches 20,000, 30,000, … (each step at most once a day) |
+| `GET /api/viewers` | the stream's concurrent viewer count as YouTube reports it: `{ viewers, at, paused, every_min }`; read every minute (every 2 minutes once the Worker has spent 8,000 units that quota day), paused for the rest of a quota day once it has spent 9,000 units (the rest is left for the chat). A DM goes out when it first reaches 20,000, 30,000, … (each step at most once a day) |
 | `GET /api/owner-messages` | messages from the ZTMY TV channel account (ACAね) in the live chat, last 30 days, with translations |
 
 Example: `GET /api/now`

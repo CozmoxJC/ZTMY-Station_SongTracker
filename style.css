@@ -142,7 +142,7 @@ button.row{display:block;width:100%;text-align:left;padding:8px 12px;line-height
 #chk li{margin:4px 0}
 #ver{cursor:default;user-select:none;opacity:.6}
 body.navtop #chk{bottom:12px}
-#chk .qbar{height:4px;background:var(--line);border-radius:2px;margin:3px 0}#chk .qbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+.qbar{height:4px;background:var(--line);border-radius:2px;margin:3px 0}.qbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
 #chk .chk-file{margin-top:6px;font-size:.9em}
 #chk .chk-band{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);line-height:1.6}
 #chk .chk-band button{margin-top:4px}
@@ -157,7 +157,6 @@ body.navtop #chk{bottom:12px}
   .fixbar{top:calc(var(--navt,0px) + var(--mb-h,0px))}   /* the card is not pinned on phones: sit below the one-line bar, not a card's height down */
   body.edit nav button{flex:1 1 0;min-width:0;padding:6px 4px;font-size:.8rem}body.edit nav .nl{display:none}   /* six tabs fit on one row */
   #chk{left:8px;right:8px;max-width:none;bottom:64px;max-height:45vh}body.navtop #chk{bottom:8px}
-  #chk:not(.open):not(.act) .chk-file{display:none}   /* folded to its header line until opened or a question is live */
 }
 /* v66: the "one loop" ring on the card (colours per style and theme) */
 :root{--rg-up:#262d4a;--rg-played:#2e5f58;--rg-cur:#7fe0c8;--rg-curdim:#4a9a8b;--rg-now:#ffd24a;--rg-song:#ff8fb3}
@@ -167,39 +166,54 @@ body.navtop #chk{bottom:12px}
 @media(min-width:760px){.ring{width:168px;height:168px}}@media(max-width:360px){.ring{width:108px;height:108px}}
 .rg-u{fill:var(--rg-up)}.rg-p{fill:var(--rg-played)}.rg-c{fill:var(--rg-cur)}.rg-cd{fill:var(--rg-curdim)}
 .rg-n{stroke:var(--rg-now);stroke-width:3;stroke-linecap:round}.rg-s{fill:none;stroke:var(--rg-song);stroke-width:1.4}.rg-s.nx{fill:var(--rg-song);stroke-width:1}
-/* v66: "glow" style (dark only): black ground, amber accent, LED type for times and the song playing */
-:root[data-look=glow]{--bg:#0b0c0e;--panel:#000;--line:#2a2d33;--text:#f2f2ee;--mute:#a9adb5;--acc:#ffb43a;--warn:#ffb43a;--on-acc:#0b0c0e;--banner:#2a2111;--only:#ff7a7a;--hl:rgba(255,180,58,.10);--hl2:rgba(255,180,58,.28);--hl3:rgba(255,180,58,.2);--led:#4be08a;--rg-up:#25282e;--rg-played:#5c4a24;--rg-cur:#4be08a;--rg-curdim:#2a7a4e;--rg-now:#fff;--rg-song:#ffb43a;color-scheme:dark}
-:root[data-look=glow] .top{border-bottom:3px solid var(--acc);padding-bottom:8px}
-:root[data-look=glow] #stk-card .trk{font-family:"DotGothic16",monospace;font-weight:400;color:var(--led)}
-:root[data-look=glow] #stk-card .tag{color:var(--led)}
-:root[data-look=glow] #stk-card .prog i{background:var(--led)}
-:root[data-look=glow] .rg-sub,:root[data-look=glow] .num,:root[data-look=glow] #minibar b{font-family:"DotGothic16",monospace;font-weight:400}
-:root[data-look=glow] button,:root[data-look=glow] input,:root[data-look=glow] select{border-radius:6px}
+/* v69: "obs" style, the observation station (dark only; replaces the v66 "glow" preview): ink ground, amber, an ON AIR red;
+   Zen Kaku Gothic New for text and the song playing, M PLUS 1 Code for times */
+:root[data-look=obs]{--bg:#0a0b12;--panel:#0e1019;--line:#262a3d;--text:#ecebe6;--mute:#9a9fb6;--acc:#ffb43a;--warn:#ffb43a;--on-acc:#0a0b12;--banner:#2a2111;--only:#ffb43a;--hl:rgba(255,180,58,.10);--hl2:rgba(255,180,58,.28);--hl3:rgba(255,180,58,.2);--led:#ffb43a;--onair:#ff4757;--rg-up:#5a3a2a;--rg-played:#232636;--rg-cur:#ffb43a;--rg-now:#ff4757;--rg-song:#ff4757;color-scheme:dark}
+:root[data-look=obs] body{font-family:"Zen Kaku Gothic New",system-ui,sans-serif}
+:root[data-look=obs] .num,:root[data-look=obs] .rg-sub,:root[data-look=obs] #minibar b,:root[data-look=obs] .board .bh{font-family:"M PLUS 1 Code",ui-monospace,monospace;font-weight:400}
+:root[data-look=obs] #stk-card .trk{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-weight:900;letter-spacing:.01em}
+:root[data-look=obs] #stk-card .prog i{background:var(--acc)}
+:root[data-look=obs] #stick{border-color:var(--line);border-radius:4px}
+:root[data-look=obs] button,:root[data-look=obs] input,:root[data-look=obs] select{border-radius:4px}
+:root[data-look=obs] .only{display:inline-block;transform:rotate(-4deg);background:var(--acc);color:var(--on-acc);border:0;border-radius:0;font-weight:700;padding:1px 6px}
+:root[data-look=obs] .top::before{content:"ON AIR";display:block;margin-bottom:4px;padding-left:16px;font:600 .72rem/1.6 "M PLUS 1 Code",ui-monospace,monospace;letter-spacing:.1em;color:var(--onair);background:radial-gradient(circle at 4.5px 50%,var(--onair) 4px,transparent 4.6px) no-repeat}
+:root[data-look=obs] .top::before{white-space:nowrap;align-self:center}
+@media(max-width:759px){:root[data-look=obs] .top::before{content:"";width:9px;height:18px;padding:0;margin:0}}
+:root[data-look=obs] body.offair .top::before{content:"OFF AIR";color:var(--mute);background-image:radial-gradient(circle at 4.5px 50%,var(--mute) 4px,transparent 4.6px)}
+:root[data-look=obs] .board{background:transparent;border:0;border-radius:0}
+:root[data-look=obs] .board .bh{background:transparent;padding-left:0;padding-right:0;border-bottom:1px solid var(--line)}
+:root[data-look=obs] .board .br{border-top:1px solid #1d2030;padding-left:0;padding-right:0}
+:root[data-look=obs] .board .bg{background:transparent;padding-left:0;padding-right:0}
+:root[data-look=obs] .board .bd{background:transparent;padding-left:0;padding-right:0;color:var(--acc)}
+:root[data-look=obs] .board .bt{font-family:"M PLUS 1 Code",ui-monospace,monospace}
+:root[data-look=obs] .rg-name{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-weight:700}
+.rg-lab{fill:var(--mute);font-size:10px}.rg-sub.obs{fill:var(--acc);font-size:14px}.rg-sub.obs.song{fill:var(--rg-song)}
 .board{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
-.board .bh,.board .br{display:grid;grid-template-columns:6.4em minmax(0,1.2fr) minmax(0,1fr) 5em;gap:4px 14px;padding:9px 14px;align-items:baseline}
-.board .bh{background:#16181c;font-size:.75rem;color:var(--mute);letter-spacing:.08em}.board .bh span:last-child,.board .bl{text-align:right}
+.board .bh,.board .br{display:grid;grid-template-columns:6.4em 4.8em minmax(0,1fr);gap:4px 16px;padding:9px 14px;align-items:baseline}
+.board .bh{background:#16181c;font-size:.75rem;color:var(--mute);letter-spacing:.08em}
 .board .br{border-top:1px solid #1d1f24}
-.board .bt{color:var(--acc);font-size:1.05rem}.board .bl{font-size:.95rem}
+.board .bt{color:var(--acc);font-size:1.05rem}.board .bl{color:var(--mute);font-size:.95rem}
 .board .seg .bn{color:var(--mute)}
-.board .bv{font-size:.8rem;color:var(--mute);min-width:0}
+.board .bg{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;align-items:baseline;padding:10px 14px 6px;border-top:1px solid var(--line);background:#0e1013}
+.board .bgv{font-size:.85rem;font-weight:700}.board .bgt{font-size:.8rem;color:var(--mute)}
 .board .bd{padding:4px 14px;background:#16181c;font-size:.78rem;color:var(--mute);border-top:1px solid #1d1f24}
-@media(max-width:759px){
-  .board .bh,.board .br{grid-template-columns:5.9em minmax(0,1fr) 4.4em;padding:9px 12px}
-  .board .bh span:nth-child(3){display:none}
-  .board .bv{grid-column:2;grid-row:2;font-size:.75rem;white-space:normal}.board .br.cont .bv{display:none}
-  .board .bl{grid-column:3;grid-row:1}
-}
-/* v67: rings per style (classic = the observer's band, glow = a thin bezel); the song playing in the centre */
-:root{--rg-tr:#2a2d33;--rg-tp:#8a7444}
+@media(max-width:759px){.board .bh,.board .br{grid-template-columns:5.9em 4.3em minmax(0,1fr);gap:4px 10px;padding:9px 12px}.board .bg{padding:9px 12px 5px}}
+/* v67: rings per style (classic = the observer's band; v69: obs = a thinner band with an hour scale); the centre text */
 .rg-name{fill:var(--text);font-weight:700}.rg-sub{fill:var(--mute);font-size:10px;font-variant-numeric:tabular-nums}.rg-sub.song{fill:var(--rg-song)}
-.rg-tr,.rg-tp,.rg-tc{fill:none;stroke-linecap:round}.rg-tr{stroke:var(--rg-tr);stroke-width:3}.rg-tp{stroke:var(--rg-tp);stroke-width:3}.rg-tc{stroke:var(--rg-cur);stroke-width:6}
-.rg-tk{stroke:var(--mute);stroke-width:.6}.rg-dot{fill:var(--rg-now)}
-:root[data-look=glow] .rg-name{font-family:"DotGothic16",monospace;font-weight:400;fill:var(--led)}
-/* v67: wider page on wide screens; with the player pinned beside the card the card keeps more room, and the card sizes
+.rg-tk{stroke:var(--mute);stroke-width:.8}
+/* v67: wider page on wide screens (v69: a 1040px column, 1280px only while the player is pinned beside the card); with the player pinned beside the card the card keeps more room, and the card sizes
    its ring and song name by its own width (container query), not the window's */
-@media(min-width:1200px){main,footer{max-width:1280px}#chk{max-width:max(300px,calc((100vw - 1280px) / 2 - 24px))}}
+@media(min-width:1200px){main,footer{max-width:1040px}#chk{max-width:max(300px,calc((100vw - 1040px) / 2 - 24px))}
+  body:has(#pin.hasp) main,body:has(#pin.hasp) footer{max-width:1280px}body:has(#pin.hasp) #chk{max-width:max(300px,calc((100vw - 1280px) / 2 - 24px))}}
 @media(min-width:760px){#pin.hasp #wplayer{width:min(560px,45%)}}
 #stick{container-type:inline-size}
 #stk-card .trk{font-size:clamp(1.2rem,5.5cqi,2.2rem);text-wrap:balance}
 @container (max-width:520px){.ring{width:136px;height:136px}}
 @container (min-width:900px){.ring{width:200px;height:200px}}
+/* v69: band buttons in the now-playing card (edit mode), quota and data.json link in the settings panel (edit mode) */
+#stk-band{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:.9rem;line-height:1.8}#stk-band[hidden],#sedit[hidden]{display:none}
+#sedit{margin:10px 0 4px;padding-top:8px;border-top:1px solid var(--line);font-size:.9rem;line-height:1.6}#sedit .chk-file+.chk-file{margin-top:8px}
+/* v69: "Show all translations" (ACAね in chat) floats at the lower left, reachable however far the page is scrolled
+   (the lower right holds ↑ and ↓) */
+#owner .obar #trall{position:fixed;left:16px;bottom:76px;z-index:20;border-radius:22px;min-height:44px;padding:0 16px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+body.navtop #owner .obar #trall{bottom:16px}
