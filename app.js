@@ -214,19 +214,21 @@ function closePlayer() {
   try { if (ytPlayer) ytPlayer.destroy(); } catch (e) {}
   ytPlayer = null;
 }
-// Asks public time servers for the standard time and subtracts the network round trip to estimate the device clock error.
+// Asks a time server for the standard time and subtracts the network round trip to estimate the device clock error.
+// (v67) The Worker's own /api/time first (Cloudflare's clock, never cached; the observer uses it too), Cloudflare's trace as
+// a fallback. A sample whose round trip took over 1.5 s is not used (half the round trip is the error bound), and a source
+// with no usable sample is skipped; worldtimeapi.org and timeapi.io were dropped (often several seconds slow to answer).
 async function syncClock() {
   const srcs = [
-    async () => Date.parse((await (await fetch("https://worldtimeapi.org/api/timezone/Etc/UTC", { cache: "no-store" })).json()).utc_datetime),
-    async () => Date.parse((await (await fetch("https://timeapi.io/api/Time/current/zone?timeZone=UTC", { cache: "no-store" })).json()).dateTime + "Z"),
+    async () => +(await (await fetch(WORKER + "/api/time", { cache: "no-store" })).json()).now,
     async () => +/ts=([\d.]+)/.exec(await (await fetch("https://cloudflare.com/cdn-cgi/trace", { cache: "no-store" })).text())[1] * 1000,
   ];
   for (const f of srcs) {
     const got = [];
     try {
-      for (let i = 0; i < 4; i++) { const t0 = Date.now(), srv = await f(), t1 = Date.now(); if (!isFinite(srv)) throw 0; got.push({ rtt: t1 - t0, off: srv - (t0 + t1) / 2 }); }
+      for (let i = 0; i < 5; i++) { const t0 = Date.now(), srv = await f(), t1 = Date.now(); if (!isFinite(srv)) throw 0; if (t1 - t0 <= 1500) got.push({ rtt: t1 - t0, off: srv - (t0 + t1) / 2 }); }
     } catch (e) {}
-    if (got.length) { got.sort((a, b) => a.rtt - b.rtt); return got[0]; }
+    if (got.length) { got.sort((a, b) => a.rtt - b.rtt); const r = got[0]; if (Math.abs(r.off) <= r.rtt / 2) r.off = 0; return r; }   // an error inside the bound is not corrected
   }
   return null;
 }
@@ -244,8 +246,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v66";
-const BUILD = "66";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v67";
+const BUILD = "67";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -404,29 +406,42 @@ function songOffs(name) {
   const occ = songIndex().get(name) || []; ringOcc = { k, offs: occ.map(o => o.v.off + (o.t.start ?? 0)) }; return ringOcc.offs;
 }
 function ringSvg(L, c) {
-  const R1 = 68, R0 = 51, C = 80, TAU = Math.PI * 2, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
+  const glow = document.documentElement.dataset.look === "glow", TAU = Math.PI * 2, C = 80, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
   const pt = (f, r, dx = 0, dy = 0) => { const a = f * TAU - Math.PI / 2; return [C + dx + r * Math.cos(a), C + dy + r * Math.sin(a)]; };
-  const seg = (f0, f1, cls, r0 = R0, r1 = R1, dx = 0, dy = 0) => { f0 += 0.0012; f1 -= 0.0012; if (f1 <= f0) f1 = f0 + 0.0005;
+  const seg = (f0, f1, cls, r0, r1, dx = 0, dy = 0, g = 0.0015) => { f0 += g; f1 -= g; if (f1 <= f0) f1 = f0 + 0.0005;
     const la = f1 - f0 > 0.5 ? 1 : 0, [x0, y0] = pt(f0, r1, dx, dy), [x1, y1] = pt(f1, r1, dx, dy), [x2, y2] = pt(f1, r0, dx, dy), [x3, y3] = pt(f0, r0, dx, dy);
     return `<path class="${cls}" d="M${n(x0)} ${n(y0)}A${r1} ${r1} 0 ${la} 1 ${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}A${r0} ${r0} 0 ${la} 0 ${n(x3)} ${n(y3)}Z"></path>`; };
-  let out = "";
-  for (const v of D.videos) if (v !== L.v) { const f1 = (v.off + v.duration) / TOTAL; out += seg(v.off / TOTAL, f1, f1 <= p ? "rg-p" : "rg-u"); }
-  const f0 = L.v.off / TOTAL, f1 = (L.v.off + L.v.duration) / TOTAL, a = (f0 + f1) / 2 * TAU - Math.PI / 2, dx = 5 * Math.cos(a), dy = 5 * Math.sin(a);
-  out += `<g filter="url(#rgLift)">${seg(f0, f1, "rg-cd", R0 - 2, R1 + 4, dx, dy)}${seg(f0, p, "rg-c", R0 - 2, R1 + 4, dx, dy)}</g>`;
-  (c.marks || []).forEach(m => { const [x, y] = pt(m.f, R1 + 7); out += `<path class="rg-s${m.next ? " nx" : ""}" d="M0 -4L4 4L-4 4Z" transform="translate(${n(x)} ${n(y)}) rotate(${(m.f * 360 + 180).toFixed(1)}) scale(${m.next ? 1.4 : 1})"></path>`; });
-  const [xa, ya] = pt(p, R0 - 7, dx, dy), [xb, yb] = pt(p, R1 + 8, dx, dy);
-  out += `<line class="rg-n" x1="${n(xa)}" y1="${n(ya)}" x2="${n(xb)}" y2="${n(yb)}"></line>`;
-  return `<svg class="ring" viewBox="0 0 160 160" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000" flood-opacity="0.7"></feDropShadow></filter></defs>${out}`
-    + `<text class="rg-t1" x="80" y="70" text-anchor="middle">${esc(c.top)}</text><text class="rg-t2${c.song ? " song" : ""}" x="80" y="95" text-anchor="middle">${esc(c.big)}</text><text class="rg-t3" x="80" y="111" text-anchor="middle">${esc(c.bottom)}</text></svg>`;
+  const arc = (f0, f1, r, cls) => { if (f1 - f0 >= 0.9999) f1 = f0 + 0.9999; const [x0, y0] = pt(f0, r), [x1, y1] = pt(f1, r); return `<path class="${cls}" d="M${n(x0)} ${n(y0)}A${r} ${r} 0 ${f1 - f0 > 0.5 ? 1 : 0} 1 ${n(x1)} ${n(y1)}"></path>`; };
+  const f0 = L.v.off / TOTAL, f1 = (L.v.off + L.v.duration) / TOTAL;
+  let out = "", rIn, rMark;
+  if (!glow) {   // classic: one block per video at its real length; the video playing is lit and lifted a little out of the band
+    const R0 = 46, R1 = 72; rIn = R0; rMark = R1 + 7;
+    for (const v of D.videos) if (v !== L.v) { const e = (v.off + v.duration) / TOTAL; out += seg(v.off / TOTAL, e, e <= p ? "rg-p" : "rg-u", R0, R1); }
+    const a = (f0 + f1) / 2 * TAU - Math.PI / 2, dx = 2 * Math.cos(a), dy = 2 * Math.sin(a);
+    out += `<g filter="url(#rgLift)">${seg(f0, f1, "rg-c", R0 - 1, R1 + 3, dx, dy)}</g>`;
+    const [xa, ya] = pt(p, R0 - 6, dx, dy), [xb, yb] = pt(p, R1 + 6, dx, dy); out += `<line class="rg-n" x1="${n(xa)}" y1="${n(ya)}" x2="${n(xb)}" y2="${n(yb)}"></line>`;
+  } else {   // glow: a thin track lit up to now, short ticks where videos change, the video playing drawn thicker, a glowing dot at now
+    const R = 66; rIn = R - 4; rMark = R + 13;
+    out += arc(0, 1, R, "rg-tr") + (p > 0.001 ? arc(0, p, R, "rg-tp") : "");
+    for (const v of D.videos) { const [x0, y0] = pt(v.off / TOTAL, R + 4), [x1, y1] = pt(v.off / TOTAL, R + 8); out += `<line class="rg-tk" x1="${n(x0)}" y1="${n(y0)}" x2="${n(x1)}" y2="${n(y1)}"></line>`; }
+    out += arc(f0, f1, R, "rg-tc");
+    const [x, y] = pt(p, R); out += `<circle class="rg-dot" cx="${n(x)}" cy="${n(y)}" r="5" filter="url(#rgGlow)"></circle>`;
+  }
+  (c.marks || []).forEach(m => { const [x, y] = pt(m.f, rMark); out += `<path class="rg-s${m.next ? " nx" : ""}" d="M0 -4L4 4L-4 4Z" transform="translate(${n(x)} ${n(y)}) rotate(${(m.f * 360 + 180).toFixed(1)}) scale(${m.next ? 1.4 : 1})"></path>`; });
+  // the song's name fits inside the ring: one line up to 6 characters, else two lines of up to 6 (longer names are cut)
+  const nmx = [...c.name], two = nmx.length > 6, l1 = two ? nmx.slice(0, Math.ceil(Math.min(nmx.length, 12) / 2)).join("") : c.name, l2 = two ? cut8(nmx.slice(l1.length).join(""), 6) : "", fs = two ? 13 : 16;
+  const ty = two ? [72, 87, 103] : [82, 0, 99];
+  return `<svg class="ring" viewBox="-6 -6 172 172" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"></feDropShadow></filter><filter id="rgGlow" x="-150%" y="-150%" width="400%" height="400%"><feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#fff" flood-opacity="0.8"></feDropShadow></filter></defs>${out}`
+    + `<text class="rg-name" x="80" y="${ty[0]}" font-size="${fs}" text-anchor="middle">${esc(l1)}</text>${two ? `<text class="rg-name" x="80" y="${ty[1]}" font-size="${fs}" text-anchor="middle">${esc(l2)}</text>` : ""}<text class="rg-sub${c.song ? " song" : ""}" x="80" y="${ty[2]}" text-anchor="middle">${esc(c.sub)}</text></svg>`;
 }
-const cut8 = s => (s = String(s || "")).length > 8 ? s.slice(0, 7) + "…" : s;
+const cut8 = (s, n = 8) => (s = String(s || "")).length > n ? s.slice(0, n - 1) + "…" : s;
 function ringCenter(L, sg, left) {
-  const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) });
+  const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) }), tn = t => t.name && !RADIO.isSong(t) ? segLabel(t.name) : (t.song || t.name || ""), c0 = L.track ? tn(L.track) : L.v.tracks.length === 1 ? (tn(L.v.tracks[0]) || L.v.title) : "";   // (v67) the centre names the song playing
   if (selSong) { const offs = songOffs(selSong); if (offs.length) {
     const nx = offs.map(o => ({ o, t: nextAt(qms, o) })).sort((x, y) => x.t - y.t)[0], d = Math.max(0, Math.round((nx.t - qms) / 1000));
-    return { song: true, top: cut8(selSong), big: hms(d), bottom: T("後"), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
+    return { song: true, name: c0, sub: T("{s} {d} 後", { s: cut8(selSong, 7), d: hms(d) }), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
       aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) }; } }
-  return { top: sg.nextSong ? T("下一首") : T("下一支"), big: hms(left), bottom: cut8(sg.name), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) };
+  return { name: c0, sub: (sg.nextSong ? T("下一首") : T("下一支")) + " " + hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) };
 }
 // (v66) "Glow" style: "Up next" as a board of rows, one per track: time, name, video, time left (to the second). The video is
 // named on its first row; phones show it under the name and only there. A row is added for a new day.

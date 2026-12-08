@@ -380,7 +380,7 @@
  "輪內位置 {p}": "Position in the loop {p}",
  "下一首": "Next song",
  "下一支": "Next video",
- "後": "to go",
  "一圈 {L}，現在在 {p}": "One loop {L}, now at {p}",
- "「{s}」有 {n} 個版本，下一個在 {d} 後": "“{s}” has {n} versions; the next is in {d}"
+ "「{s}」有 {n} 個版本，下一個在 {d} 後": "“{s}” has {n} versions; the next is in {d}",
+ "{s} {d} 後": "{s} in {d}"
 }

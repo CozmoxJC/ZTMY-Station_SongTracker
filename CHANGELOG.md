@@ -3,6 +3,11 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v67
+- The ring is redrawn per style. Classic: the observer page's band, one block per video at its real length, the video playing lit and lifted a little out of the band (it had been pushed out 5 px and looked broken off). Glow: a thin track lit up to now, short ticks where videos change, the video playing drawn thicker and a glowing dot at now. Both name the song playing in the centre (two lines for a long name), with a countdown under it: to the song picked in "Find a song", or else to the next song or video. The triangles for the picked song's versions stay outside the ring.
+- Wide screens: the page is up to 1280 px wide from a 1200 px window (it was 860 px unless the chat was shown beside the player). With the player pinned beside the card it takes at most 45% (560 px), and the card sizes its ring and the song name by its own width, so a name no longer breaks onto two lines in a squeezed card. The to-check panel in edit mode keeps to the left margin when there is room.
+- Clock check: the site asks the Worker's own `/api/time` (Cloudflare's clock) first and Cloudflare's trace as a fallback; worldtimeapi.org and timeapi.io are gone (they took up to several seconds to answer, so the correction could be off by seconds). Samples with a round trip over 1.5 s are not used, and an error smaller than the measuring error is not corrected. (The 23.4 s it showed on 12-08 was real: the computer's Windows Time service was not running.)
+
 ## v66
 Start of the redesign chosen after the design critique (see the design canvas "ZTMY TV 設計方向比較").
 - The now-playing card has a "one loop" ring beside the song: one segment per video at its real length, the video playing lifted out of the ring with the part already played lit, and a line at the current position. With a song picked in "Find a song", a triangle outside the ring marks each of its versions (the next one filled) and the centre counts down to it; otherwise the centre counts down to the next song or video.

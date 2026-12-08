@@ -167,14 +167,13 @@ body.navtop #chk{bottom:12px}
 @media(min-width:760px){.ring{width:168px;height:168px}}@media(max-width:360px){.ring{width:108px;height:108px}}
 .rg-u{fill:var(--rg-up)}.rg-p{fill:var(--rg-played)}.rg-c{fill:var(--rg-cur)}.rg-cd{fill:var(--rg-curdim)}
 .rg-n{stroke:var(--rg-now);stroke-width:3;stroke-linecap:round}.rg-s{fill:none;stroke:var(--rg-song);stroke-width:1.4}.rg-s.nx{fill:var(--rg-song);stroke-width:1}
-.rg-t1,.rg-t3{fill:var(--mute);font-size:11px}.rg-t2{fill:var(--acc);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.rg-t2.song{fill:var(--rg-song)}
 /* v66: "glow" style (dark only): black ground, amber accent, LED type for times and the song playing */
 :root[data-look=glow]{--bg:#0b0c0e;--panel:#000;--line:#2a2d33;--text:#f2f2ee;--mute:#a9adb5;--acc:#ffb43a;--warn:#ffb43a;--on-acc:#0b0c0e;--banner:#2a2111;--only:#ff7a7a;--hl:rgba(255,180,58,.10);--hl2:rgba(255,180,58,.28);--hl3:rgba(255,180,58,.2);--led:#4be08a;--rg-up:#25282e;--rg-played:#5c4a24;--rg-cur:#4be08a;--rg-curdim:#2a7a4e;--rg-now:#fff;--rg-song:#ffb43a;color-scheme:dark}
 :root[data-look=glow] .top{border-bottom:3px solid var(--acc);padding-bottom:8px}
 :root[data-look=glow] #stk-card .trk{font-family:"DotGothic16",monospace;font-weight:400;color:var(--led)}
 :root[data-look=glow] #stk-card .tag{color:var(--led)}
 :root[data-look=glow] #stk-card .prog i{background:var(--led)}
-:root[data-look=glow] .rg-t2,:root[data-look=glow] .num,:root[data-look=glow] #minibar b{font-family:"DotGothic16",monospace;font-weight:400}
+:root[data-look=glow] .rg-sub,:root[data-look=glow] .num,:root[data-look=glow] #minibar b{font-family:"DotGothic16",monospace;font-weight:400}
 :root[data-look=glow] button,:root[data-look=glow] input,:root[data-look=glow] select{border-radius:6px}
 .board{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
 .board .bh,.board .br{display:grid;grid-template-columns:6.4em minmax(0,1.2fr) minmax(0,1fr) 5em;gap:4px 14px;padding:9px 14px;align-items:baseline}
@@ -190,3 +189,17 @@ body.navtop #chk{bottom:12px}
   .board .bv{grid-column:2;grid-row:2;font-size:.75rem;white-space:normal}.board .br.cont .bv{display:none}
   .board .bl{grid-column:3;grid-row:1}
 }
+/* v67: rings per style (classic = the observer's band, glow = a thin bezel); the song playing in the centre */
+:root{--rg-tr:#2a2d33;--rg-tp:#8a7444}
+.rg-name{fill:var(--text);font-weight:700}.rg-sub{fill:var(--mute);font-size:10px;font-variant-numeric:tabular-nums}.rg-sub.song{fill:var(--rg-song)}
+.rg-tr,.rg-tp,.rg-tc{fill:none;stroke-linecap:round}.rg-tr{stroke:var(--rg-tr);stroke-width:3}.rg-tp{stroke:var(--rg-tp);stroke-width:3}.rg-tc{stroke:var(--rg-cur);stroke-width:6}
+.rg-tk{stroke:var(--mute);stroke-width:.6}.rg-dot{fill:var(--rg-now)}
+:root[data-look=glow] .rg-name{font-family:"DotGothic16",monospace;font-weight:400;fill:var(--led)}
+/* v67: wider page on wide screens; with the player pinned beside the card the card keeps more room, and the card sizes
+   its ring and song name by its own width (container query), not the window's */
+@media(min-width:1200px){main,footer{max-width:1280px}#chk{max-width:max(300px,calc((100vw - 1280px) / 2 - 24px))}}
+@media(min-width:760px){#pin.hasp #wplayer{width:min(560px,45%)}}
+#stick{container-type:inline-size}
+#stk-card .trk{font-size:clamp(1.2rem,5.5cqi,2.2rem);text-wrap:balance}
+@container (max-width:520px){.ring{width:136px;height:136px}}
+@container (min-width:900px){.ring{width:200px;height:200px}}
