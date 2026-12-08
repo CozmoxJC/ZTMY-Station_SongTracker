@@ -159,3 +159,34 @@ body.navtop #chk{bottom:12px}
   #chk{left:8px;right:8px;max-width:none;bottom:64px;max-height:45vh}body.navtop #chk{bottom:8px}
   #chk:not(.open):not(.act) .chk-file{display:none}   /* folded to its header line until opened or a question is live */
 }
+/* v66: the "one loop" ring on the card (colours per style and theme) */
+:root{--rg-up:#262d4a;--rg-played:#2e5f58;--rg-cur:#7fe0c8;--rg-curdim:#4a9a8b;--rg-now:#ffd24a;--rg-song:#ff8fb3}
+:root[data-theme=light]{--rg-up:#dfe4f0;--rg-played:#9fd3c7;--rg-cur:#0b7d66;--rg-curdim:#5fae9c;--rg-now:#b86e00;--rg-song:#b5187a}
+.cardrow{display:flex;gap:12px;align-items:center}.cardtxt{flex:1;min-width:0}
+.ring{flex:none;width:132px;height:132px;overflow:visible}
+@media(min-width:760px){.ring{width:168px;height:168px}}@media(max-width:360px){.ring{width:108px;height:108px}}
+.rg-u{fill:var(--rg-up)}.rg-p{fill:var(--rg-played)}.rg-c{fill:var(--rg-cur)}.rg-cd{fill:var(--rg-curdim)}
+.rg-n{stroke:var(--rg-now);stroke-width:3;stroke-linecap:round}.rg-s{fill:none;stroke:var(--rg-song);stroke-width:1.4}.rg-s.nx{fill:var(--rg-song);stroke-width:1}
+.rg-t1,.rg-t3{fill:var(--mute);font-size:11px}.rg-t2{fill:var(--acc);font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.rg-t2.song{fill:var(--rg-song)}
+/* v66: "glow" style (dark only): black ground, amber accent, LED type for times and the song playing */
+:root[data-look=glow]{--bg:#0b0c0e;--panel:#000;--line:#2a2d33;--text:#f2f2ee;--mute:#a9adb5;--acc:#ffb43a;--warn:#ffb43a;--on-acc:#0b0c0e;--banner:#2a2111;--only:#ff7a7a;--hl:rgba(255,180,58,.10);--hl2:rgba(255,180,58,.28);--hl3:rgba(255,180,58,.2);--led:#4be08a;--rg-up:#25282e;--rg-played:#5c4a24;--rg-cur:#4be08a;--rg-curdim:#2a7a4e;--rg-now:#fff;--rg-song:#ffb43a;color-scheme:dark}
+:root[data-look=glow] .top{border-bottom:3px solid var(--acc);padding-bottom:8px}
+:root[data-look=glow] #stk-card .trk{font-family:"DotGothic16",monospace;font-weight:400;color:var(--led)}
+:root[data-look=glow] #stk-card .tag{color:var(--led)}
+:root[data-look=glow] #stk-card .prog i{background:var(--led)}
+:root[data-look=glow] .rg-t2,:root[data-look=glow] .num,:root[data-look=glow] #minibar b{font-family:"DotGothic16",monospace;font-weight:400}
+:root[data-look=glow] button,:root[data-look=glow] input,:root[data-look=glow] select{border-radius:6px}
+.board{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000}
+.board .bh,.board .br{display:grid;grid-template-columns:6.4em minmax(0,1.2fr) minmax(0,1fr) 5em;gap:4px 14px;padding:9px 14px;align-items:baseline}
+.board .bh{background:#16181c;font-size:.75rem;color:var(--mute);letter-spacing:.08em}.board .bh span:last-child,.board .bl{text-align:right}
+.board .br{border-top:1px solid #1d1f24}
+.board .bt{color:var(--acc);font-size:1.05rem}.board .bl{font-size:.95rem}
+.board .seg .bn{color:var(--mute)}
+.board .bv{font-size:.8rem;color:var(--mute);min-width:0}
+.board .bd{padding:4px 14px;background:#16181c;font-size:.78rem;color:var(--mute);border-top:1px solid #1d1f24}
+@media(max-width:759px){
+  .board .bh,.board .br{grid-template-columns:5.9em minmax(0,1fr) 4.4em;padding:9px 12px}
+  .board .bh span:nth-child(3){display:none}
+  .board .bv{grid-column:2;grid-row:2;font-size:.75rem;white-space:normal}.board .br.cont .bv{display:none}
+  .board .bl{grid-column:3;grid-row:1}
+}

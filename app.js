@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v65";
-const BUILD = "65";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v66";
+const BUILD = "66";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -311,6 +311,15 @@ function applyNavPos() {
 }
 function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || "auto"; return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
 THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
+// (v66) Style: "classic" (navy and mint, light or dark) or "glow" (black, LED type, dark only). The choice is offered in edit mode
+// only until the glow style is finished; the DotGothic16 face is fetched only when glow is on.
+const lookPref = () => { try { return localStorage.getItem("ztmy_look") === "glow" ? "glow" : "classic"; } catch (e) { return "classic"; } };
+function applyLook() {
+  const g = lookPref() === "glow"; document.documentElement.dataset.look = g ? "glow" : "classic";
+  if (g && !document.getElementById("glowfont")) { const l = document.createElement("link"); l.id = "glowfont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=DotGothic16&display=swap"; document.head.appendChild(l); }
+  const ts = document.getElementById("theme"); if (ts) ts.disabled = g;   // glow has a dark version only
+}
+applyLook();
 async function loadLang(l) {   // downloads i18n/<l>.json once; on failure the page stays in Traditional Chinese
   if (l === "zh-TW" || I18N[l]) return;
   try { I18N[l] = await (await fetch(`i18n/${l}.json?v=${BUILD}`)).json(); } catch (e) { I18N[l] = {}; }
@@ -358,9 +367,6 @@ const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeri
 const isOnly = RADIO.isOnly;
 const onlyTag = v => v.live_new ? ` <span class="only" title="${T("電台改版後新出現的影片，名稱還沒確認")}">${T("新")}</span>` : isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
 const onlyMark = v => v.live_new ? "【" + T("新") + "】" : isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
-// (v65) date and time without seconds, and a spoken duration ("1 小時 58 分"), for answers a visitor reads at a glance
-const fmtm = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
-const dur = s => s < 60 ? T("{s} 秒", { s }) : s < 3600 ? T("{m} 分", { m: Math.floor(s / 60) }) : T("{h} 小時 {m} 分", { h: Math.floor(s / 3600), m: Math.floor(s % 3600 / 60) });
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
 const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
@@ -373,8 +379,9 @@ function renderNext() {
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
   if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
-  const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL].join("|"), box = $("nextlist");
-  if (box.dataset.key === key) return;   // Do not redraw when nothing changed (the full list is large)
+  const glow = document.documentElement.dataset.look === "glow";
+  const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL, glow, LANG, HOUR12].join("|"), box = $("nextlist");
+  if (box.dataset.key === key) { if (glow) boardTick(); return; }   // Do not redraw when nothing changed (the full list is large); the board's "time left" still counts
   box.dataset.key = key;
   const v = L.v, curStart = qms - L.within * 1000, N = getNextN() === "all" ? D.videos.length - 1 : +getNextN();
   const trs = (arr, base) => arr.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${tfmt(base + t.start * 1000)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${!RADIO.isSong(t) ? T("（片段）") : ""}</li>`).join("");
@@ -383,9 +390,59 @@ function renderNext() {
   const nx = [];
   // The video title is the heading; a single-track video shows its song name below it in normal weight
   const head = w => `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}` + (w.tracks.length === 1 ? `<br><span class="tn">${nm(w.tracks[0])}</span>` : "");
+  if (glow) { box.innerHTML = boardHtml(L, v, rest, curStart, N); return; }
   for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>${head(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
   box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
 }
+// (v66) The "one loop" ring: one segment per video at its real length, the video playing lifted out of the ring with the part
+// already played lit, a line at now, and (when a song is picked in "Find a song") a triangle outside for each of its versions,
+// the next one filled. Colours come from CSS (--rg-*), so both styles and both themes share it. The centre counts down to the
+// picked song, or else to the next song / video.
+let ringOcc = { k: null, offs: [] };
+function songOffs(name) {
+  const k = name + "|" + TOTAL; if (ringOcc.k === k) return ringOcc.offs;
+  const occ = songIndex().get(name) || []; ringOcc = { k, offs: occ.map(o => o.v.off + (o.t.start ?? 0)) }; return ringOcc.offs;
+}
+function ringSvg(L, c) {
+  const R1 = 68, R0 = 51, C = 80, TAU = Math.PI * 2, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
+  const pt = (f, r, dx = 0, dy = 0) => { const a = f * TAU - Math.PI / 2; return [C + dx + r * Math.cos(a), C + dy + r * Math.sin(a)]; };
+  const seg = (f0, f1, cls, r0 = R0, r1 = R1, dx = 0, dy = 0) => { f0 += 0.0012; f1 -= 0.0012; if (f1 <= f0) f1 = f0 + 0.0005;
+    const la = f1 - f0 > 0.5 ? 1 : 0, [x0, y0] = pt(f0, r1, dx, dy), [x1, y1] = pt(f1, r1, dx, dy), [x2, y2] = pt(f1, r0, dx, dy), [x3, y3] = pt(f0, r0, dx, dy);
+    return `<path class="${cls}" d="M${n(x0)} ${n(y0)}A${r1} ${r1} 0 ${la} 1 ${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}A${r0} ${r0} 0 ${la} 0 ${n(x3)} ${n(y3)}Z"></path>`; };
+  let out = "";
+  for (const v of D.videos) if (v !== L.v) { const f1 = (v.off + v.duration) / TOTAL; out += seg(v.off / TOTAL, f1, f1 <= p ? "rg-p" : "rg-u"); }
+  const f0 = L.v.off / TOTAL, f1 = (L.v.off + L.v.duration) / TOTAL, a = (f0 + f1) / 2 * TAU - Math.PI / 2, dx = 5 * Math.cos(a), dy = 5 * Math.sin(a);
+  out += `<g filter="url(#rgLift)">${seg(f0, f1, "rg-cd", R0 - 2, R1 + 4, dx, dy)}${seg(f0, p, "rg-c", R0 - 2, R1 + 4, dx, dy)}</g>`;
+  (c.marks || []).forEach(m => { const [x, y] = pt(m.f, R1 + 7); out += `<path class="rg-s${m.next ? " nx" : ""}" d="M0 -4L4 4L-4 4Z" transform="translate(${n(x)} ${n(y)}) rotate(${(m.f * 360 + 180).toFixed(1)}) scale(${m.next ? 1.4 : 1})"></path>`; });
+  const [xa, ya] = pt(p, R0 - 7, dx, dy), [xb, yb] = pt(p, R1 + 8, dx, dy);
+  out += `<line class="rg-n" x1="${n(xa)}" y1="${n(ya)}" x2="${n(xb)}" y2="${n(yb)}"></line>`;
+  return `<svg class="ring" viewBox="0 0 160 160" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000" flood-opacity="0.7"></feDropShadow></filter></defs>${out}`
+    + `<text class="rg-t1" x="80" y="70" text-anchor="middle">${esc(c.top)}</text><text class="rg-t2${c.song ? " song" : ""}" x="80" y="95" text-anchor="middle">${esc(c.big)}</text><text class="rg-t3" x="80" y="111" text-anchor="middle">${esc(c.bottom)}</text></svg>`;
+}
+const cut8 = s => (s = String(s || "")).length > 8 ? s.slice(0, 7) + "…" : s;
+function ringCenter(L, sg, left) {
+  const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) });
+  if (selSong) { const offs = songOffs(selSong); if (offs.length) {
+    const nx = offs.map(o => ({ o, t: nextAt(qms, o) })).sort((x, y) => x.t - y.t)[0], d = Math.max(0, Math.round((nx.t - qms) / 1000));
+    return { song: true, top: cut8(selSong), big: hms(d), bottom: T("後"), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
+      aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) }; } }
+  return { top: sg.nextSong ? T("下一首") : T("下一支"), big: hms(left), bottom: cut8(sg.name), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) };
+}
+// (v66) "Glow" style: "Up next" as a board of rows, one per track: time, name, video, time left (to the second). The video is
+// named on its first row; phones show it under the name and only there. A row is added for a new day.
+function boardHtml(L, v, rest, curStart, N) {
+  const day = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short" }).format(ms);
+  const rows = []; let lastDay = day(qms);
+  const row = (ms, t, w, first) => { const song = RADIO.isSong(t), d = ms != null ? day(ms) : lastDay;
+    if (d !== lastDay) { rows.push(`<div class="bd">${esc(d)}</div>`); lastDay = d; }
+    rows.push(`<div class="br${song ? "" : " seg"}${first ? "" : " cont"}"><span class="bt num">${ms != null ? tfmt(ms) : `<span class="unk">${T("起點未知")}</span>`}</span><span class="bn">${nm(t)}${song ? "" : T("（片段）")}</span>`
+      + `<span class="bv">${first ? esc(w.title) + onlyTag(w) : ""}</span><span class="bl num"${ms != null ? ` data-t="${ms}"` : ""}>${ms != null ? hms(Math.max(0, (ms - qms) / 1000)) : ""}</span></div>`); };
+  rest.forEach((t, k) => row(t.start != null ? curStart + t.start * 1000 : null, t, v, k === 0));
+  for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off);
+    w.tracks.forEach((t, k) => { if (!RADIO.isRest(w, k)) row(w.tracks.length === 1 ? st : t.start != null ? st + t.start * 1000 : null, t, w, k === 0); }); }
+  return `<div class="board"><div class="bh"><span>${T("時刻")}</span><span>${T("曲名")}</span><span>${T("影片")}</span><span>${T("還有")}</span></div>${rows.join("")}</div>`;
+}
+function boardTick() { document.querySelectorAll("#nextlist .bl[data-t]").forEach(e => { const t = hms(Math.max(0, (+e.dataset.t - qms) / 1000)); if (e.textContent !== t) e.textContent = t; }); }
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
 function renderStick() {
   const st = $("stick"); if (!st) return;
@@ -410,11 +467,11 @@ function renderStick() {
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
   $("stk-card").innerHTML = min
     ? `${vw}<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
-    : `${vw}<div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(v.group) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
+    : `${vw}<div class="cardrow"><div class="cardtxt"><div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(v.group) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
     <div class="trk">${trk}</div>
-    <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div>
+    <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
-    ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${EDIT ? T("{a} / {b}　（一輪 {L}，輪內位置 {p}）", { a: hms(L.within), b: hms(v.duration), L: hms(TOTAL), p: hms(pos(qms)) }) : `${hms(L.within)} / ${hms(v.duration)}`}</div>`;   // loop length and position are for the maintainer
+    ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${T("{a} / {b}　（一輪 {L}，輪內位置 {p}）", { a: hms(L.within), b: hms(v.duration), L: hms(TOTAL), p: hms(pos(qms)) })}</div>`;   // (v66) loop length and position for everyone
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
   const mb = $("minibar");   // phones: the one-line bar shown while the card is scrolled out of view
@@ -532,12 +589,12 @@ function renderSongs() {
 // Occurrences of the selected song, ordered by when they play next and split around "now":
 // the one playing right now, the rest of the current loop (soonest first), then the next loop.
 function occHtml(occ) {
-  // (v65) each row leads with the answer: how long until it and the clock time; the loop position is for the maintainer
+  // (v65) each row leads with the answer: how long until it and the clock time; (v66) to the second, and the loop position for everyone
   const li = (o, nx, nowTag) => { const off = o.v.off + (o.t.start ?? 0), unk = o.t.start == null && o.v.tracks.length > 1;
     const when = !ready() ? "" : nowTag ? `<div class="when"><b>${T("▶ 現在播放中")}</b></div>`
-      : `<div class="when"><b>${T("{t} 後", { t: dur(Math.round((nx - qms) / 1000)) })}</b> <span class="num">· ${fmtm(nx)}</span>${unk ? ` <span class="unk">${T("（影片開頭起算，曲目起點未知）")}</span>` : ""}</div>`;
+      : `<div class="when"><b>${T("{t} 後", { t: hms(Math.round((nx - qms) / 1000)) })}</b> <span class="num">· ${fmt(nx)}</span>${unk ? ` <span class="unk">${T("（影片開頭起算，曲目起點未知）")}</span>` : ""}</div>`;
     return `<li ${nowTag ? 'class="nowitem"' : ""}>${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(o.v.group) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</div>`
-      + (EDIT && ready() ? `<div class="num mute">${T("輪內 {p}{u}　下次：{t}", { p: hms(off), u: "", t: fmt(nx) })}</div>` : "") + "</li>"; };
+      + (ready() ? `<div class="num mute">${T("輪內位置 {p}", { p: hms(off) })}</div>` : "") + "</li>"; };
   if (!ready()) return "<ul>" + occ.map(o => li(o, 0, false)).join("") + "</ul>";
   const cur = locate(qms), loopEnd = nextAt(qms, 0);
   const items = occ.map(o => ({ o, nx: nextAt(qms, o.v.off + (o.t.start ?? 0)), now: !!cur && cur.v.id === o.v.id && (cur.track ? cur.track === o.t : true) })).sort((a, b) => a.nx - b.nx);
@@ -1202,6 +1259,7 @@ function applyLang() {
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ns = $("navpos"); if (ns) { const np = navPos(); ns.setAttribute("aria-label", T("分頁列位置")); ns.innerHTML = [["bottom", "底部"], ["top", "頂部"]].map(([v, k]) => `<option value="${v}" ${v === np ? "selected" : ""}>${T(k)}</option>`).join(""); }
   tzMenu(); if ($("tzq")) $("tzq").placeholder = T("輸入國家或城市，例如：日本、Paris");
+  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["glow", "夜光（試作）"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
     $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("時間對不上？");
@@ -1213,7 +1271,7 @@ function applyLang() {
   // Not data-k: that is the track index on the buttons of "Edit data" and the rows of "All tracks", which this used to overwrite.
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
-  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("時區／語言"), T("時區、語言、外觀、時間格式"));
+  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("時區/語言"), T("時區、語言、外觀、時間格式"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
   showClk();
@@ -1282,6 +1340,9 @@ async function main() {
   const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
   const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
+  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; ksel.closest("label").hidden = !EDIT;   // (v66) edit mode only until "glow" is finished
+  ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
+  applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
   const nsel = srow("分頁列位置", document.createElement("select")); nsel.id = "navpos";
   nsel.onchange = e => { try { localStorage.setItem("ztmy_navpos", e.target.value); } catch (x) {} applyNavPos(); };

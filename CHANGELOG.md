@@ -3,6 +3,14 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v66
+Start of the redesign chosen after the design critique (see the design canvas "ZTMY TV 設計方向比較").
+- The now-playing card has a "one loop" ring beside the song: one segment per video at its real length, the video playing lifted out of the ring with the part already played lit, and a line at the current position. With a song picked in "Find a song", a triangle outside the ring marks each of its versions (the next one filled) and the centre counts down to it; otherwise the centre counts down to the next song or video.
+- The card shows the loop length and the position in it to everyone: "(one loop 12:02:35, position 4:45:34)". It had been for edit mode only.
+- Find a song: times are to the second again ("1:16:46 to go · 12/8 (Tue) 23:42:26"), and each version shows its position in the loop to everyone. v65 had dropped the seconds and kept the position for edit mode.
+- The settings button reads "時區/語言" (half-width slash; the translations follow).
+- A second style, "Glow" (夜光), in the settings panel under "Style", for edit mode only until it is finished: black ground, amber accent, LED type (DotGothic16, fetched only when Glow is on) for times and the song playing, and "Up next" as a board with one row per track: time, track, video, time left (counting to the second). Glow has a dark version only, so the light/dark setting is disabled while it is on. "Classic" is the existing look, light and dark.
+
 ## v65
 First round of fixes from the design critique (Impeccable; 47 findings, the 10 most serious here). `PRODUCT.md` records the product context the critique and later design work use.
 - The now-playing card opens with "▶ Now playing" (or "Playing at that time" for a looked-up time). The video's place in the list ("video 34/65 (#34)") and the video number on the one-line bar are shown in edit mode only.
