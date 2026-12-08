@@ -3,6 +3,11 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v64
+- Edit mode no longer lists new channel uploads ("New videos awaiting confirmation"). Most uploads (goods ads, Throwback Shorts) never air, and whether one does is only known once the radio plays it. The weekly refresh still records them in `new_videos.json`; the observer page uses that file to name candidates when it hears a new video.
+- `fetch_durations.py`: the closing summary rounds the total to whole seconds. Hand-calibrated durations with decimals had made it stop with `ValueError: Unknown format code 'd' for object of type 'float'`, so the 12-07 weekly refresh failed and committed nothing.
+- Observer page 5.3.14 (local): a "new video finished" DM and the loop sheet list channel uploads within 5 s of the new video's length as candidates (title, upload date, length, link). Read from the site's `new_videos.json` at load and every 30 minutes.
+
 ## v63
 - Edit mode, writing to data.json: a write that fails is kept (in this browser) and the panel shows why, with "Retry writing (n)", which writes everything kept in one go. Answers given here that the published data.json does not have yet (one whose write failed under v62) are kept to be written too. 12-07 19:09 a write failed and its reason had been only in a dialog that was gone.
 - Worker: `GET /api/time` (the server's clock, never cached), for the observer page's clock check.

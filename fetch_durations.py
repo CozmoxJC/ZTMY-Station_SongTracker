@@ -143,7 +143,8 @@ d.setdefault("loop", LOOP_SECONDS)
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 # ---- Detect new channel uploads -------------------------------------------------------------
-# Only writes new_videos.json / seen_uploads.json (the list shown in edit mode). It NEVER touches the radio timeline in data.json:
+# Only writes new_videos.json / seen_uploads.json. Nothing is shown or sent for them: the observer page uses new_videos.json
+# to name candidates (matching length) when it hears a new video on the radio, since most uploads (ads, Shorts) never air. It NEVER touches the radio timeline in data.json:
 # where a new video sits in the loop is unknown, so it stays "pending" until tools/place_new_video.py places it.
 def load_json(p, default):
     try: return json.load(open(p, encoding="utf-8"))
@@ -171,7 +172,7 @@ if seen is None: print(msg("new_base", n=len(uploads)))
 elif new_rows:
     print(msg("new_found", n=len(new_rows)))
     for r in new_rows: print(msg("new_row", t=r["title"], v=r["youtube_id"]))
-tot = sum(v["duration"] or 0 for v in d["videos"])
+tot = round(sum(v["duration"] or 0 for v in d["videos"]))   # hand-calibrated durations can have decimals; the summary prints whole seconds
 print(msg("got", n=sum(1 for v in d["videos"] if v["duration"]), m=len(d["videos"]), h=tot // 3600, mi=tot % 3600 // 60, s=tot % 60))
 print(msg("fuzzy_h"))
 for v, yt, how in fuzzy: print(msg("fuzzy_row", id=v["id"], how=msg(how), a=v["title"][:30], b=yt[:60]))

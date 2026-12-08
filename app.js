@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v63";
-const BUILD = "63";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v64";
+const BUILD = "64";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -329,7 +329,7 @@ const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^R
 #list ol li.playing *{color:#0e1224!important}`;
   document.head.appendChild(st);
 })();
-let EDIT = false, NEWV = [];   // NEWV: new channel videos not yet placed in the loop (new_videos.json)
+let EDIT = false;
 function setEdit(on) { localStorage.setItem("ztmy_edit", on ? "1" : "0"); history.replaceState(null, "", location.pathname + location.search); location.reload(); }
 function calcEdit() {
   // On localhost the page opens in edit mode unless "Leave edit mode" (or the shortcut) stored "0" (to test what visitors see)
@@ -346,7 +346,6 @@ const segLabel = n => RADIO.segLabel(n, LANG);
 const nm = t => t.name && !RADIO.isSong(t) ? esc(segLabel(t.name)) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "") : nmRaw(t) + partTag(t);
 const partTag = t => t && t.part ? `<span class="part">${esc(RADIO.partLabel(t, LANG))}</span>` : "";   // (v60) "（樂團介紹）" after a song part
 const trNo = (v, k) => v.tracks.slice(0, k + 1).filter((_, j) => !RADIO.isCont(v, j)).length;   // track number, a song split by a part counted once   // guess: name taken from the video title, not confirmed yet
-const guessName = title => (/『(.+?)』/.exec(title || "") || [])[1] || null;   // 『song』 in a ZUTOMAYO title is usually the song name
 let ANCHOR0 = null;
 let fixRecsOpen = false;
 let fixSel = { v: "", k: "-1" }, fixMsg = "";
@@ -445,10 +444,7 @@ function renderList() {
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }).join("") + "</ul>";
-  // New channel uploads waiting to be placed: edit mode only (an upload is not radio content until the radio plays it)
-  const pend = EDIT && NEWV.length ? `<details open class="now" style="margin-top:12px"><summary><b>${T("待確認的新影片（尚未排入電台時間軸，不影響上面的推算）")}</b></summary><ul>` + NEWV.map(i => { const g = guessName(i.title);
-    return `<li><a href="https://youtu.be/${esc(i.youtube_id)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="mute num">${i.duration ? hms(i.duration) : ""}</span><ol><li style="border:0;padding:0">${nm({ name: g, guess: !!g })}</li></ol></li>`; }).join("") + "</ul></details>" : "";
-  $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids + pend +
+  $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
   ${R.length ? "<ul>" + top.map(r => recLine(r, true)).join("") + "</ul>" : `<p class="mute">${T("還沒有紀錄。")}</p>`}
   <div class="bar"><button data-a="u">${T("↩ 復原上一步")}</button></div>
@@ -1300,7 +1296,6 @@ async function main() {
     const cs = getComputedStyle(document.documentElement), sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });
   RAW0 = RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   migrateIds(RAW0);
-  try { NEWV = (await (await fetch("new_videos.json?t=" + Date.now(), { cache: "no-store" })).json()).items || []; } catch (e) { NEWV = []; }   // optional file: missing = nothing pending
   await loadLang(wantLang());
   await loadLive();
   setInterval(async () => { if (await loadLive()) init(); }, 5 * 60e3);   // the list may change (or be confirmed) while the page is open

@@ -235,7 +235,6 @@
  "差距超過 3 分鐘（{d} 秒），可能按錯按鈕了。請在電台剛換影片的瞬間再按一次，或用 ±1／±5 手動調整。": "The difference is over 3 minutes ({d} s); the wrong button may have been pressed. Press again right when the radio changes videos, or adjust with ±1 / ±5.",
  "語言": "Language",
  "（推測，待確認）": "(guessed, unconfirmed)",
- "待確認的新影片（尚未排入電台時間軸，不影響上面的推算）": "New videos awaiting confirmation (not in the radio timeline yet; the schedule above is unaffected)",
  "對時小提醒": "Sync tip",
  "這個網站的時間是推算出來的。直播有延遲，所以可能和你看到的畫面差幾秒到幾十秒。": "Times on this site are calculated. The live stream is delayed, so the page may be a few to tens of seconds off from what you see.",
  "對時方法：打開播放器（或 YouTube），在電台換到下一支影片的瞬間，按上方卡片的「⏱ 電台剛換影片」，就會自動對齊。做一次就好，會記在這個瀏覽器。": "How to sync: open the player (or YouTube) and, the moment the radio switches to the next video, press \"⏱ The radio just switched videos\" on the card above. It aligns automatically. You only need to do this once; the adjustment is saved in this browser.",
