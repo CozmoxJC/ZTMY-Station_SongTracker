@@ -635,24 +635,33 @@ async function observerApi(request, env, url) {
 // The to-check list with the next time each point plays (as seen on a typical player), soonest first.
 async function checksWithTimes(env) {
   const c = JSON.parse((await getState(env, "checks")) || "null"); if (!c) return { updated: null, items: [] };
-  const R = await loadRadio(env), now = Date.now();
-  const items = c.items.map(x => { const v = R.D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration) return null;
+  const R = await loadRadio(env), now = Date.now(), rev = Array.isArray(R.D.review) ? R.D.review : [];
+  // (v68) points answered in the published data.json drop out at once, even when the observer page is not running to send a
+  // new list: any answer within 10 s ("band" answers only end a band point once its times are marked), or inside a marked
+  // band introduction (30 s either side), as the observer counts it
+  const answered = (x, v) => rev.some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10 && (x.kind !== "band" || r.result !== "band"))
+    || v.tracks.some((t, k) => { if (t.part !== "band" || t.start == null) return false; const nx = v.tracks.slice(k + 1).find(u => u.start != null); return x.at >= t.start - 30 && x.at <= (nx ? nx.start : Infinity) + 30; });
+  const items = c.items.map(x => { const v = R.D.videos.find(w => w.id === x.video); if (!v || x.at > v.duration || answered(x, v)) return null;
     return { ...x, title: v.title, next_at: new Date(nextAt(R, now - 30000, v.off + x.at)).toISOString() }; }).filter(Boolean)
     .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at));
   return { updated: new Date(c.updated).toISOString(), items };
 }
-// Every minute: a DM CHECK_LEAD_MIN minutes before a to-check point plays (once per play).
-const CHECK_LEAD_MIN = 5, SITE_URL = "https://ztmy-station.pages.dev";
+// Every minute: a DM CHECK_LEAD_MIN minutes before a to-check point plays (once per play). (v68) At most CHECK_DM_MAX DMs per
+// point (state "checkCount", kept 30 days); after that it stays on the site's to-check list only.
+const CHECK_LEAD_MIN = 5, CHECK_DM_MAX = 2, SITE_URL = "https://ztmy-station.pages.dev";
 async function checkReminders(env) {
   const c = await checksWithTimes(env); if (!c.items.length) return;
   const now = Date.now(), due = c.items.filter(x => { const d = Date.parse(x.next_at) - now; return d > (CHECK_LEAD_MIN - 1) * 60000 && d <= CHECK_LEAD_MIN * 60000; });
   if (!due.length) return;
   const sent = JSON.parse((await getState(env, "checkSent")) || "{}"); for (const k in sent) if (now - sent[k] > DAY) delete sent[k];
-  const fresh = due.filter(x => !sent[`${x.video}@${x.at}@${x.next_at}`]); if (!fresh.length) return;
+  const cnt = JSON.parse((await getState(env, "checkCount")) || "{}"); for (const k in cnt) if (now - cnt[k].at > 30 * DAY) delete cnt[k];
+  const fresh = due.filter(x => !sent[`${x.video}@${x.at}@${x.next_at}`] && (cnt[`${x.video}@${x.at}`]?.n || 0) < CHECK_DM_MAX); if (!fresh.length) return;
   const hm = iso => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(11, 16);   // Taiwan time, like the other DMs
-  const lines = fresh.map(x => `• **${hm(x.next_at)}**　#${x.video} ${mdEsc(x.title.slice(0, 60))}　播到 ${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}\n　${mdEsc(x.why)}`);
+  const lines = fresh.map(x => `• **${hm(x.next_at)}**　#${x.video} ${mdEsc(x.title.slice(0, 60))}　播到 ${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}\n　${mdEsc(x.why)}`
+    + ((cnt[`${x.video}@${x.at}`]?.n || 0) + 1 >= CHECK_DM_MAX ? "\n　（這題最後一次私訊提醒；之後只在網站的待確認清單）" : ""));
   await dm(env, `⏰ ${CHECK_LEAD_MIN} 分鐘後要確認${fresh.length > 1 ? ` ${fresh.length} 處` : ""}：\n${lines.join("\n")}\n到時在網站的編輯模式按鈕確認：${SITE_URL}`);
-  fresh.forEach(x => { sent[`${x.video}@${x.at}@${x.next_at}`] = now; }); await setState(env, "checkSent", JSON.stringify(sent));
+  fresh.forEach(x => { sent[`${x.video}@${x.at}@${x.next_at}`] = now; const k = `${x.video}@${x.at}`; cnt[k] = { n: (cnt[k]?.n || 0) + 1, at: now }; });
+  await setState(env, "checkSent", JSON.stringify(sent)); await setState(env, "checkCount", JSON.stringify(cnt));
 }
 async function sameSecret(a, b) {   // constant-time comparison of two strings
   const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));

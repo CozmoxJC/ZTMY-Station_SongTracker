@@ -382,5 +382,9 @@
  "下一支": "Next video",
  "一圈 {L}，現在在 {p}": "One loop {L}, now at {p}",
  "「{s}」有 {n} 個版本，下一個在 {d} 後": "“{s}” has {n} versions; the next is in {d}",
- "{s} {d} 後": "{s} in {d}"
+ "{s} {d} 後": "{s} in {d}",
+ "先不要再問": "Don't ask again",
+ "這一題以後都不再問（網站、觀測頁、Discord）？要再問時，從 data.json 的 review 刪掉這一筆即可。": "Never ask about this point again (site, observer page, Discord)? To ask again, delete its entry from \"review\" in data.json.",
+ "✔ 已記下：這一題不再問": "✔ Noted: this point won't be asked again",
+ "（已連接 data.json：曲目的修改也會直接寫進檔案；時長和校準紀錄仍要「匯出」。）": "(data.json is linked: changes to tracks are also written straight into it; durations and calibration records still need \"Export\".)"
 }

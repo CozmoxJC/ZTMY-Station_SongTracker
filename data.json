@@ -460,7 +460,7 @@
     }
    ],
    "yt_title": "ずっと真夜中でいいのに。『イチジク煙』MV (ZUTOMAYO - Fig Smoke)",
-   "radio_duration": 241.0
+   "radio_duration": 241
   },
   {
    "id": 21,
@@ -849,6 +849,17 @@
      "name": "正義",
      "song": "正義",
      "start": 2902
+    },
+    {
+     "name": "正義",
+     "song": "正義",
+     "start": 3159,
+     "part": "band"
+    },
+    {
+     "name": "正義",
+     "song": "正義",
+     "start": 3358
     }
    ],
    "yt_title": "【1 Hour Live Performance】ずっと真夜中でいいのに｡ - ｢ZUTOMAYO FACTORY 鷹は飢えても踊り忘れず｣",
@@ -1708,13 +1719,13 @@
     {
      "name": "眩しいDNAだけ",
      "song": "眩しいDNAだけ",
-     "start": 1386,
+     "start": 1388,
      "part": "band"
     },
     {
      "name": "眩しいDNAだけ",
      "song": "眩しいDNAだけ",
-     "start": 1604
+     "start": 1605
     }
    ],
    "yt_title": "【ZUTOMAYO Live Performance】ずっと真夜中でいいのに｡ - ｢YAKI YAKI YANKEE TOUR 続『名巧は愚なるが如し』｣(EDIT ver.)",
@@ -1949,8 +1960,29 @@
    "video": 36,
    "at": 2978,
    "kind": "missing",
-   "result": "band",
-   "date": "2026-12-06"
+   "result": "no",
+   "date": "2026-12-09"
+  },
+  {
+   "video": 2,
+   "at": 5378,
+   "kind": "missing",
+   "result": "no",
+   "date": "2026-12-07"
+  },
+  {
+   "video": 36,
+   "at": 149,
+   "kind": "missing",
+   "result": "no",
+   "date": "2026-12-07"
+  },
+  {
+   "video": 51,
+   "at": 70,
+   "kind": "missing",
+   "result": "no",
+   "date": "2026-12-09"
   }
  ]
 }

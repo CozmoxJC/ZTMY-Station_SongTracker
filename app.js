@@ -246,8 +246,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v67";
-const BUILD = "67";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v68";
+const BUILD = "68";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -852,7 +852,7 @@ function renderFix() {
   <ul>${(P.o || []).length ? "" : `<li class="mute">${T("還沒有紀錄")}</li>`}${(P.o || []).map((o, i) => `<li>#${o.v} ${esc((D.videos.find(v => v.id === o.v) || {}).title || o.v)}　<span class="mute num">${fmt(o.ms)}</span> <button data-a="od" data-i="${i}">${T("刪除")}</button></li>`).join("")}</ul></details>`;
   const td = todoObs(), Lq = locate(now()), q3 = [1, 2, 3].map(j => D.videos[(Lq.i + j) % D.videos.length]);
   $("fix").classList.add("fix");
-  $("fix").innerHTML = `<div class="fixbar"><button data-a="jump">${T("▶ 跳到現在播的曲目")}</button> <span id="jumpinfo" class="mute"></span></div><p class="mute">${T("在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。")}</p>
+  $("fix").innerHTML = `<div class="fixbar"><button data-a="jump">${T("▶ 跳到現在播的曲目")}</button> <span id="jumpinfo" class="mute"></span></div><p class="mute">${T("在這裡補上缺的時長與曲目起點，會存在這個瀏覽器；滿意後按「匯出」把結果存成 data.json 再上傳。起點格式：分:秒 或 時:分:秒。")}${FS.h ? " " + T("（已連接 data.json：曲目的修改也會直接寫進檔案；時長和校準紀錄仍要「匯出」。）") : ""}</p>
   <div class="now" style="margin:10px 0"><b>${T("快速記錄：電台剛切到哪一支？")}</b>
   <div class="mute">${T("看到電台切換的瞬間，按下面對應的那一顆，就會把「現在」記成它的開始時間（頁面目前推算正在播 #{id}，所以列出接下來的 3 支）。★＝還缺這筆紀錄。按錯可按「↩ 復原」。", { id: Lq.v.id })}</div>
   ${q3.map(v => `<button data-a="q" data-v="${v.id}" style="display:block;width:100%;text-align:left;margin:6px 0;padding:12px">${td.includes(v.id) ? "★ " : ""}#${v.id} ${esc(v.title)}${onlyTag(v)}</button>`).join("")}</div>
@@ -939,8 +939,7 @@ async function loadChecks() {
   try { const j = await (await fetch(WORKER + "/api/checks", { cache: "no-store", signal: AbortSignal.timeout(5000) })).json(); CHK.items = j.items || []; CHK.updated = j.updated; } catch (e) {}
   CHK.at = Date.now(); renderChecks(true);
 }
-const chkDone = x => x.kind === "band" ? false   // (v62) answered by marking the times (inBandD), not by an answer
-  : (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10);
+const chkDone = x => (getP().rv || []).concat((RAW0 && RAW0.review) || []).some(r => r.video === x.video && Math.abs(r.at - x.at) <= 10 && (x.kind !== "band" || r.result !== "band"));   // (v62) a band item is answered by marking its times (inBandD); (v68) or by "don't ask again"
 // (v61) a point inside a marked band introduction (30 s either side, as the observer counts it) is answered by the marking
 function inBandD(v, at) { return v.tracks.some((t, k) => { if (t.part !== "band" || t.start == null) return false; const nx = v.tracks.slice(k + 1).find(u => u.start != null);
   return at >= t.start - 30 && at <= (nx ? nx.start : Infinity) + 30; }); }
@@ -964,7 +963,9 @@ function renderChecks(force) {
   box.classList.toggle("act", !!act); box.classList.toggle("open", !!CHK.open);   // (v65) the ring had been inside the comment above, so a live question looked idle
   document.title = (act ? "● " : "") + document.title.replace(/^● /, "");
   const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
-  const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span></li>`;
+  // (v68) each point can be answered from the list at any time (not only while it plays), or put away for good
+  const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span>`
+    + `<div class="chk-b" data-k="${esc(x.key)}">${x.kind === "missing" ? `<button data-c="no">${T("不是，不用改")}</button>` : x.kind === "wrong" ? `<button data-c="ok">${T("起點沒錯")}</button>` : ""}<button data-c="skip">${T("先不要再問")}</button></div></li>`;
   let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
   if (act) { const L0 = locate(t), here = L0.v.id === act.v.id ? L0.within : null;
     h += `<div class="chk-q"><b>#${act.v.id} ${esc(act.v.title.slice(0, 60))}</b><br>${T("目標 {a}　現在播到 {b}", { a: at(act), b: here == null ? "—" : hms(here) })}<br><span class="mute">${esc(act.why)}</span><div class="chk-b" data-k="${esc(act.key)}">` +
@@ -980,6 +981,14 @@ function renderChecks(force) {
   if (CHK.open) h += L.length ? `<ol>${L.slice(0, 8).map(row).join("")}</ol>` : `<p class="mute">${T("目前沒有要確認的地方。")}</p>`;
   box.innerHTML = h;
 }
+// a video's raw track list (names not localized) as this browser has it: its own list if it changed one, and its own starts
+function tracksOfP(P, id) {
+  const tr = JSON.parse(JSON.stringify(P.tr && P.tr[id] ? P.tr[id] : RAW0.videos.find(v => v.id === id).tracks));
+  tr.forEach((t, k) => { const s2 = P.t && P.t[id + "." + k]; if (s2 != null) t.start = s2; }); return tr;
+}
+// (v68) a change to a video's tracks in "Edit data" also goes into the linked data.json, like the to-check answers
+// (before, it stayed in this browser until "Export")
+const fsFix = id => fileSync(+id, tracksOfP(getP(), +id), null);
 function chkClick(e) {
   const b = e.target.closest("button[data-c]"); if (!b) return; const c = b.dataset.c;
   if (c === "tog") { CHK.open = !CHK.open; renderChecks(true); return; }
@@ -988,10 +997,10 @@ function chkClick(e) {
   if (c === "fs-retry") return fileSync(null, null, null);
   const key = b.closest("[data-k]") && b.closest("[data-k]").dataset.k, x = chkList().find(y => y.key === key); if (!x) return;
   if (c === "later") { CHK.later.add(key); renderChecks(true); return; }
+  if (c === "skip" && !confirm(T("這一題以後都不再問（網站、觀測頁、Discord）？要再問時，從 data.json 的 review 刪掉這一筆即可。"))) return;
   const L0 = locate(now()), here = L0.v.id === x.v.id ? Math.round(L0.within) : null, P = getP();
   const review = result => (P.rv = P.rv || []).push({ video: x.video, at: x.at, kind: x.kind, result, date: new Date().toISOString().slice(0, 10) });
-  const tracksOf = id => { if (P.tr && P.tr[id]) return JSON.parse(JSON.stringify(P.tr[id]));   // the raw list (names not localized) with this browser's starts
-    const r = RAW0.videos.find(v => v.id === id), tr = JSON.parse(JSON.stringify(r.tracks)); tr.forEach((t, k) => { const s2 = P.t && P.t[id + "." + k]; if (s2 != null) t.start = s2; }); return tr; };
+  const tracksOf = id => tracksOfP(P, id);
   if (c === "new-now" || c === "new-at") {
     const sec = c === "new-now" ? here : x.at; if (sec == null) return alert(T("現在播的不是這支影片，請用「是，從 {t} 開始」。", { t: hms(x.at) }));
     const name = prompt(T("新曲目的名稱（不知道可以留空）"), ""); if (name === null) return;
@@ -1001,6 +1010,7 @@ function chkClick(e) {
   } else if (c === "no") { review("no"); fixMsg = T("✔ 已記下：不用改"); }
   else if (c === "ok") { review("ok"); fixMsg = T("✔ 已記下：起點沒錯"); }
   else if (c === "band") { review("band"); fixMsg = T("✔ 已記下：樂團介紹，時間之後再補"); }
+  else if (c === "skip") { review("skip"); fixMsg = T("✔ 已記下：這一題不再問"); }
   else if (c === "move-now") {
     if (here == null) return alert(T("現在播的不是這支影片。"));
     const tr = tracksOf(x.video), k = tr.findIndex(t => t.start != null && Math.abs(t.start - x.at) <= 1); if (k < 0) return alert(T("找不到這個起點，可能已經改過了。"));
@@ -1046,7 +1056,7 @@ async function fileSync(vid, tracks, rv) {
     if ((await FS.h.queryPermission({ mode: "readwrite" })) !== "granted" && (await FS.h.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error(T("沒有寫入權限"));
     const text = await (await FS.h.getFile()).text(), E = JSON.parse(text);
     for (const id in p.tr) { const v = E.videos.find(w => w.id === +id); if (v) v.tracks = p.tr[id]; }
-    for (const r of p.rv) if (!(E.review || []).some(x => x.video === r.video && Math.abs(x.at - r.at) <= 10)) (E.review = E.review || []).push(r);
+    for (const r of p.rv) { const R = E.review = E.review || [], j = R.findIndex(x => x.video === r.video && Math.abs(x.at - r.at) <= 10); if (j >= 0) R[j] = r; else R.push(r); }   // (v68) a newer answer replaces the older
     const w = await FS.h.createWritable(); await w.write(JSON.stringify(E, null, 1) + (text.endsWith("\n") ? "\n" : "")); await w.close();
     fsPendSet({ tr: {}, rv: [] }); FS.at = Date.now(); FS.err = ""; toast(T("✔ 已寫進 data.json（記得推送和部署）"));
   } catch (e) { FS.err = (e.name && e.name !== "Error" ? e.name + ": " : "") + (e.message || String(e)); }
@@ -1409,7 +1419,7 @@ async function main() {
       const vv = D.videos.find(x => String(x.id) === id), sw = P.s && P.s[id], w0 = sw ? (now() - sw) / 1000 : null; let w;
       if (w0 != null && w0 >= 0 && w0 <= vv.duration + 30) w = w0;
       else { const L = locate(now()); if (String(L.v.id) !== id) return alert(T("請先在這支影片剛開始時按「這支剛開始」，或等頁面時間軸對上這支影片再按。")); w = L.within; }
-      (P.t = P.t || {})[id + "." + b.dataset.k] = Math.round(w); setP(P); init(); }
+      (P.t = P.t || {})[id + "." + b.dataset.k] = Math.round(w); setP(P); init(); fsFix(id); }
     else if (b.dataset.a === "o" || b.dataset.a === "om") { const ms = b.dataset.a === "o" ? now() : (dtGet("ot") ? parseInTZ(dtGet("ot"), tz) : NaN); if (isNaN(ms)) return alert(T("請先選時間")); recordAt(ms); }
     else if (b.dataset.a === "od") { delObs(P, +b.dataset.i); setP(P); init(); }
     else if (b.dataset.a === "mu" || b.dataset.a === "md" || b.dataset.a === "ms") {
@@ -1417,7 +1427,7 @@ async function main() {
       if (b.dataset.a === "ms") tr.sort((x, y) => (x.start ?? 1e9) - (y.start ?? 1e9));
       else { const j = b.dataset.a === "mu" ? k - 1 : k + 1; if (j < 0 || j >= tr.length) return; [tr[k], tr[j]] = [tr[j], tr[k]]; }
       (P.tr = P.tr || {})[id] = tr; if (P.t) Object.keys(P.t).filter(x => x.startsWith(id + ".")).forEach(x => delete P.t[x]); if (P.y) P.y = P.y.filter(y => y.v !== +id);
-      setP(P); init(); }
+      setP(P); init(); fsFix(id); }
     else if (b.dataset.a === "bk") { const o = { patch: getP(), anchor: localStorage.getItem("ztmy_anchor") }; const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 1)], { type: "application/json" })); a.download = "ztmy-records.json"; a.click(); }
     else if (b.dataset.a === "rs") $("rsf").click();
     else if (b.dataset.a === "q") recordAt(now(), id, -1);
@@ -1431,12 +1441,12 @@ async function main() {
         tr[k].name = nv.trim() || null; if (tr[k].song === old) tr[k].song = tr[k].name; delete tr[k].guess;   // renaming (even keeping the same name) confirms a guessed name
       } else { if (!confirm(T("刪除「{n}」？（可用「復原」救回）", { n: tr[k].name || T("（未知）") }))) return; tr.splice(k, 1); }
       (P.tr = P.tr || {})[id] = tr; if (P.t) Object.keys(P.t).filter(x => x.startsWith(id + ".")).forEach(x => delete P.t[x]); if (P.y) P.y = P.y.filter(y => y.v !== +id);
-      fixMsg = T("✔ 已更新曲目清單"); setP(P); init(); }
+      fixMsg = T("✔ 已更新曲目清單"); setP(P); init(); fsFix(id); }
     else if (b.dataset.a === "sh") {   // the whole video is off by the same amount: move every track start (except the first, at 0) together
       const vv = D.videos.find(x => String(x.id) === id), nv = prompt(T("所有片段起點一起加減幾秒？（例如 4 或 -2）"), ""); if (nv == null || !nv.trim()) return;
       const d = Number(nv.trim().replace("＋", "+").replace("－", "-")); if (!isFinite(d) || !d) return alert(T("請輸入秒數，例如 4 或 -2"));
       let n = 0; vv.tracks.forEach((t, k) => { if (k === 0 || t.start == null) return; (P.t = P.t || {})[id + "." + k] = Math.max(0, Math.round(t.start + d)); n++; });
-      fixMsg = T("✔ #{id} 的 {n} 個片段起點都{d}", { id, n, d: (d > 0 ? T("延後 ") : T("提早 ")) + Math.abs(d) + T(" 秒") }); toast(fixMsg); setP(P); init(); }
+      fixMsg = T("✔ #{id} 的 {n} 個片段起點都{d}", { id, n, d: (d > 0 ? T("延後 ") : T("提早 ")) + Math.abs(d) + T(" 秒") }); toast(fixMsg); setP(P); init(); fsFix(id); }
     else if (b.dataset.a === "x") exportData();
     else if (b.dataset.a === "u") undo();
     else if (b.dataset.a === "c" && confirm(T("清除這個瀏覽器裡的補充資料？（可用「復原上一步」救回）"))) { setP({}); init(); } };
@@ -1446,7 +1456,7 @@ async function main() {
     if (i.id === "only") return renderFix(); if (i.id === "ov") { fixSel = { v: i.value, k: "-1" }; fixMsg = ""; return renderFix(); } if (i.id === "otk") { fixSel.k = i.value; return; } if (!i.dataset.v) return;
     const P = getP(), sec = i.value.trim() ? parseHMS(i.value) : null;
     if (i.dataset.v === "loop") { if (sec) P.loop = sec; else delete P.loop; }
-    else if (i.dataset.k != null) { P.t = P.t || {}; const key = i.dataset.v + "." + i.dataset.k; if (sec != null) P.t[key] = sec; else delete P.t[key]; }
+    else if (i.dataset.k != null) { P.t = P.t || {}; const key = i.dataset.v + "." + i.dataset.k; if (sec != null) P.t[key] = sec; else delete P.t[key]; setP(P); init(); return fsFix(i.dataset.v); }
     else {   // Duration: may be left blank (= unknown, derived from the records)
       P.d = P.d || {};
       if (i.value.trim() && sec == null) { alert(T("時間格式：分:秒 或 時:分:秒（也可以留白）")); return renderFix(); }
