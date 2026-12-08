@@ -244,8 +244,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v64";
-const BUILD = "64";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v65";
+const BUILD = "65";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -358,6 +358,9 @@ const fmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeri
 const isOnly = RADIO.isOnly;
 const onlyTag = v => v.live_new ? ` <span class="only" title="${T("電台改版後新出現的影片，名稱還沒確認")}">${T("新")}</span>` : isOnly(v) ? ` <span class="only" title="${T("只有電台播放，YouTube 頻道沒有公開這支影片")}">${T("電台限定")}</span>` : "";
 const onlyMark = v => v.live_new ? "【" + T("新") + "】" : isOnly(v) ? "【" + T("電台限定") + "】" : "";   // For places that only accept plain text, such as dropdowns
+// (v65) date and time without seconds, and a spoken duration ("1 小時 58 分"), for answers a visitor reads at a glance
+const fmtm = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
+const dur = s => s < 60 ? T("{s} 秒", { s }) : s < 3600 ? T("{m} 分", { m: Math.floor(s / 60) }) : T("{h} 小時 {m} 分", { h: Math.floor(s / 3600), m: Math.floor(s % 3600 / 60) });
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
 const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
@@ -386,7 +389,7 @@ function renderNext() {
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
 function renderStick() {
   const st = $("stick"); if (!st) return;
-  const dl = $("stk-dl");   // the live delay in use and where it comes from, always shown; "Adjust" is only for when it is not enough
+  const dl = $("stk-dl");   // the live delay in use and where it comes from; (v65) inside "Time off?", not on the card every visitor glances at
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
   st.classList.toggle("paused", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
@@ -406,8 +409,8 @@ function renderStick() {
   const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button></div>`;
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
   $("stk-card").innerHTML = min
-    ? `${vw}<span class="tag">▶ #${v.id}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
-    : `${vw}<div class="tag">${v.group ? esc(v.group) + "｜" : ""}${T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id })}</div>
+    ? `${vw}<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
+    : `${vw}<div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(v.group) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
     <div class="trk">${trk}</div>
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
@@ -415,7 +418,7 @@ function renderStick() {
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
   const mb = $("minibar");   // phones: the one-line bar shown while the card is scrolled out of view
-  if (mb) mb.innerHTML = `<span class="tag">▶ #${v.id}</span> <b>${L.track ? nm(L.track) : nm(v.tracks[0])}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span><div class="prog thin"><i style="width:${L.within / v.duration * 100}%"></i></div>`;
+  if (mb) mb.innerHTML = `<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${L.track ? nm(L.track) : nm(v.tracks[0])}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span><div class="prog thin"><i style="width:${L.within / v.duration * 100}%"></i></div>`;
 }
 // Phones: the card is not pinned (it took almost half the screen). Once it scrolls out of view, a separate one-line bar
 // (song, time, progress) appears fixed at the top; tapping it scrolls back to the card. The card itself never changes
@@ -424,6 +427,7 @@ let cardSeen = true;
 function updateMini() {
   const mb = $("minibar"), pin = $("pin"); if (!mb || !pin) return;
   mb.hidden = !!PAUSE || cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
+  document.documentElement.style.setProperty("--mb-h", mb.hidden ? "0px" : mb.offsetHeight + "px");   // (v65) the "Edit data" bar sits below it on phones
 }
 const openV = new Set();
 function myRecords() {
@@ -528,7 +532,12 @@ function renderSongs() {
 // Occurrences of the selected song, ordered by when they play next and split around "now":
 // the one playing right now, the rest of the current loop (soonest first), then the next loop.
 function occHtml(occ) {
-  const li = (o, nx, nowTag) => { const off = o.v.off + (o.t.start ?? 0); return `<li ${nowTag ? 'class="nowitem"' : ""}><b>#${o.v.id} ${esc(o.v.title)}</b>${onlyTag(o.v)}${ytLink(o.v)}${nowTag ? ` <span class="tag">${T("▶ 現在播放中")}</span>` : ""}<br><span class="mute">${o.v.group ? esc(o.v.group) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</span><br>` + (ready() ? `<span class="num">${T("輪內 {p}{u}　下次：{t}", { p: hms(off), u: o.t.start == null && o.v.tracks.length > 1 ? T("（影片開頭起算，曲目起點未知）") : "", t: fmt(nx) })}</span>${nowTag ? "" : ` <span class="mute">${T("（{d} 後）", { d: hms(Math.round((nx - qms) / 1000)) })}</span>`}` : "") + "</li>"; };
+  // (v65) each row leads with the answer: how long until it and the clock time; the loop position is for the maintainer
+  const li = (o, nx, nowTag) => { const off = o.v.off + (o.t.start ?? 0), unk = o.t.start == null && o.v.tracks.length > 1;
+    const when = !ready() ? "" : nowTag ? `<div class="when"><b>${T("▶ 現在播放中")}</b></div>`
+      : `<div class="when"><b>${T("{t} 後", { t: dur(Math.round((nx - qms) / 1000)) })}</b> <span class="num">· ${fmtm(nx)}</span>${unk ? ` <span class="unk">${T("（影片開頭起算，曲目起點未知）")}</span>` : ""}</div>`;
+    return `<li ${nowTag ? 'class="nowitem"' : ""}>${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(o.v.group) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</div>`
+      + (EDIT && ready() ? `<div class="num mute">${T("輪內 {p}{u}　下次：{t}", { p: hms(off), u: "", t: fmt(nx) })}</div>` : "") + "</li>"; };
   if (!ready()) return "<ul>" + occ.map(o => li(o, 0, false)).join("") + "</ul>";
   const cur = locate(qms), loopEnd = nextAt(qms, 0);
   const items = occ.map(o => ({ o, nx: nextAt(qms, o.v.off + (o.t.start ?? 0)), now: !!cur && cur.v.id === o.v.id && (cur.track ? cur.track === o.t : true) })).sort((a, b) => a.nx - b.nx);
@@ -555,7 +564,7 @@ function updateSongs() {
   if (selSong) {
     const occ = idx.get(selSong) || [];
     const sr = all.find(r => r.n === selSong);
-    $("songres").innerHTML = clear(esc(sr ? sr.lab : selSong)) + `<div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>`
+    $("songres").innerHTML = clear(esc(sr ? sr.lab : selSong)) + (EDIT ? `<div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>` : occ.length > 1 ? `<div class="mute">${T("電台裡有 {n} 個版本", { n: occ.length })}</div>` : "")
       + (occ.length ? occHtml(occ) : `<p class="mute">${T("電台目前沒有收錄這首。")}</p>`);
     return;
   }
@@ -879,7 +888,9 @@ function renderChecks(force) {
   // (v60) band introduction: while a song of a long video plays, mark where its band introduction starts / ends
   const LB = ready() && !PAUSE ? locate(t) : null, cur = LB && LB.k >= 0 && LB.v.tracks.length > 1 && !LB.fuzzy ? LB.v.tracks[LB.k] : null, band = cur && RADIO.isSong(cur) ? cur : null;
   const sig = JSON.stringify([L.length, CHK.open, act && act.key, Math.floor(t / 1000), band && LB.v.id + "." + LB.k]); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
-  box.hidden = false;   // (v62) always there in edit mode: it also carries the quota and the data.json link box.classList.toggle("act", !!act);
+  box.hidden = false;   // (v62) always there in edit mode: it also carries the quota and the data.json link
+  box.classList.toggle("act", !!act); box.classList.toggle("open", !!CHK.open);   // (v65) the ring had been inside the comment above, so a live question looked idle
+  document.title = (act ? "● " : "") + document.title.replace(/^● /, "");
   const at = x => `${Math.floor(x.at / 60)}:${String(x.at % 60).padStart(2, "0")}`;
   const row = x => `<li><span class="num">${T("{t} 後", { t: cdn(x.nx - t) })}</span>　<b>#${x.v.id}</b> ${esc(x.v.title.slice(0, 40))}　${T("播到 {t}", { t: at(x) })}<br><span class="mute">${esc(x.why)}</span></li>`;
   let h = `<button data-c="tog" class="chk-h">🔎 ${T("待確認 {n}", { n: L.length })}${L[0] && !act ? `　${T("下一個 {t} 後", { t: cdn(L[0].nx - t) })}` : ""}</button>`;
@@ -1185,7 +1196,7 @@ function applyLang() {
   LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
   document.documentElement.lang = LANG; document.title = T("ZTMY TV 電台時刻表");
   const h = document.querySelector("h1"); if (h && h.firstChild) h.firstChild.nodeValue = T("ZTMY TV 電台時刻表") + " ";
-  [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.textContent = T(k); });
+  [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.innerHTML = esc(T(k)).replace(" in chat", '<span class="nl"> in chat</span>'); });   // (v65) " in chat" can drop on phones in edit mode (6 tabs)
   $("live").textContent = T("即時"); $("qgo").textContent = "🔍 " + T("查詢"); dtLabel("dt");
   const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
@@ -1226,7 +1237,7 @@ async function main() {
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div id="stk-nx" class="mute"></div><div id="stk-dl" class="mute"></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div>';
+  st.innerHTML = '<div id="stk-card"></div><div class="nudge mute"><div id="stk-nx" class="mute"></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work
@@ -1237,7 +1248,7 @@ async function main() {
     const d = +b.dataset.n; if (d === 0) { ANCH.ms += NUDGE_S * 1000; NUDGE_S = 0; } else { ANCH.ms -= d * 1000; NUDGE_S += d; } localStorage.setItem("ztmy_nudge", NUDGE_S); tick(); };
   $("fix").addEventListener("toggle", e => { if (e.target.id === "fixrecs") fixRecsOpen = e.target.open; }, true);
   const vs = document.querySelector("h1 small"), showVer = () => { if (vs) { vs.textContent = VERSION; vs.hidden = !EDIT; } };   // the version number is for the maintainer
-  calcEdit(); showVer();
+  calcEdit(); document.body.classList.toggle("edit", EDIT); showVer();
   // Edit mode on / off (remembered in this browser): Ctrl+Shift+E then "ztmy" within 5 s, or 5 taps on the version number in the footer
   let edSeq = null;
   addEventListener("keydown", e => {
@@ -1370,4 +1381,9 @@ async function main() {
   init(); tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);
 }
-main().catch(e => $("banner").innerHTML = `<div class="banner">${T("讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。", { m: esc(e.message) })}</div>`);
+main().catch(e => {   // (v65) visitors get a plain message and a retry; the local-server hint is only for the maintainer's own copy
+  const dev = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+  $("banner").innerHTML = `<div class="banner">${dev ? T("讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。", { m: esc(e.message) })
+    : `${T("時刻表暫時讀不到，請稍後再試。")} <button data-a="reload">${T("重新載入")}</button> <span class="mute">（${esc(e.message)}）</span>`}</div>`;
+  const b = $("banner").querySelector('[data-a="reload"]'); if (b) b.onclick = () => location.reload();
+});

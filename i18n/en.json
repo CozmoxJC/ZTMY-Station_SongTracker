@@ -366,5 +366,13 @@
  "今天 YouTube 額度：{u} / {l}": "YouTube quota today: {u} / {l}",
  "（觀看人數已暫停）": " (viewer count paused)",
  "美國太平洋時間午夜（台灣下午 3～4 點）重算": "Resets at midnight Pacific time (3–4 pm in Taiwan)",
- "重試寫入（{n} 筆）": "Retry writing ({n})"
+ "重試寫入（{n} 筆）": "Retry writing ({n})",
+ "▶ 現在播放": "▶ Now playing",
+ "▶ 這個時間播放": "▶ Playing at that time",
+ "{s} 秒": "{s} s",
+ "{m} 分": "{m} min",
+ "{h} 小時 {m} 分": "{h} h {m} min",
+ "電台裡有 {n} 個版本": "{n} versions on the radio",
+ "時刻表暫時讀不到，請稍後再試。": "The schedule can't be loaded right now. Please try again shortly.",
+ "重新載入": "Reload"
 }

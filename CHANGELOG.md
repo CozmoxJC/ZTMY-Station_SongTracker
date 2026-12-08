@@ -3,6 +3,16 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v65
+First round of fixes from the design critique (Impeccable; 47 findings, the 10 most serious here). `PRODUCT.md` records the product context the critique and later design work use.
+- The now-playing card opens with "▶ Now playing" (or "Playing at that time" for a looked-up time). The video's place in the list ("video 34/65 (#34)") and the video number on the one-line bar are shown in edit mode only.
+- The playback delay line ("delay 15.0 s (default)") moved inside "Time off?", where the sync tools are; it had sat on the card every visitor glances at.
+- Find a song: each result starts with how long until it plays and the time ("1 h 16 min · 12/8 (Tue) 23:42"), then the video and the song. The position in the loop and the known-song-list line are shown in edit mode only; visitors see "n versions on the radio".
+- If the schedule cannot be loaded, visitors get a plain message and a Reload button. The local-server hint is shown only on the maintainer's own copy (localhost or a file).
+- Edit mode: a to-check question that is due now gets the accent ring again, and the browser tab title starts with "●". The line that set it had ended up inside a comment, so a live question looked the same as an idle panel.
+- Edit mode on phones: the "Jump to the track playing now" bar sits right under the one-line bar instead of a card's height down the screen; the six tabs fit on one row ("ACAね in chat" is shortened to "ACAね" there); the to-check panel spans the width above the tabs and stays folded to its header line until opened or a question is due.
+- Observer page 5.3.15 (local): the controls (① start, ②, stop, mode, other tools) sit right under the status box at the top, and the YAMNet panel stays folded until monitoring starts (the start button had been below a screen of empty charts). A failed schedule load is shown in the status box with a Reload button (the box kept saying "Loading…"). In "Other tools", "Restore the old schedule on the site" and "Clear the fingerprint library" are in their own warning group, with what the site shows now next to the first; clearing first downloads a copy of the library.
+
 ## v64
 - Edit mode no longer lists new channel uploads ("New videos awaiting confirmation"). Most uploads (goods ads, Throwback Shorts) never air, and whether one does is only known once the radio plays it. The weekly refresh still records them in `new_videos.json`; the observer page uses that file to name candidates when it hears a new video.
 - `fetch_durations.py`: the closing summary rounds the total to whole seconds. Hand-calibrated durations with decimals had made it stop with `ValueError: Unknown format code 'd' for object of type 'float'`, so the 12-07 weekly refresh failed and committed nothing.

@@ -150,3 +150,12 @@ body.navtop #chk{bottom:12px}
 #pinv{margin:-8px auto 6px;width:min(100%,calc(30vh*16/9));font-size:.88em;text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:760px){#pin.hasp{flex-wrap:wrap}#pin.hasp #pinv{flex-basis:100%;width:auto}}
 #watch .wviewers{align-self:center;margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* v65 */
+#songres li .when{font-size:1.05rem;margin-bottom:2px}#songres li .when b{color:var(--acc)}#songres li .when .num{color:var(--text)}
+@media(max-width:759px){
+  .fixbar{top:calc(var(--navt,0px) + var(--mb-h,0px))}   /* the card is not pinned on phones: sit below the one-line bar, not a card's height down */
+  body.edit nav button{flex:1 1 0;min-width:0;padding:6px 4px;font-size:.8rem}body.edit nav .nl{display:none}   /* six tabs fit on one row */
+  #chk{left:8px;right:8px;max-width:none;bottom:64px;max-height:45vh}body.navtop #chk{bottom:8px}
+  #chk:not(.open):not(.act) .chk-file{display:none}   /* folded to its header line until opened or a question is live */
+}
