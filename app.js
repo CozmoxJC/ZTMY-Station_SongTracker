@@ -246,8 +246,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v70";
-const BUILD = "70";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v71";
+const BUILD = "71";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -480,11 +480,15 @@ function renderStick() {
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
   st.classList.toggle("paused", !!PAUSE); document.body.classList.toggle("offair", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
-  if (PAUSE) { st.hidden = false; const fp = pausedNow(), key = fp ? fp.key : "1";
+  if (PAUSE) { st.classList.remove("bigring"); const rp = $("stk-ring"); if (rp) { rp.hidden = true; rp.innerHTML = ""; }
+    st.hidden = false; const fp = pausedNow(), key = fp ? fp.key : "1";
     if ($("stk-card").dataset.p !== key) { $("stk-card").dataset.p = key; $("stk-card").innerHTML = fp ? fp.html : `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
     if (mb0) mb0.innerHTML = ""; document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px"); return; }
   delete $("stk-card").dataset.p;
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
+  // (v71) Wide cards without a pinned player: the ring gets a column of its own, as tall as the card (it was the height of the title
+  // only, beside empty space); phones (v70) show no ring; a collapsed card none either
+  const big = !min && st.clientWidth >= 720 && !$("pin").classList.contains("hasp"); st.classList.toggle("bigring", big); st.classList.toggle("min", min);
   const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
   // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
   const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
@@ -499,9 +503,10 @@ function renderStick() {
     ? `${vw}<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
     : `${vw}<div class="cardrow"><div class="cardtxt"><div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(v.group) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
     <div class="trk">${trk}</div>
-    <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${ringSvg(L, ringCenter(L, sg, left))}</div>
+    <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${big ? "" : ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
     ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${hms(L.within)} / ${hms(v.duration)}<span class="lpos">　${T("（一輪 {L}，輪內位置 {p}）", { L: hms(TOTAL), p: hms(pos(qms)) })}</span></div>${loopCap()}`;   // (v66) loop length and position for everyone
+  const rgb = $("stk-ring"); if (rgb) { rgb.hidden = !big; rgb.innerHTML = big ? ringSvg(L, ringCenter(L, sg, left)) : ""; }
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
   const mb = $("minibar");   // phones: the one-line bar shown while the card is scrolled out of view
@@ -1172,7 +1177,8 @@ async function loadViewers() {
 function viewersTick() { if (watchOpen && Date.now() - VIEW.fetched > 60000) loadViewers(); else if (watchOpen) showViewers(); }
 function showViewers() {
   for (const el of document.querySelectorAll(".wviewers")) {   // the bar above the player, or (v62: only) under a pinned player
-    if (!watchOpen || VIEW.n == null || (playerPinned && el.id !== "pinv")) { el.textContent = ""; continue; }
+    if (!watchOpen || VIEW.n == null || (playerPinned && el.id !== "pinv" && el.id !== "stk-vw")) { el.textContent = ""; continue; }
+    if (el.id === "stk-vw") { el.textContent = "👁 " + VIEW.n.toLocaleString(LOCALE); continue; }   // (v71) phones: on the collapsed card's second line
     const age = Date.now() - VIEW.at, ago = age > 5 * 60e3 ? T("（{t} 前）", { t: cdn(age) }) : "";
     el.textContent = T("👁 {n} 人正在觀看", { n: VIEW.n.toLocaleString(LOCALE) }) + (VIEW.paused ? T("（人數暫停更新）") : ago);
     el.title = T("YouTube 回報的同時觀看人數，約每分鐘更新（當天 API 額度用得多時改為每 2 分鐘，快用完時暫停，留給聊天室翻譯）。"); }
@@ -1225,6 +1231,28 @@ function applyTheme() {
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
 let autoPinned = false;   // true when "Edit data" pinned the player itself (undone when leaving that tab)
 let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below", watchMode = "nc", watchMenu = false, watchInfo = false;   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
+// (v71) Phones, player pinned, card collapsed: once the page is scrolled and #pin is stuck at the top, the player shrinks to the
+// right of the card (about 45% wide) so the list gets about twice the room; back to full size at the top of the page.
+// Only CSS widths change, so the video keeps playing. #pinsent marks where #pin starts in the page.
+// The page does not move when it shrinks or grows: #pin keeps the room it takes in the page (a bottom margin makes up what it
+// lost); otherwise the browser's scroll anchoring moved the page up by the difference, #pin was back at its start, grew again,
+// and the page jumped back towards the top. Scrolling reads no layout (it stuttered on phones): where #pin starts is measured
+// when the page changes (resize, the player, the card) and kept; a scroll only compares scrollY with it, once a frame. It
+// shrinks 40 px past that point and grows again only back at it, so it cannot flip back and forth at the edge.
+let shrinkY = null, shrinkRaf = 0;
+function shrinkMeasure() { const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return; shrinkY = ps.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(pin).top) || 0); }
+function onShrinkScroll() { if (!shrinkRaf) shrinkRaf = requestAnimationFrame(() => { shrinkRaf = 0; updateShrink(true); }); }
+function updateShrink(fromScroll) {
+  const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return;
+  if (fromScroll !== true || shrinkY == null) shrinkMeasure();
+  const was = pin.classList.contains("shrunk"), can = innerWidth < 760 && pin.classList.contains("hasp") && localStorage.getItem("ztmy_stk_min") === "1";
+  const on = can && shrinkY != null && scrollY > shrinkY + (was ? 0 : 40);
+  if (was !== on) {
+    if (on) { const h0 = pin.offsetHeight; pin.classList.add("shrunk"); pin.dataset.h0 = h0; }
+    else { pin.classList.remove("shrunk"); delete pin.dataset.h0; }
+  } else if (fromScroll === true) return;
+  pin.style.marginBottom = on ? Math.max(0, (+pin.dataset.h0 || 0) - pin.offsetHeight) + "px" : "";
+}
 function renderWatch() {
   const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
@@ -1239,7 +1267,7 @@ function renderWatch() {
   let pv = $("pinv"); if (!pv) { pv = document.createElement("div"); pv.id = "pinv"; pv.className = "wviewers mute"; } if (pinned) $("wplayer").after(pv); else if (pv.parentNode) pv.remove();
   // When the player is pinned, the chat goes below the pinned card (otherwise it would open above it); moving it reloads the chat once
   const cdest = pinned ? x : w, ch = $("wchat"); if (ch.parentNode !== cdest) { if (pinned) x.insertBefore(ch, x.firstChild); else w.appendChild(ch); }
-  pin.classList.toggle("hasp", pinned); updateMini();
+  pin.classList.toggle("hasp", pinned); updateMini(); updateShrink();
   w.classList.toggle("side", chatOpen && chatSide); document.body.classList.toggle("wide", chatOpen && chatSide && watchOpen && !pinned);   // the page is only widened while the chat sits to the right of the player
    w.classList.toggle("noplayer", !(watchOpen && !pinned));
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
@@ -1337,13 +1365,16 @@ async function main() {
   const pin = document.createElement("div"); pin.id = "pin"; pin.append(st); document.querySelector("nav").before(pin);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
   const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
-  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px")).observe(pin);
+  const ps = document.createElement("div"); ps.id = "pinsent"; pin.before(ps); addEventListener("scroll", onShrinkScroll, { passive: true }); addEventListener("resize", () => updateShrink());
+  if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div class="nudge mute"><div id="stk-nx" class="mute"></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div>';
-  st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]"); if (!b) return;
-    if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); return; }
+  st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]");
+    if (!b && innerWidth < 760 && st.classList.contains("min") && !e.target.closest("a,details")) { localStorage.setItem("ztmy_stk_min", "0"); applyLang(); renderStick(); updateShrink(); return; }   // (v71) phones: tap the collapsed card to open it
+    if (!b) return;
+    if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); updateShrink(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work
       if (!ready()) return; const L = locate(now());
       const sg = syncSeg(L), d = Math.round(b.dataset.n === "sync-cur" ? sg.cur - L.within : sg.next - L.within);   // card already on the new song/video -> move back; card still on the previous one -> move forward

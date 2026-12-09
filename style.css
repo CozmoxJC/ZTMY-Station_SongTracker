@@ -220,3 +220,22 @@ body.navtop #owner .obar #trall{bottom:16px}
 /* v70: phones (card under 521px): no ring; the loop length and position on their own line under the song's time */
 .lscap{display:none;justify-content:space-between;gap:12px;font-size:.85rem;margin-top:2px}
 @container (max-width:520px){.ring{display:none}.lscap{display:flex}.lpos{display:none}}
+/* v71: wide cards without a pinned player: the ring in a column of its own, as tall as the card */
+#stick.bigring{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,24vw,280px);column-gap:28px}
+#stick.bigring[hidden]{display:none}
+#stick.bigring>*{grid-column:1}#stick.bigring>#stk-ring{grid-column:2;grid-row:1 / span 3;align-self:center}
+#stk-ring .ring{display:block;width:100%;height:auto}
+/* v71: the next line with room for a viewer count; phones: a collapsed card is two lines and opens when tapped */
+.nxrow{display:flex;gap:8px;align-items:baseline}.nxrow #stk-nx{flex:1;min-width:0}#stk-vw{display:none}
+@media(max-width:759px){
+  #stick.min{cursor:pointer;padding:8px 12px}#stick.min .finerow{display:none}#stick.min .nudge{margin-top:2px}
+  #stick.min #stk-card{display:flex;align-items:baseline;gap:6px;white-space:nowrap}#stick.min #stk-card b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #stick.min #stk-nx{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pin.hasp #stick.min #stk-vw{display:inline;flex:none;font-size:.82rem}#pin.hasp #stick.min~#pinv{display:none}
+  /* scrolled with the player pinned: the player at about 45% to the right of the card */
+  html:has(#pin.hasp),html:has(#pin.hasp) body{overflow-anchor:none}   /* no scroll anchoring while the player is pinned: #pin changes size as the page scrolls */
+  #pin.hasp.shrunk{display:flex;gap:8px;align-items:flex-start}#pin.shrunk #stick{flex:1;min-width:0;margin-bottom:8px}
+  #pin.shrunk #wplayer{flex:none;width:45%;margin:0 0 8px}
+  #pin.shrunk #stick.min #stk-card{flex-wrap:wrap;row-gap:0}#pin.shrunk #stick.min #stk-card b{flex:1 1 calc(100% - 2em)}
+  #pin.shrunk #stick.min .nxrow{flex-wrap:wrap;row-gap:0}
+}
