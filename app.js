@@ -236,6 +236,7 @@ let SYNC = null, syncDone = false;
 function showClk() {
   const r = SYNC, el = $("clk"); if (!el) return;
   if (!syncDone) { el.textContent = ""; return; }
+  const ck = $("stk-ck"); if (ck) ck.textContent = r ? "" : " · " + T("校時失敗");   // (v72, F24)
   el.textContent = r ? T(r.off <= 0 ? "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）" : "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）", { n: (Math.abs(r.off) / 1000).toFixed(1), e: Math.round(r.rtt / 2) }) : T("校時失敗，使用電腦時鐘");
 }
 async function doSync() {
@@ -246,8 +247,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v71";
-const BUILD = "71";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v72";
+const BUILD = "72";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -305,7 +306,9 @@ function tzSearchUi() {
   $("tzr").onclick = e => { const b = e.target.closest("[data-tz]"); if (!b) return; setTz(b.dataset.tz); $("tzq").value = ""; $("tzr").innerHTML = ""; };
 }
 // Tab bar at the bottom (default) or the top of the screen; --navt is how much the top of the page is covered by it
-const navPos = () => { try { return localStorage.getItem("ztmy_navpos") === "top" ? "top" : "bottom"; } catch (e) { return "bottom"; } };
+// (v72) Not chosen yet: the "obs" style on a computer puts it at the top, as a row of tabs (the bottom elsewhere)
+const navPos = () => { let v = null; try { v = localStorage.getItem("ztmy_navpos"); } catch (e) {} if (v === "top" || v === "bottom") return v;
+  return document.documentElement.dataset.look === "obs" && innerWidth >= 760 ? "top" : "bottom"; };
 function applyNavPos() {
   const top = navPos() === "top", n = document.querySelector("nav");
   document.body.classList.toggle("navtop", top);
@@ -335,10 +338,11 @@ const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^R
 // Background colour for the playing item in "All tracks". Kept in app.js so it still shows even if style.css was not updated.
 (function () {
   const st = document.createElement("style");
-  st.textContent = `#list > ul > li.playing{background:var(--hl3)!important;border-left:5px solid var(--acc);padding-left:10px;border-radius:6px}
+  // (v72) no side stripe on the playing video (design review F39), and the playing track takes the style's accent, not a fixed mint
+  st.textContent = `#list > ul > li.playing{background:var(--hl3)!important;padding-left:10px;border-radius:6px}
 #list > ul > li.playing > details > summary{font-weight:700}
-#list ol li.playing{background:#7fe0c8!important;color:#0e1224!important;font-weight:700;border-radius:6px;padding:2px 8px!important}
-#list ol li.playing *{color:#0e1224!important}`;
+#list ol li.playing{background:var(--acc)!important;color:var(--on-acc)!important;font-weight:700;border-radius:6px;padding:2px 8px!important}
+#list ol li.playing *{color:var(--on-acc)!important}`;
   document.head.appendChild(st);
 })();
 let EDIT = false;
@@ -380,7 +384,8 @@ const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.
 function renderNext() {
   if (PAUSE) { $("next").innerHTML = ""; return; }
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
-  if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
+  if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div>`;   // (v72, F7) below the list
+  if (!$("nextlist")) { const nl = document.createElement("div"); nl.id = "nextlist"; $("next").prepend(nl); }
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
   const board = isObs();   // (v69) the board of rows is the "obs" style's "Up next"
   const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL, board, LANG, HOUR12].join("|"), box = $("nextlist");
@@ -392,7 +397,8 @@ function renderNext() {
   const restHtml = rest.length ? `<li><b>${T("這支影片接下來的曲目")}</b><ul class="sub">${trs(rest, curStart)}</ul></li>` : "";
   const nx = [];
   // The video title is the heading; a single-track video shows its song name below it in normal weight
-  const head = w => `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}` + (w.tracks.length === 1 ? `<br><span class="tn">${nm(w.tracks[0])}</span>` : "");
+  // (v72, design review F3) a one-song video leads with the song in bold, its video title muted below; a video of several songs keeps its title
+  const head = w => w.tracks.length === 1 ? `<b>${nm(w.tracks[0])}</b><br><span class="tn">#${w.id} ${esc(w.title)}</span>${onlyTag(w)}` : `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}`;
   if (board) { box.innerHTML = boardHtml(L, v, rest, curStart, N); return; }
   for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>${head(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
   box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
@@ -434,27 +440,40 @@ function ringSvg(L, c) {
   }
   (c.marks || []).forEach(m => { const [x, y] = pt(m.f, rMark); out += `<path class="rg-s${m.next ? " nx" : ""}" d="M0 -4L4 4L-4 4Z" transform="translate(${n(x)} ${n(y)}) rotate(${(m.f * 360 + 180).toFixed(1)}) scale(${m.next ? 1.4 : 1})"></path>`; });
   // the song's name fits inside the ring: one line up to 6 characters, else two lines of up to 6 (longer names are cut)
-  const nmx = [...c.name], two = nmx.length > 6, l1 = two ? nmx.slice(0, Math.ceil(Math.min(nmx.length, 12) / 2)).join("") : c.name, l2 = two ? cut8(nmx.slice(l1.length).join(""), 6) : "", fs = two ? 13 : 16;
-  const ty = two ? [72, 87, 103] : [82, 0, 99];
-  let mid = `<text class="rg-name" x="80" y="${ty[0]}" font-size="${fs}" text-anchor="middle">${esc(l1)}</text>${two ? `<text class="rg-name" x="80" y="${ty[1]}" font-size="${fs}" text-anchor="middle">${esc(l2)}</text>` : ""}<text class="rg-sub${c.song ? " song" : ""}" x="80" y="${ty[2]}" text-anchor="middle">${esc(c.sub)}</text>`;
-  if (obs && c.label != null) { const ch = [...c.name], tw = ch.length > 7, a = tw ? ch.slice(0, 7).join("") : c.name, b = tw ? cut8(ch.slice(7).join(""), 7) : "";
-    mid = `<text class="rg-lab" x="80" y="${tw ? 61 : 67}" text-anchor="middle">${esc(c.label)}</text><text class="rg-name" x="80" y="${tw ? 79 : 87}" font-size="13" text-anchor="middle">${esc(a)}</text>`
-      + (tw ? `<text class="rg-name" x="80" y="94" font-size="13" text-anchor="middle">${esc(b)}</text>` : "") + `<text class="rg-sub obs${c.song ? " song" : ""}" x="80" y="${tw ? 113 : 108}" text-anchor="middle">${esc(c.sub)}</text>`; }
+  // (v72) The centre, both styles: a small label, the name on one or two lines, the time left. The name is fitted by width
+  // (a CJK character counts 1, a Latin letter about 0.6): one line if it fits, else broken at a space or between scripts,
+  // never inside a Latin word ("TAIDADA" stays whole, in a smaller size if needed); a line still too long ends in "…".
+  const inner = obs ? 7.6 : 6.6, lines = ringLines(c.name || "", inner), fsz = lines.fs, tw = lines.l.length > 1;
+  const mid = `<text class="rg-lab" x="80" y="${tw ? 61 : 67}" text-anchor="middle">${esc(c.label || "")}</text><text class="rg-name" x="80" y="${tw ? 79 : 87}" font-size="${fsz}" text-anchor="middle">${esc(lines.l[0])}</text>`
+    + (tw ? `<text class="rg-name" x="80" y="94" font-size="${fsz}" text-anchor="middle">${esc(lines.l[1])}</text>` : "") + `<text class="rg-sub obs${c.song ? " song" : ""}" x="80" y="${tw ? 113 : 108}" text-anchor="middle">${esc(c.sub)}</text>`;
   return `<svg class="ring" viewBox="-6 -6 172 172" role="img" aria-label="${esc(c.aria)}"><defs><filter id="rgLift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"></feDropShadow></filter></defs>${out}${mid}</svg>`;
+}
+const emW = ch => /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF\u3000-\u30FF]/.test(ch) ? 1 : /[A-Z0-9]/.test(ch) ? 0.66 : ch === " " ? 0.3 : 0.55;
+function ringLines(name, max) {   // -> { l: [one or two lines], fs: font size }
+  const ch = [...name], w = a => a.reduce((t, c) => t + emW(c), 0), clip = a => { let o = [], t = 0; for (const c of a) { if (t + emW(c) > max - 0.6) return o.join("") + "…"; o.push(c); t += emW(c); } return o.join(""); };
+  const W = w(ch); if (W <= max) return { l: [name], fs: 13 };
+  if (!/\s/.test(name) && !/[\u2E80-\u9FFF\u3000-\u30FF\uAC00-\uD7AF]/.test(name)) return { l: [W <= max * 1.4 ? name : clip(ch)], fs: Math.max(9, Math.floor(13 * Math.min(1, max / W))) };   // one Latin word: smaller, never broken
+  // a break point: a space (preferred), or between characters that are not both Latin letters/digits, not after an opening
+  // bracket and not before a closing bracket or punctuation
+  let best = -1, bd = Infinity, run = 0;
+  const spaced = /\s/.test(name);
+  for (let k = 1; k < ch.length; k++) { run += emW(ch[k - 1]); const a = ch[k - 1], b = ch[k];
+    const ok = spaced ? (a === " " || b === " ") : !(/[A-Za-z0-9]/.test(a) && /[A-Za-z0-9]/.test(b)) && !/[(（「『【\[]/.test(a) && !/[)）」』】\]、。，・!?！？ー]/.test(b);
+    if (ok && run <= max && Math.abs(run - W / 2) < bd) { bd = Math.abs(run - W / 2); best = k; } }
+  if (best < 0) return { l: [clip(ch)], fs: 13 };
+  const l1 = ch.slice(0, best).join("").trim(), r = [...ch.slice(best).join("").trim()];
+  return { l: [l1, w(r) <= max ? r.join("") : clip(r)], fs: 13 };
 }
 const cut8 = (s, n = 8) => (s = String(s || "")).length > n ? s.slice(0, n - 1) + "…" : s;
 function ringCenter(L, sg, left) {
   const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) }), tn = t => t.name && !RADIO.isSong(t) ? segLabel(t.name) : (t.song || t.name || ""), c0 = L.track ? tn(L.track) : L.v.tracks.length === 1 ? (tn(L.v.tracks[0]) || L.v.title) : "";   // (v67) the centre names the song playing
   if (selSong) { const offs = songOffs(selSong); if (offs.length) {
     const nx = offs.map(o => ({ o, t: nextAt(qms, o) })).sort((x, y) => x.t - y.t)[0], d = Math.max(0, Math.round((nx.t - qms) / 1000));
-    if (isObs()) return { song: true, label: T("你選的歌"), name: selSong, sub: hms(d), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
-      aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) };
-    return { song: true, name: c0, sub: T("{s} {d} 後", { s: cut8(selSong, 7), d: hms(d) }), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
+    return { song: true, label: T("你選的歌"), name: selSong, sub: hms(d), marks: offs.map(o => ({ f: o / TOTAL, next: o === nx.o })),
       aria: loopT + "。" + T("「{s}」有 {n} 個版本，下一個在 {d} 後", { s: selSong, n: offs.length, d: hms(d) }) }; } }
-  if (isObs()) {   // the next video is named by its first song when it opens with one (a title is too long for the centre)
+  {   // (v72) both styles name what plays next; the next video by its first song when it opens with one (a title is too long for the centre)
     const nv = D.videos[(L.i + 1) % D.videos.length], ft = nv.tracks.find((t, i) => !RADIO.isRest(nv, i)), fs = !sg.nextSong && ft && ft.name && RADIO.isSong(ft) && !ft.start;
     return { label: sg.nextSong || fs ? T("下一首") : T("下一支"), name: sg.nextSong ? sg.name : fs ? (ft.song || ft.name) : nv.title, sub: hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) }; }
-  return { name: c0, sub: (sg.nextSong ? T("下一首") : T("下一支")) + " " + hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) };
 }
 // (v66) "Glow", now (v69) "obs" style: "Up next" as a board of rows, one per track, to the second. (v69) Each video opens with a heading row
 // (its title, radio-only tag, start time) instead of a video column that was empty on every row but the first; the time
@@ -479,16 +498,19 @@ function renderStick() {
   const dl = $("stk-dl");   // the live delay in use and where it comes from; (v65) inside "Time off?", not on the card every visitor glances at
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
   if (!ready()) { st.hidden = true; return; }
-  st.classList.toggle("paused", !!PAUSE); document.body.classList.toggle("offair", !!PAUSE); const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
+  st.classList.toggle("paused", !!PAUSE); document.body.classList.toggle("offair", !!PAUSE);
+  // (v72) obs: the radio is still on air while the list is checked
+  const tp = document.querySelector(".top"); if (tp) { if (PAUSE) tp.dataset.pause = T("時刻表暫停"); else delete tp.dataset.pause; }
+  const mb0 = $("minibar"), ndg = st.querySelector(".nudge"); if (ndg) ndg.hidden = !!PAUSE;   // no syncing while paused
   if (PAUSE) { st.classList.remove("bigring"); const rp = $("stk-ring"); if (rp) { rp.hidden = true; rp.innerHTML = ""; }
     st.hidden = false; const fp = pausedNow(), key = fp ? fp.key : "1";
     if ($("stk-card").dataset.p !== key) { $("stk-card").dataset.p = key; $("stk-card").innerHTML = fp ? fp.html : `<div class="trk">${T("播放清單變動中，確認前不顯示正在播什麼。")}</div><div class="mute">${T("可以按上面的「收看電台」直接看直播。")}</div>`; }
     if (mb0) mb0.innerHTML = ""; document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px"); return; }
   delete $("stk-card").dataset.p;
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
-  // (v71) Wide cards without a pinned player: the ring gets a column of its own, as tall as the card (it was the height of the title
+  // (v71) Wide cards (v72: also beside a pinned player, from 560 px): the ring gets a column of its own, as tall as the card (it was the height of the title
   // only, beside empty space); phones (v70) show no ring; a collapsed card none either
-  const big = !min && st.clientWidth >= 720 && !$("pin").classList.contains("hasp"); st.classList.toggle("bigring", big); st.classList.toggle("min", min);
+  const big = !min && st.clientWidth >= ($("pin").classList.contains("hasp") ? 560 : 720); st.classList.toggle("bigring", big); st.classList.toggle("min", min);   // (v72) also beside a pinned player
   const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
   // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
   const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
@@ -506,7 +528,11 @@ function renderStick() {
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${big ? "" : ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
     ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${hms(L.within)} / ${hms(v.duration)}<span class="lpos">　${T("（一輪 {L}，輪內位置 {p}）", { L: hms(TOTAL), p: hms(pos(qms)) })}</span></div>${loopCap()}`;   // (v66) loop length and position for everyone
-  const rgb = $("stk-ring"); if (rgb) { rgb.hidden = !big; rgb.innerHTML = big ? ringSvg(L, ringCenter(L, sg, left)) : ""; }
+  // (v72, design review F29) screen readers hear the song when it changes (a polite live region, not every second)
+  const lv = $("live"); if (lv) lv.hidden = !isLive; const sy = $("stk-sync"); if (sy) sy.hidden = !isLive;   // (v72, F25)
+  const sr = $("srnow"), srT = isLive ? (L.track ? (L.track.name || "") : v.title) : ""; if (sr && sr.dataset.k !== srT) { sr.dataset.k = srT; sr.textContent = srT ? T("現在播放") + "：" + srT : ""; }
+  const tke = $("stk-trk"); if (tke) { const k = selSong && isLive ? selSong : ""; if (tke.dataset.k !== k) { tke.dataset.k = k; tke.hidden = !k; tke.innerHTML = k ? `🎯 ${esc(T("環上標示：{s}", { s: k }))} <button data-n="untrack" aria-label="${esc(T("取消標示"))}">✕</button>` : ""; } }   // (v72, F21)
+  const rgb = $("stk-ring"); if (rgb) { rgb.hidden = !big; rgb.innerHTML = big ? ringSvg(L, ringCenter(L, sg, left)) + `<div class="rg-leg mute">${esc(T("一圈＝整份清單 {L}；亮的一段＝現在這支，線＝現在", { L: hms(TOTAL) }))}</div>` : ""; }   // (v72, F20) a legend
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
   const mb = $("minibar");   // phones: the one-line bar shown while the card is scrolled out of view
@@ -536,7 +562,7 @@ function renderList() {
   if (PAUSE && !EDIT) { $("list").innerHTML = ""; return; }
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
   const vids = "<ul>" + D.videos.map(v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
-    return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)} ${v.group ? '<span class="tag">' + esc(v.group) + "</span>" : ""}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></summary>
+    return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)} ${v.group ? '<span class="tag grp">' + esc(v.group) + "</span>" : ""}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></summary>
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }).join("") + "</ul>";
@@ -636,7 +662,8 @@ function occHtml(occ) {
   const nowItems = items.filter(x => x.now), rest = items.filter(x => !x.now);
   const thisLoop = rest.filter(x => x.nx < loopEnd), nextLoop = rest.filter(x => x.nx >= loopEnd);
   const sep = t => `<li class="sep">${t}</li>`;
-  return "<ul>" + (nowItems.length ? nowItems.map(x => li(x.o, x.nx, true)).join("") : "")
+  const note = `<li class="loopnote mute">ⓘ ${esc(T("電台是同一份清單反覆播放，一輪 {L}；「輪內位置」是這首在一輪裡的位置。", { L: hms(TOTAL) }))}</li>`;   // (v72, design review F9)
+  return "<ul>" + note + (nowItems.length ? nowItems.map(x => li(x.o, x.nx, true)).join("") : "")
     + (thisLoop.length ? sep(T("本輪接下來（本輪還剩 {d}）", { d: hms(Math.round((loopEnd - qms) / 1000)) })) + thisLoop.map(x => li(x.o, x.nx, false)).join("") : "")
     + (nextLoop.length ? sep(T("下一輪（{t} 起）", { t: fmt(loopEnd) })) + nextLoop.map(x => li(x.o, x.nx, false)).join("") : "") + "</ul>";
 }
@@ -697,7 +724,7 @@ function renderCal() {
   dtUi("ct"); dtSet("ct", toInput(Date.parse(ANCHOR0.start), tz), true);
   $("cn").onclick = () => dtSet("ct", toInput(now(), tz), true);
   $("cs").onclick = () => { const v = dtGet("ct"); if (!v) return alert(T("請先選時間")); localStorage.setItem("ztmy_anchor", JSON.stringify({ video_id: +$("cv").value, start: new Date(parseInTZ(v, tz)).toISOString() })); init(); };
-  $("cr").onclick = () => { localStorage.removeItem("ztmy_anchor"); init(); };
+  $("cr").onclick = () => { if (!confirm(T("要清除你記錄的對時基準點、改回預設嗎？（無法復原）"))) return; localStorage.removeItem("ztmy_anchor"); init(); };   // (v72, design review F17)
 }
 function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started at ms"; the quick-record button passes idArg directly
   const id = idArg != null ? String(idArg) : $("ov").value; if (!id) return alert(T("請先選影片"));
@@ -1122,7 +1149,7 @@ async function renderOwner() {
   const since = RAW.list_since ? Date.parse(RAW.list_since) : -Infinity;
   if (showPlaying() && rows.some(m => Date.parse(m.published_at) < since)) { const need = loadPrevLists(); if (need) { need.then(() => { if (tab === "owner") renderOwner(); }); } }
   const oldId = v => v.old_id ?? v.id, newOf = new Map(RAW.videos.map(v => [v.old_id ?? v.id, v]));
-  const playLine = (v, s, label) => `<div class="oplay mute">♪ ${esc(T("當時播放"))}：${label}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`;
+  const playLine = (v, s, label) => `<div class="oplay mute">♪ ${esc(T("當時播放"))}${esc(T("："))}${label}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`;
   // a track only when its start is known (fuzzy: a later track with no start may be playing), else the video title
   const what = (v, s, L) => s && s.name && RADIO.isSong(s) && !L.fuzzy ? nm(s) : esc(v.title);
   const atOld = (P, ms) => { const L = RADIO.locate(P.R, ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track, cur = newOf.get(v.id);   // old ids -> today's ids
@@ -1153,9 +1180,10 @@ async function renderOwner() {
     const trHtml = tr && tr !== m.text ? `<details class="otr" ${trAll ? "open" : ""}><summary>🌐 ${esc(T("翻譯"))}</summary><p>${esc(tr)} <span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span></p></details>` : "";
     n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div>${av(m)}<div class="obody"><p class="oline"><span class="oname">${esc(m.author || "ACAね")}</span><span class="oja" lang="ja">${esc(m.text)}</span></p>${trHtml}${playing(ms)}</div></div>`; }).join("");
   box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${showPlaying() ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
-    (ownerCache.error ? `<p class="mute">${T("暫時讀不到ACAね 的發言，請稍後再試。")}</p>`
+    (ownerCache.error ? `<p class="mute">${T("暫時讀不到 ACAね 的發言。")} <button id="orl">${esc(T("重新載入"))}</button></p>`
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
       : `<div class="obar"><span class="mute">${esc(T("{n} 則，由舊到新", { n }))}</span><button id="trall">🌐 ${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}</button></div>${msgs}`);
+  const rl = $("orl"); if (rl) rl.onclick = () => { ownerCache = null; renderOwner(); };   // (v72) the error is no longer a dead end
   const ta = $("trall"); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); };
   if (ownerJump && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
@@ -1273,7 +1301,9 @@ function renderWatch() {
   const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
   // Closed: a single "Watch" button that opens a small menu (privacy mode, account mode, chat, links). Open: the player / chat controls.
   const chatBtns = chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button><button data-w="chatpos">${chatSide ? "↓ " + esc(T("聊天室放到下方")) : "→ " + esc(T("聊天室放到右邊"))}</button>` : "";
-  w.querySelector(".wbar").innerHTML = (watchOpen ? `<button data-w="close">✕ ${esc(T("關閉播放器"))}</button><button data-w="${playerPinned ? "unpin" : "pin"}">${playerPinned ? "📍 " + esc(T("取消固定")) : "📌 " + esc(T("固定在上方"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`)
+  // (v72, design review F5) the open player's buttons keep their names for screen readers and tooltips; on phones only the icons show, in one row
+  const wb = (k, icon, label) => `<button data-w="${k}" aria-label="${esc(label)}" title="${esc(label)}">${icon} <span class="wlab">${esc(label)}</span></button>`;
+  w.querySelector(".wbar").innerHTML = (watchOpen ? wb("close", "✕", T("關閉播放器")) + (playerPinned ? wb("unpin", "📍", T("取消固定")) : wb("pin", "📌", T("固定在上方"))) + (chatOpen ? "" : wb("chat-open", "💬", T("在這裡顯示聊天室")))
     : `<button data-w="menu" class="wmain" aria-expanded="${watchMenu}">▶ ${esc(T("收看電台"))} ${watchMenu ? "▴" : "▾"}</button>`) + chatBtns + (watchOpen ? '<span class="wviewers mute"></span>' : "");
   if (watchOpen) { if (Date.now() - VIEW.fetched > 60000) loadViewers(); else showViewers(); }
   w.classList.toggle("closed", !watchOpen);   // closed: the button and the privacy line sit side by side
@@ -1286,7 +1316,8 @@ function renderWatch() {
   if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
   // One line about privacy is always shown; ⓘ opens the details (what each mode means), so visitors can read them before choosing
-  w.querySelector(".wpriv").innerHTML = `${esc(T("按下按鈕才會載入 YouTube；本站看不到你的帳號或觀看資料。"))} <button class="ib" data-w="info" aria-expanded="${watchInfo}" aria-label="${esc(T("隱私說明"))}" title="${esc(T("隱私說明"))}">ⓘ</button>`;
+  w.classList.toggle("menuopen", !watchOpen && watchMenu);   // (v72) phones show the privacy line with the open menu (ⓘ always)
+  w.querySelector(".wpriv").innerHTML = `<span class="wptxt">${esc(T("按下按鈕才會載入 YouTube；本站看不到你的帳號或觀看資料。"))}</span> <button class="ib" data-w="info" aria-expanded="${watchInfo}" aria-label="${esc(T("隱私說明"))}" title="${esc(T("隱私說明"))}">ⓘ</button>`;
   const lines = [T("隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。"), T("帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。"), T("本站看不到你的帳號或觀看資料。"), T("聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。")];
   const nt = w.querySelector(".wnote"); nt.hidden = !watchInfo; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("") + (watchOpen || watchMenu ? "" : `<p class="wlinks">${link}</p>`);
 }
@@ -1333,19 +1364,21 @@ function applyLang() {
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ns = $("navpos"); if (ns) { const np = navPos(); ns.setAttribute("aria-label", T("分頁列位置")); ns.innerHTML = [["bottom", "底部"], ["top", "頂部"]].map(([v, k]) => `<option value="${v}" ${v === np ? "selected" : ""}>${T(k)}</option>`).join(""); }
   tzMenu(); if ($("tzq")) $("tzq").placeholder = T("輸入國家或城市，例如：日本、Paris");
-  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["obs", "觀測站（開發中）"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀")); ts.innerHTML = [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
+  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["obs", "觀測站"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
+  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀"));
+    ts.innerHTML = lookPref() === "obs" ? `<option selected>${esc(T("深色（這個風格只有深色）"))}</option>`   // (v72, F16)
+      : [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
     $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("時間對不上？");
     $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
     // Most visitors need nothing: the delay is taken off automatically. The buttons need someone who can hear the switch; fine-tune works without knowing the songs
-    $("stk-hint").innerHTML = `<p>${esc(T("網站已自動扣掉直播延遲（打開這裡的播放器會量實際延遲），大多數時候不用自己對時。只有用其他裝置收看、時間還是差好幾秒時，才需要下面的工具。"))}</p><p>${esc(T("認得目前播的歌：在電台換影片的瞬間，卡片已經顯示新的那支，就按「剛換到這支」；卡片還停在上一支，就按「剛換到下一支」。多首歌的影片換歌時也能用。"))}</p><p>${esc(T("不熟歌單：用「微調」，＋讓卡片快一點、−讓卡片慢一點，調到和畫面一致為止。"))}</p>`;
+    $("stk-hint").innerHTML = `<p>${esc(T("網站已自動扣掉直播延遲（打開這裡的播放器會量實際延遲），大多數時候不用自己對時。只有用其他裝置收看、時間還是差好幾秒時，才需要下面的工具。"))}</p><p>${esc(T("認得目前播的歌：在電台換歌（或換影片）的瞬間，卡片已經顯示新的那首，就按「剛換到這首／這支」；卡片還停在上一首，就按「剛換到下一首／下一支」。"))}</p><p>${esc(T("不熟歌單：用「微調」，＋讓卡片快一點、−讓卡片慢一點，調到和畫面一致為止。"))}</p>`;
   }
   // Header buttons and the labels inside the settings panel (elements with data-i18n hold their original Chinese text as the key).
   // Not data-k: that is the track index on the buttons of "Edit data" and the rows of "All tracks", which this used to overwrite.
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
-  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("時區/語言"), T("時區、語言、外觀、時間格式"));
+  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("設定"), T("時區、語言、外觀、時間格式"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
   showClk();
@@ -1365,15 +1398,17 @@ async function main() {
   const pin = document.createElement("div"); pin.id = "pin"; pin.append(st); document.querySelector("nav").before(pin);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
   const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
+  const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);
   const ps = document.createElement("div"); ps.id = "pinsent"; pin.before(ps); addEventListener("scroll", onShrinkScroll, { passive: true }); addEventListener("resize", () => updateShrink());
   if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]");
     if (!b && innerWidth < 760 && st.classList.contains("min") && !e.target.closest("a,details")) { localStorage.setItem("ztmy_stk_min", "0"); applyLang(); renderStick(); updateShrink(); return; }   // (v71) phones: tap the collapsed card to open it
     if (!b) return;
+    if (b.dataset.n === "untrack") { selSong = null; if ($("q")) updateSongs(); renderStick(); return; }   // (v72, F21)
     if (b.dataset.n === "min") { localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); updateShrink(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work
       if (!ready()) return; const L = locate(now());
@@ -1409,16 +1444,22 @@ async function main() {
   // and "to the bottom" (above it), shown while more than a screen is left below
   const bt = document.createElement("button"); bt.id = "tobottom"; bt.hidden = true; bt.textContent = "↓"; document.body.appendChild(bt);
   bt.onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
-  const floatBtns = () => { tp.hidden = window.scrollY < 400; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title);
-    bt.hidden = window.scrollY + innerHeight > document.documentElement.scrollHeight - 400; bt.title = T("到最底部"); bt.setAttribute("aria-label", bt.title); };
+  const floatBtns = () => { tp.hidden = window.scrollY < innerHeight;   // (v72, F19) tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title);
+    bt.hidden = tab !== "owner" || window.scrollY + innerHeight > document.documentElement.scrollHeight - 400; bt.title = T("到最底部"); bt.setAttribute("aria-label", bt.title); };
   addEventListener("scroll", floatBtns, { passive: true }); addEventListener("resize", floatBtns); setTimeout(floatBtns, 1000);
+  // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
+  addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (e.key === "Escape") { for (const [b, x] of [["sbtn", "sbox"], ["qbtn", "qbox"]]) if ($(x) && !$(x).hidden) $(b).click(); if (typing) t.blur(); return; }
+    if (typing) return;
+    if (e.key === "/") { e.preventDefault(); const nb = document.querySelector('nav button[data-t="songs"]'); if (nb && tab !== "songs") nb.click(); setTimeout(() => { const q = $("q"); if (q) q.focus(); }, 0); return; }
+    const k = "1234".indexOf(e.key); if (k >= 0) { const nb = document.querySelector(`nav button[data-t="${["next", "list", "songs", "owner"][k]}"]`); if (nb) nb.click(); } });
   tzSearchUi();
   // Settings panel (⚙ button): each select on its own labelled row; the clock-sync status stays at the bottom
   const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
   const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
-  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; // (v69) open to every visitor; "obs" is marked "in development" until it is finished
-  ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
+  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; // (v69) open to every visitor; (v72) "obs" is no longer marked "in development"
+  ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); applyNavPos(); applyLang(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
   const nsel = srow("分頁列位置", document.createElement("select")); nsel.id = "navpos";
@@ -1440,7 +1481,7 @@ async function main() {
   $("live").onclick = () => { isLive = true; $("live").classList.add("on"); dtSet("dt", toInput(now(), tz), true); tick(); render(); };
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
     tab = b.dataset.t; if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }   // leaving "Edit data": unpin only what "Edit data" pinned by itself; a pin chosen with 📌 stays
-    document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+    document.querySelectorAll("nav button").forEach(x => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });   // (v72, F29)
     ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); if (tab === "owner") ownerJump = true; render();
     // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
     const cs = getComputedStyle(document.documentElement), sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });

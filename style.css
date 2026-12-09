@@ -20,10 +20,10 @@ details summary{cursor:pointer}details ol{margin:.4rem 0 .2rem;padding-left:1.4r
 .song{display:inline-block;margin:3px 4px 3px 0;cursor:pointer}
 .fix input[type=text]{width:8.5em}.fix .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}
 footer{max-width:860px;margin:0 auto;padding:8px 16px 40px;font-size:.8rem;line-height:1.7}
-#list > ul > li.playing{background:var(--hl);border-left:3px solid var(--acc);padding-left:10px;border-radius:6px}
+#list > ul > li.playing{background:var(--hl);padding-left:10px;border-radius:6px}
 #list ol li.playing{background:var(--hl2);color:var(--text);border-radius:6px;padding:0 6px!important}
 .nowtag{color:var(--acc);font-weight:700;font-size:.85rem}
-.only{color:var(--only);border:1px solid var(--only);border-radius:4px;padding:0 5px;font-size:.72rem;margin-left:4px;white-space:nowrap;vertical-align:middle}
+.only{color:var(--only);border:1px solid var(--only);border-radius:4px;padding:0 5px;font-size:12px;margin-left:4px;white-space:nowrap;vertical-align:middle}
 ul.sub{margin:4px 0 6px 10px;padding-left:12px;border-left:2px solid var(--line)}
 ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 #fix .vb.playing{background:var(--hl);border-color:var(--acc)}
@@ -89,7 +89,7 @@ li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px s
 .tipbtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:6px}.tipbtns button{padding:3px 12px}
 #stick .syncrow{align-items:center}#stick .nudge .syncrow button.help{background:none;border:0;color:var(--acc);font-weight:400;padding:6px 4px}#stick .nudge .syncrow button.help:hover{text-decoration:underline}
 #stk-nx{margin:4px 0 0;font-size:.82rem;overflow-wrap:anywhere}
-#stk-hint.hint{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--acc);font-size:.85rem;color:var(--text)}#stk-hint p{margin:2px 0}#stk-hint[hidden]{display:none}
+#stk-hint.hint{margin:6px 0 0;padding:6px 10px;border:1px solid var(--line);border-radius:6px;font-size:.85rem;color:var(--text)}#stk-hint p{margin:2px 0}#stk-hint[hidden]{display:none}
 .finerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 #stk-sync summary{font-size:.85rem;color:var(--acc);cursor:pointer}#stk-sync[open]{flex-basis:100%}#stk-sync[open] summary{margin-bottom:4px}#stk-sync .syncrow{margin:6px 0}#stk-sync .fine button{padding:2px 8px;margin:0 3px 0 0}#stk-sync #stk-hint{margin-top:0}
 #next .tn{color:var(--mute)}
@@ -179,7 +179,7 @@ body.navtop #chk{bottom:12px}
 :root[data-look=obs] .top::before{content:"ON AIR";display:block;margin-bottom:4px;padding-left:16px;font:600 .72rem/1.6 "M PLUS 1 Code",ui-monospace,monospace;letter-spacing:.1em;color:var(--onair);background:radial-gradient(circle at 4.5px 50%,var(--onair) 4px,transparent 4.6px) no-repeat}
 :root[data-look=obs] .top::before{white-space:nowrap;align-self:center}
 @media(max-width:759px){:root[data-look=obs] .top::before{content:"";width:9px;height:18px;padding:0;margin:0}}
-:root[data-look=obs] body.offair .top::before{content:"OFF AIR";color:var(--mute);background-image:radial-gradient(circle at 4.5px 50%,var(--mute) 4px,transparent 4.6px)}
+:root[data-look=obs] body.offair .top[data-pause]::before{content:"ON AIR · " attr(data-pause);color:var(--warn)}   /* v72: the stream is still on; only the schedule is paused (F14) */
 :root[data-look=obs] .board{background:transparent;border:0;border-radius:0}
 :root[data-look=obs] .board .bh{background:transparent;padding-left:0;padding-right:0;border-bottom:1px solid var(--line)}
 :root[data-look=obs] .board .br{border-top:1px solid #1d2030;padding-left:0;padding-right:0}
@@ -239,3 +239,74 @@ body.navtop #owner .obar #trall{bottom:16px}
   #pin.shrunk #stick.min #stk-card{flex-wrap:wrap;row-gap:0}#pin.shrunk #stick.min #stk-card b{flex:1 1 calc(100% - 2em)}
   #pin.shrunk #stick.min .nxrow{flex-wrap:wrap;row-gap:0}
 }
+/* v72: the "obs" style on the other tabs (the observation-station mockups): no side stripe on the playing video, ids and
+   times in the mono face, the picked song as a heavy title, the next-time in amber mono, the ACAね name as an amber pill,
+   and on computers the tab bar as a row of tabs at the top (unless the visitor chose a position) */
+:root[data-look=obs] #list > ul > li.playing{border-left:0;border-radius:4px}
+:root[data-look=obs] #list summary{font-weight:700}
+:root[data-look=obs] #list summary .tag{font-family:"M PLUS 1 Code",ui-monospace,monospace;font-weight:400;color:var(--mute)}
+:root[data-look=obs] #list > ul > li.playing summary .tag{color:var(--acc)}
+:root[data-look=obs] #list ol li.playing{border-radius:4px}
+:root[data-look=obs] .picked h3{font-family:"Zen Kaku Gothic New",system-ui,sans-serif;font-weight:900;font-size:1.6rem;letter-spacing:.01em}
+:root[data-look=obs] #songres li .when b{font-family:"M PLUS 1 Code",ui-monospace,monospace;font-weight:600}
+:root[data-look=obs] li.sep{border-top-width:1px;font-family:"M PLUS 1 Code",ui-monospace,monospace;font-weight:600;font-size:.8rem;letter-spacing:.04em}
+:root[data-look=obs] li.nowitem{background:var(--hl);border-radius:4px;padding:8px 10px}
+:root[data-look=obs] .oname{background:var(--acc);color:var(--on-acc)}
+:root[data-look=obs] .oday{font-family:"M PLUS 1 Code",ui-monospace,monospace;color:var(--mute)}
+@media(min-width:760px){
+  :root[data-look=obs] body.navtop nav{justify-content:flex-start;gap:4px;padding-top:0;padding-bottom:0;border-bottom:1px solid var(--line);padding-left:max(8px,calc((100vw - 1040px) / 2 + 16px));padding-right:max(8px,calc((100vw - 1040px) / 2 + 16px))}
+  :root[data-look=obs] body.navtop nav button{flex:0 0 auto;height:46px;padding:0 18px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--mute)}
+  :root[data-look=obs] body.navtop nav button.on{background:transparent;color:var(--text);border-bottom-color:var(--acc);font-weight:700}
+  :root[data-look=obs] body.navtop nav button:hover{color:var(--text)}
+}
+/* v72: smaller text on phones: All tracks 14 px (16 px rows were hard to scan), labels 12 px, other text 15 px; the "obs"
+   style's bold video rows are normal weight there */
+@media(max-width:759px){
+  body{font-size:15px}
+  #list summary{font-size:14px;line-height:1.45}#list ol li{font-size:14px;line-height:1.5}
+  #list summary .tag,#list summary .only,#list summary .nowtag{font-size:12px}
+  :root[data-look=obs] #list summary{font-weight:400}
+}
+/* v72 (design review 12-10): F1 on computers a picked song's times land below the pinned card, not under it; F2 long video
+   titles no longer widen the edit-mode selects (and the page) past the screen; F13 the floating "show all translations"
+   button no longer covers the footer links */
+@media(min-width:760px){#songres{scroll-margin-top:calc(var(--navt,0px) + var(--stick-h,0px) + 8px)}}
+#cal select,#fix select{max-width:100%;min-width:0}
+body:has(#owner:not([hidden])) footer{padding-bottom:64px}
+/* v72 (design review F15): in the "obs" style warnings (unknown tracks, a looked-up time, banners, the paused schedule)
+   take a red-orange of their own instead of the amber that also marks times, links and tabs; F-: the ring beside a
+   pinned player gets its own column too, at most 38% of the card */
+:root[data-look=obs]{--warn:#ff7a45}
+#pin.hasp #stick.bigring{grid-template-columns:minmax(0,1fr) min(260px,38%);column-gap:20px}
+@media(max-width:759px){:root[data-look=obs] body.offair .top[data-pause]::before{content:"";background-image:radial-gradient(circle at 4.5px 50%,var(--warn) 4px,transparent 4.6px)}}
+/* v72 third batch (design review): F5 phones: the open player's buttons as one row of icons and the privacy line only with
+   the open menu (ⓘ stays); F9 the loop note above the times; F12 on computers "show all translations" sits at the content
+   column's edge; F29 a hidden live region for screen readers */
+@media(max-width:759px){
+  #watch:not(.closed) .wbar .wlab{display:none}#watch:not(.closed) .wbar button{min-width:44px;min-height:44px;margin-right:0}
+  #watch:not(.menuopen) .wptxt{display:none}#watch:not(.closed) .wpriv{display:none}   /* with the player open: no privacy row at all (ⓘ is with the button when closed) */
+}
+.loopnote{list-style:none;margin:4px 0 8px -20px;padding:0 10px;font-size:.82rem}
+@media(min-width:760px){#owner .obar #trall{left:max(16px,calc((100vw - 1040px) / 2 + 16px))}body:has(#pin.hasp) #owner .obar #trall{left:max(16px,calc((100vw - 1280px) / 2 + 16px))}}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* v72 P3 batch (design review): F20 the ring's legend; F21 the followed song under the card; F23 the bottom tab bar as wide as
+   the content (1040 px); F26 the "obs" title next to its lamp, left; F30 44 px touch targets on phones; F37 the band button
+   in the card smaller; F38 the playlist name a plain label */
+.rg-leg{font-size:12px;text-align:center;margin-top:4px;line-height:1.4}
+#stk-trk{margin:6px 0 0;font-size:.85rem}#stk-trk[hidden]{display:none}#stk-trk button{padding:0 8px;margin-left:4px}
+@media(min-width:1200px){nav{padding-left:max(8px,calc((100vw - 1040px) / 2 + 16px));padding-right:max(8px,calc((100vw - 1040px) / 2 + 16px))}}
+:root[data-look=obs] .top{justify-content:flex-start}:root[data-look=obs] .top h1{margin-right:auto}
+@media(max-width:759px){
+  #stick .ib,.watch .ib{min-width:44px;min-height:44px}
+  #stick .nudge .fine button,#stk-min,#stk-0,#stk-trk button{min-height:44px;min-width:44px}
+  #stk-sync>summary{padding:11px 0}
+  nav button{min-height:44px}.tools button{min-height:44px;min-width:44px}
+}
+#stk-band button{font-size:.85rem;padding:4px 10px}
+#list summary .grp{color:var(--mute)}
+/* v72 last P3 items: F8 the text column of a big-ring card centred vertically (the empty space was all at the bottom);
+   F22 the loop dividers in Find a song no longer stick out 20 px to the left (they showed beside the pinned card);
+   F36 on computers the "Edit data" track rows line up in columns (name, start, buttons) */
+#stick.bigring{grid-template-rows:1fr repeat(4,auto) 1fr}#stick.bigring>#stk-card{grid-row:2}#stick.bigring>#stk-band{grid-row:3}#stick.bigring>#stk-trk{grid-row:4}#stick.bigring>.nudge{grid-row:5}#stick.bigring>#stk-ring{grid-row:1 / -1}
+li.sep,.loopnote{margin-left:0}
+@media(min-width:760px){#fix .row.tr:has(input){display:grid;grid-template-columns:minmax(12em,1fr) 7.5em repeat(7,auto);align-items:center;justify-content:start;gap:4px 6px}#fix .row.tr>span:first-child{min-width:0!important}#fix .row.tr input{width:100%;box-sizing:border-box}}

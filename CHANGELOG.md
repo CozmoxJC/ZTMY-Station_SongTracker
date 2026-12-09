@@ -3,6 +3,33 @@
 > Entries for v1–v17 and v21–v28 were reconstructed after the fact, so version numbers and details are approximate. From now on, read this together with the Git commit history.
 > Format: what changed / why.
 
+## v72
+- The second style is finished: "觀測站" (Observation station) no longer says "（開發中）" (in development) in the settings.
+- The "obs" style (觀測站, in development) on the other tabs. All tracks: the playing video has an amber tint without the side stripe, ids in the mono face, titles bold. Find a song: the picked song as a heavy title, "… to go" in amber mono, the playing version on an amber tint, the loop dividers in mono. ACAね in chat: the name in an amber pill, the day dividers in mono.
+- Computers with the "obs" style: the tab bar sits at the top as a row of tabs (the current one underlined in amber), unless the visitor chose a position in the settings; the classic style keeps the bar at the bottom.
+- Phones (both styles): smaller text. All tracks: 14 px rows (16 px before), labels such as "radio only" and the playlist name 12 px, and no bold video rows in the "obs" style; other text 15 px (16 px). Titles keep their size.
+- Design review of 2026-12-10 (27/40; the full list is in the plan doc), first batch:
+  - Find a song on computers: a picked song's times land below the pinned card; the first "… to go" was hidden under it (F1).
+  - Edit mode, "Calibrate" / "Edit data": long video titles no longer stretch the selects and the page past the screen; on phones the tab bar had ended up off-screen (F2).
+  - "Time off?": the help text names the buttons as they read ("Just switched to this song / one", "… the next song / the next"); it said "video" while the buttons said "song" (F4).
+  - The settings button reads "⚙ 設定" (Settings); "時區/語言" hid that the style, theme, time format and tab position are in there too (F10).
+  - ACAね in chat: when the messages cannot be loaded there is a "Reload" button (F11), and the floating "Show all translations" no longer covers the footer links (F13).
+  - All tracks: no side stripe on the playing video (F39), and the playing track takes the style's accent (it was always mint, also in the "obs" style).
+- Second batch: the "obs" style's sign stays "ON AIR" while the list is being checked, with "· 時刻表暫停" (schedule paused) after it; it said "OFF AIR", which read as if the stream had stopped (F14). Warnings in the "obs" style (unknown tracks, a looked-up time, banners, the paused schedule) take a red-orange (#ff7a45) of their own; they were the same amber as times, links and tabs (F15).
+- Computers with the player pinned beside the card: the ring has its own column there too (up to 260 px, at most 38% of the card; it was about 130 px beside the title).
+- Third batch (the rest of the P2 items, and the observer's):
+  - Up next (classic): a one-song video leads with the song in bold and its video title muted below; the full YouTube title had been the bold line (F3).
+  - Phones: with the player open, its buttons are one row of icons (the names stay for screen readers and tooltips), and the privacy line shows with the open "Watch" menu, ⓘ always (F5).
+  - Find a song: one line above the times says what the loop is ("the radio plays the same list over and over; one loop is 12:02:35") and what "position in the loop" means (F9).
+  - Computers: "Show all translations" sits at the content column's edge instead of the window's (F12).
+  - Edit mode, "Calibrate": "Restore default" asks first, since it cannot be undone (F17).
+  - Screen readers: the current tab is marked (aria-current), and the song is announced when it changes (F29).
+  - Not changed: the loop length and position stay on the phone card and in the find-a-song results for everyone (F6, part of F9), as decided for v66 and v70.
+- Observer page 5.3.16: "Reset OBSERVER_TOKEN" asks first, and Cancel keeps the token (it removed it before asking, F18); a load error shows once, in a red box instead of the green "now" box (F31); on phones the page no longer gets wider than the screen (F32); the page has a title with its version (F33); "Stop" works only once monitoring has started (F34); the token reset moved into the "affects the site or cannot be undone" group (F35); "Start over" in the drill is readable (F42).
+- The ring's centre names what plays next in both styles ("下一首", the name, the time left); the classic style had repeated the song already shown beside it (F20). Names are fitted by width: one line when they fit, otherwise broken at a space or between scripts and never inside a Latin word ("TAIDADA" had been cut into "TAID / ADA"), with "…" when a line is still too long. A one-line legend sits under the big ring.
+- Fourth batch (P3): "Show next N videos" moved below the list (F7); with the "obs" style the theme setting reads "Dark (this style is dark only)" (F16); ↓ shows only on ACAね in chat and ↑ after one screen of scrolling (F19); a song picked in Find a song shows under the card as "Marked on the ring: …" with ✕, from any tab (F21); the bottom tab bar is as wide as the 1040 px content on computers (F23); a failed clock check shows beside "Time off?" (F24); while a time is looked up, the look-up box's "Live" button and the sync tools are hidden (the card's "Back to live" remains, F25); the "obs" title sits left next to its lamp (F26); English: "Messages: n" and the colon after "Playing then" come from the translations (F27); keys: "/" Find a song, 1–4 the tabs, Esc closes the settings and look-up panels (F28); phone touch targets of at least 44 px for ⓘ, the fine-tune buttons, "Time off?", "Collapse" and the tabs (F30); the band button in the card is smaller (F37); the playlist name in All tracks is grey, not link-coloured (F38); the "Time off?" help box has a thin frame instead of a side stripe (F40); the "radio only" tag is 12 px (F41).
+- Last design-review items: the text of a big-ring card is centred vertically beside the ring (the empty space had all been at the bottom, F8); the loop dividers in Find a song no longer stick out to the left of the pinned card (F22); on computers the "Edit data" track rows line up in columns (F36); the observer page's ring legend is 12 px (F41).
+
 ## v71
 - Wide cards (720 px and up, no player pinned beside the card): the ring has a column of its own, as tall as the card (about 220–280 px; it was 200 px, as tall as the title, beside empty space), so its centre text is larger too.
 - Phones, collapsed card: two lines. The first has the song and its time; the second has the next song, plus the viewer count (just the number) while the player is pinned, so the line under the player goes. "Time off?" and "Expand" are hidden on a collapsed card; tapping the card opens it.
