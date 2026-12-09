@@ -1444,8 +1444,10 @@ async function main() {
   // and "to the bottom" (above it), shown while more than a screen is left below
   const bt = document.createElement("button"); bt.id = "tobottom"; bt.hidden = true; bt.textContent = "↓"; document.body.appendChild(bt);
   bt.onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
-  const floatBtns = () => { tp.hidden = window.scrollY < innerHeight;   // (v72, F19) tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title);
-    bt.hidden = tab !== "owner" || window.scrollY + innerHeight > document.documentElement.scrollHeight - 400; bt.title = T("到最底部"); bt.setAttribute("aria-label", bt.title); };
+  // (v72, F19) ↑ after one screen of scrolling
+  const floatBtns = () => { tp.hidden = window.scrollY < innerHeight; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title);
+    // ↓ on every tab (the maintainer's choice, 12-10)
+    bt.hidden = window.scrollY + innerHeight > document.documentElement.scrollHeight - 400; bt.title = T("到最底部"); bt.setAttribute("aria-label", bt.title); };
   addEventListener("scroll", floatBtns, { passive: true }); addEventListener("resize", floatBtns); setTimeout(floatBtns, 1000);
   // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
   addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
