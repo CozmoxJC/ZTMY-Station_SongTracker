@@ -246,8 +246,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v69";
-const BUILD = "69";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v70";
+const BUILD = "70";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -406,6 +406,9 @@ function songOffs(name) {
   const k = name + "|" + TOTAL; if (ringOcc.k === k) return ringOcc.offs;
   const occ = songIndex().get(name) || []; ringOcc = { k, offs: occ.map(o => o.v.off + (o.t.start ?? 0)) }; return ringOcc.offs;
 }
+// (v70) Phones (card under 521px): no ring (it squeezed the card's text to half its width and its centre text could not be
+// read); the loop length and the position in it go on a line of their own under the song's time instead.
+function loopCap() { return `<div class="lscap num mute"><span>${T("一輪 {L}", { L: hms(TOTAL) })}</span><span>${T("輪內 {p}", { p: hms(pos(qms)) })}</span></div>`; }
 function ringSvg(L, c) {
   const obs = isObs(), TAU = Math.PI * 2, C = 80, p = pos(qms) / TOTAL, n = x => x.toFixed(2);
   const pt = (f, r, dx = 0, dy = 0) => { const a = f * TAU - Math.PI / 2; return [C + dx + r * Math.cos(a), C + dy + r * Math.sin(a)]; };
@@ -498,7 +501,7 @@ function renderStick() {
     <div class="trk">${trk}</div>
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
-    ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${T("{a} / {b}　（一輪 {L}，輪內位置 {p}）", { a: hms(L.within), b: hms(v.duration), L: hms(TOTAL), p: hms(pos(qms)) })}</div>`;   // (v66) loop length and position for everyone
+    ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${hms(L.within)} / ${hms(v.duration)}<span class="lpos">　${T("（一輪 {L}，輪內位置 {p}）", { L: hms(TOTAL), p: hms(pos(qms)) })}</span></div>${loopCap()}`;   // (v66) loop length and position for everyone
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
   const mb = $("minibar");   // phones: the one-line bar shown while the card is scrolled out of view

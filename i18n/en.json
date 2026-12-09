@@ -15,7 +15,6 @@
  "（或其後起點未記錄的片段）": "(or a later segment with no recorded start)",
  "（時長為估計值）": "(duration is an estimate)",
  "以你最近一次記錄（{t}，#{id}）為基準推算": "Based on your latest record ({t}, #{id})",
- "{a} / {b}　（一輪 {L}，輪內位置 {p}）": "{a} / {b}   (loop {L}, position in loop {p})",
  "校正": "Adjust",
  "秒": "s",
  "歸零": "Reset",
@@ -388,5 +387,8 @@
  "用「現在播放」卡片裡的 🎸 按鈕標開始和結束": "Mark the start and end with the 🎸 buttons in the “Now playing” card",
  "YouTube 回報的同時觀看人數，約每分鐘更新（當天 API 額度用得多時改為每 2 分鐘，快用完時暫停，留給聊天室翻譯）。": "Concurrent viewers as reported by YouTube, updated about every minute (every 2 minutes once much of the day's API quota is used, paused when it is nearly gone, to leave it for the chat translations).",
  "你選的歌": "Your pick",
- "觀測站（開發中）": "Observation station (in development)"
+ "觀測站（開發中）": "Observation station (in development)",
+ "（一輪 {L}，輪內位置 {p}）": "(loop {L}, position in loop {p})",
+ "一輪 {L}": "Loop {L}",
+ "輪內 {p}": "In loop {p}"
 }
