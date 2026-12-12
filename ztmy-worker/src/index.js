@@ -52,6 +52,7 @@ export default {
       run("pollChat", () => pollChat(env, event.scheduledTime + STREAM_S * 1000)),
       (async () => {
         await run("retryTranslations", () => retryTranslations(env));
+        await run("outbox", () => drainOutbox(env));
         await run("reminders", () => sendReminders(env));
         await run("observerWatch", () => observerWatch(env));
         await run("checkReminders", () => checkReminders(env));
@@ -436,26 +437,55 @@ const ownerMessage = (...a) => ({ content: "", embeds: [ownerEmbed(...a)], allow
 // Discord answers 403 / 404 when the bot was removed, lost its permissions or the channel was deleted: that subscription
 // is then dropped, so it is not retried every minute. Other errors (Discord down, rate limit) leave it in place.
 const GONE = e => e && (e.status === 403 || e.status === 404);
+// (v73) A run may make only about 50 requests on the free plan, and the chat, translation and reminders need some of
+// them: at most BROADCAST_BATCH posts go out at once, the rest wait in the outbox and drainOutbox() sends
+// OUTBOX_BATCH of them each minute. Targets: subscribed channels (servers and /follow DMs), then webhooks.
+const BROADCAST_BATCH = 20, OUTBOX_BATCH = 20;
 async function broadcast(env, msgId, text, tr, publishedAt, author, avatar) {
-  const { results } = await env.DB.prepare("SELECT channel_id, lang FROM subscriptions").all();
-  for (const s of results) {
+  const subs = (await env.DB.prepare("SELECT channel_id, lang FROM subscriptions ORDER BY created_at").all()).results;
+  const hooks = (await env.DB.prepare("SELECT id, lang FROM webhooks ORDER BY created_at").all()).results;
+  const targets = [...subs.map(x => ({ target: x.channel_id, lang: x.lang })), ...hooks.map(w => ({ target: "wh:" + w.id, lang: w.lang }))];
+  const now = targets.slice(0, BROADCAST_BATCH), later = targets.slice(BROADCAST_BATCH);
+  for (const x of later) await env.DB.prepare("INSERT OR IGNORE INTO outbox (msg_id, target, lang, created_at) VALUES (?, ?, ?, ?)").bind(msgId, x.target, x.lang, Date.now()).run();
+  for (const x of now) await postTo(env, x.target, x.lang, msgId, text, tr, publishedAt, author, avatar);
+}
+// One post to one target. Discord answers 403 / 404 when the bot was removed, lost its permissions, the channel was
+// deleted or the person no longer accepts DMs: that subscription is then dropped, so it is not retried every minute.
+// Other errors (Discord down, rate limit) leave it in place.
+async function postTo(env, target, lang, msgId, text, tr, publishedAt, author, avatar) {
+  const body = ownerMessage(text, tr, publishedAt, author, avatar, lang);
+  if (target.startsWith("wh:")) {
+    const w = await env.DB.prepare("SELECT url FROM webhooks WHERE id = ?").bind(target.slice(3)).first();
+    if (!w) return;
     try {
-      const p = await send(env, s.channel_id, ownerMessage(text, tr, publishedAt, author, avatar, s.lang));
-      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, s.channel_id, p.id, s.lang, Date.now()).run();
+      const p = await hookPost(w.url, body);
+      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, target, p.id, lang, Date.now()).run();
     } catch (e) {
-      if (GONE(e)) { await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(s.channel_id).run(); console.log("subscription removed:", s.channel_id, e.message); }
-      else console.error("post to", s.channel_id, "failed:", e.message);
+      if (e.status === 404 || e.status === 401) { await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(target.slice(3)).run(); console.log("webhook removed:", target, e.message); }   // deleted on their side
+      else console.error("webhook", target, "failed:", e.message);
     }
+    return;
   }
-  const hooks = (await env.DB.prepare("SELECT id, url, lang FROM webhooks").all()).results;
-  for (const w of hooks) {
-    try {
-      const p = await hookPost(w.url, ownerMessage(text, tr, publishedAt, author, avatar, w.lang));
-      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, "wh:" + w.id, p.id, w.lang, Date.now()).run();
-    } catch (e) {
-      if (e.status === 404 || e.status === 401) { await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(w.id).run(); console.log("webhook removed:", w.id, e.message); }   // deleted on their side
-      else console.error("webhook", w.id, "failed:", e.message);
-    }
+  try {
+    const p = await send(env, target, body);
+    await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, target, p.id, lang, Date.now()).run();
+  } catch (e) {
+    if (GONE(e)) { await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(target).run(); console.log("subscription removed:", target, e.message); }
+    else console.error("post to", target, "failed:", e.message);
+  }
+}
+// Every minute: the posts that did not fit in the first run, oldest first. A target that unsubscribed meanwhile is skipped.
+async function drainOutbox(env) {
+  const rows = (await env.DB.prepare("SELECT o.msg_id, o.target, o.lang, m.text, m.tr, m.published_at, m.author, m.avatar FROM outbox o JOIN owner_messages m ON m.id = o.msg_id ORDER BY o.created_at LIMIT ?").bind(OUTBOX_BATCH).all()).results;
+  if (!rows.length) return;
+  const av = await getState(env, "ownerAvatar") || "";
+  for (const x of rows) {
+    await env.DB.prepare("DELETE FROM outbox WHERE msg_id = ? AND target = ?").bind(x.msg_id, x.target).run();
+    const still = x.target.startsWith("wh:") ? await env.DB.prepare("SELECT 1 FROM webhooks WHERE id = ?").bind(x.target.slice(3)).first()
+      : await env.DB.prepare("SELECT 1 FROM subscriptions WHERE channel_id = ?").bind(x.target).first();
+    if (!still) continue;
+    const tr = x.tr ? JSON.parse(x.tr) : null;
+    await postTo(env, x.target, x.lang, x.msg_id, x.text, tr, x.published_at, x.author, x.avatar || av);
   }
 }
 // Webhooks: a URL that lets anyone holding it post in one channel, so it is kept only in the database and never shown in full.
@@ -464,7 +494,7 @@ async function hookPost(url, body, method = "POST", messageId = "") {
   if (typeof body === "string") body = { content: body.slice(0, 2000), allowed_mentions: NO_PINGS };
   const r = await fetch(messageId ? `${url}/messages/${messageId}` : `${url}?wait=true`, {
     method, headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...body, ...(method === "POST" ? { username: "ZTMY Radio Bot" } : {}) }),
+    body: JSON.stringify({ ...body, ...(method === "POST" ? { username: "ZTMY TV Tracker" } : {}) }),
   });
   if (!r.ok) { const e = new Error(`webhook ${r.status}: ${(await r.text()).slice(0, 200)}`); e.status = r.status; throw e; }
   return r.json();
@@ -482,23 +512,120 @@ async function editPosts(env, msgId, text, tr, publishedAt, author, avatar) {
   }
 }
 // /subscribe and /unsubscribe. Only members who can manage channels see them (set in register-commands.mjs); checked here too.
-const MANAGE_CHANNELS = 16n;
+// (v73) A server's first /subscribe is a request: the bot owner gets a DM with Approve / Reject buttons, and only an
+// approved server can subscribe channels (at most GUILD_MAX_CH each). The owner's own requests are approved at once.
+const MANAGE_CHANNELS = 16n, GUILD_MAX_CH = 3;
+const userOf = i => i.member?.user?.id || i.user?.id || "";
 async function cmdSubscribe(env, i, L, lang) {
   if (!i.guild_id) return tr_(L, "guildOnly");
   if (!((BigInt(i.member?.permissions || "0") & MANAGE_CHANNELS) === MANAGE_CHANNELS)) return tr_(L, "needManage");
   lang = BOT_LANGS.includes(lang) ? lang : "zh-TW";
+  let g = await env.DB.prepare("SELECT status FROM guilds WHERE guild_id = ?").bind(i.guild_id).first();
+  if (!g && userOf(i) === env.NOTIFY_USER_ID) {
+    const gi = await guildInfo(env, i.guild_id);
+    await env.DB.prepare("INSERT INTO guilds (guild_id, status, name, members, requested_by, created_at, decided_at) VALUES (?, 'approved', ?, ?, ?, ?, ?)").bind(i.guild_id, gi.name, gi.members, userOf(i), Date.now(), Date.now()).run();
+    g = { status: "approved" };
+  }
+  if (!g) return requestGuild(env, i, L, lang);
+  if (g.status === "pending") return tr_(L, "subPending");
+  if (g.status !== "approved") return tr_(L, "subDenied");
+  const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subscriptions WHERE guild_id = ? AND channel_id <> ?").bind(i.guild_id, i.channel_id).first()).n;
+  if (n >= GUILD_MAX_CH) return tr_(L, "subLimit", { n: GUILD_MAX_CH });
   // Post the confirmation first: if the bot cannot write here, nothing is saved and the person is told why.
   try { await post(env, i.channel_id, tr_(lang, "subHello")); }
   catch (e) { return GONE(e) ? tr_(L, "subNoAccess") : tr_(L, "subFail"); }
   await env.DB.prepare("INSERT OR REPLACE INTO subscriptions (channel_id, guild_id, lang, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(i.channel_id, i.guild_id, lang, i.member?.user?.id || "", Date.now()).run();
+    .bind(i.channel_id, i.guild_id, lang, userOf(i), Date.now()).run();
   return tr_(L, "subDone", { lang: LANG_NAME[lang] });
+}
+// The request: a notice in the channel (which also proves the bot can post there), then the owner's DM with buttons.
+async function requestGuild(env, i, L, lang) {
+  try { await post(env, i.channel_id, tr_(lang, "subReqHello")); }
+  catch (e) { return GONE(e) ? tr_(L, "subNoAccess") : tr_(L, "subFail"); }
+  const { name, members } = await guildInfo(env, i.guild_id);
+  await env.DB.prepare("INSERT OR REPLACE INTO guilds (guild_id, status, name, members, requested_by, channel_id, lang, created_at) VALUES (?, 'pending', ?, ?, ?, ?, ?, ?)")
+    .bind(i.guild_id, name, members, userOf(i), i.channel_id, lang, Date.now()).run();
+  const who = i.member?.user ? (i.member.user.global_name || i.member.user.username || "") : "";
+  const text = `📨 **伺服器申請訂閱 ACAね in chat**\n伺服器：**${mdEsc(name || "（讀不到名稱）")}**（${members ?? "?"} 人）\nID：\`${i.guild_id}\`\n申請人：${mdEsc(who)} <@${userOf(i)}>\n頻道：<#${i.channel_id}>\n翻譯語言：${LANG_NAME[lang]}`;
+  try {
+    const id = await dm(env, { content: text, allowed_mentions: NO_PINGS, components: guildButtons(i.guild_id) });
+    await env.DB.prepare("UPDATE guilds SET request_dm = ? WHERE guild_id = ?").bind(id, i.guild_id).run();
+  } catch (e) { console.error("request DM failed:", e.message); }
+  return tr_(L, "subAsk");
+}
+// The server name and approximate member count, for the owner's list (empty when Discord does not answer).
+async function guildInfo(env, id) {
+  try { const gi = await discord(env, `/guilds/${id}?with_counts=true`, undefined, "GET"); return { name: gi.name || "", members: gi.approximate_member_count ?? null }; }
+  catch (e) { console.error("guild info failed:", e.message); return { name: "", members: null }; }
+}
+const guildButtons = id => [{ type: 1, components: [
+  { type: 2, style: 3, label: "同意", custom_id: "gok:" + id },
+  { type: 2, style: 4, label: "拒絕", custom_id: "gno:" + id },
+] }];
+// The owner pressed Approve or Reject in that DM (or used /servers approve | revoke).
+async function decideGuild(env, guildId, ok) {
+  const g = await env.DB.prepare("SELECT * FROM guilds WHERE guild_id = ?").bind(guildId).first();
+  if (!g) return "找不到這個伺服器的申請。";
+  await env.DB.prepare("UPDATE guilds SET status = ?, decided_at = ? WHERE guild_id = ?").bind(ok ? "approved" : (g.status === "approved" ? "revoked" : "rejected"), Date.now(), guildId).run();
+  const label = `**${mdEsc(g.name || guildId)}**`;
+  if (!ok) {
+    const n = (await env.DB.prepare("DELETE FROM subscriptions WHERE guild_id = ?").bind(guildId).run()).meta?.changes || 0;
+    if (g.status === "pending" && g.channel_id) try { await post(env, g.channel_id, tr_(g.lang || "zh-TW", "subRejected")); } catch (e) {}
+    return g.status === "approved" ? `已撤銷 ${label}，取消了 ${n} 個頻道的訂閱。` : `已拒絕 ${label}。`;
+  }
+  if (g.status === "approved") return `${label} 已經是同意的狀態。`;
+  // The channel it asked from is subscribed now, unless it already has the maximum.
+  let note = "";
+  if (g.channel_id) {
+    const lang = g.lang || "zh-TW";
+    try {
+      await post(env, g.channel_id, tr_(lang, "subApproved") + "\n" + tr_(lang, "subHello"));
+      await env.DB.prepare("INSERT OR REPLACE INTO subscriptions (channel_id, guild_id, lang, created_by, created_at) VALUES (?, ?, ?, ?, ?)").bind(g.channel_id, guildId, lang, g.requested_by || "", Date.now()).run();
+      note = `，頻道 <#${g.channel_id}> 已開始訂閱`;
+    } catch (e) { note = "，但 Bot 已經不能在申請的頻道發言（對方要再用一次 /subscribe）"; }
+  }
+  return `已同意 ${label}${note}。`;
 }
 async function cmdUnsubscribe(env, i, L) {
   if (!i.guild_id) return tr_(L, "guildOnly");
   if (!((BigInt(i.member?.permissions || "0") & MANAGE_CHANNELS) === MANAGE_CHANNELS)) return tr_(L, "needManage");
   const r = await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(i.channel_id).run();
   return tr_(L, r.meta && r.meta.changes ? "unsubDone" : "unsubNone");
+}
+// /servers list | approve | revoke: bot owner only.
+const ST_NAME = { pending: "⏳ 等待中", approved: "✅ 同意", rejected: "❌ 拒絕", revoked: "🚫 撤銷" };
+async function cmdServers(env, i, L) {
+  if (userOf(i) !== env.NOTIFY_USER_ID) return tr_(L, "ownerOnly");
+  const sub = (i.data.options || [])[0] || {}, id = String((sub.options || []).find(x => x.name === "id")?.value || "").trim();
+  if (sub.name === "approve") return decideGuild(env, id, true);
+  if (sub.name === "revoke") return decideGuild(env, id, false);
+  const rows = (await env.DB.prepare("SELECT g.guild_id, g.status, g.name, g.members, (SELECT COUNT(*) FROM subscriptions s WHERE s.guild_id = g.guild_id) AS ch FROM guilds g ORDER BY g.status = 'pending' DESC, g.created_at").all()).results;
+  // Servers without a name (approved by migrate-006.sql before v73): ask Discord once, at most 10 per list, and keep it.
+  for (const g of rows.filter(g => !g.name).slice(0, 10)) {
+    const gi = await guildInfo(env, g.guild_id);
+    if (!gi.name) continue;
+    await env.DB.prepare("UPDATE guilds SET name = ?, members = ? WHERE guild_id = ?").bind(gi.name, gi.members, g.guild_id).run();
+    Object.assign(g, gi);
+  }
+  const dms = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subscriptions WHERE guild_id IS NULL").first()).n;
+  const lines = rows.map(g => `• ${ST_NAME[g.status] || g.status}　**${mdEsc(g.name || "—")}**（${g.members ?? "?"} 人）\`${g.guild_id}\`　${g.ch} 個頻道`);
+  return (lines.length ? "🗂 伺服器：\n" + lines.join("\n") : "還沒有任何伺服器申請。") + `\n私訊訂閱（/follow）：${dms} 人`;
+}
+// /follow and /unfollow: anyone gets ACAね's messages as a DM. One subscription per person: a second /follow changes
+// its language. The DM channel id is the subscription's channel_id, guild_id stays NULL.
+async function cmdFollow(env, i, L, lang) {
+  const user = userOf(i);
+  lang = BOT_LANGS.includes(lang) ? lang : L;
+  let ch;
+  try { ch = await dmChannel(env, user); await post(env, ch, tr_(lang, "folHello", { lang: LANG_NAME[lang] })); }
+  catch (e) { return tr_(L, e.code === 50007 || GONE(e) ? "folNoDm" : "subFail"); }
+  await env.DB.prepare("DELETE FROM subscriptions WHERE guild_id IS NULL AND created_by = ?").bind(user).run();
+  await env.DB.prepare("INSERT OR REPLACE INTO subscriptions (channel_id, guild_id, lang, created_by, created_at) VALUES (?, NULL, ?, ?, ?)").bind(ch, lang, user, Date.now()).run();
+  return tr_(L, "folDone", { lang: LANG_NAME[lang] });
+}
+async function cmdUnfollow(env, i, L) {
+  const r = await env.DB.prepare("DELETE FROM subscriptions WHERE guild_id IS NULL AND created_by = ?").bind(userOf(i)).run();
+  return tr_(L, r.meta && r.meta.changes ? "unfolDone" : "unfolNone");
 }
 // /webhook add | list | remove: only the bot owner (NOTIFY_USER_ID) may use it, in a server or in the bot's DMs.
 const HOOK_URL = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api(?:\/v\d+)?\/webhooks\/(\d+)\/([\w-]+)$/;
@@ -568,11 +695,12 @@ async function sendReminders(env) {
     await env.DB.prepare("UPDATE reminders SET next_at = ? WHERE id = ?").bind(nx.at - x.lead_min * 60000, x.id).run();
   }
 }
-async function userDm(env, userId, content) {   // a DM channel per user, remembered in state
+async function dmChannel(env, userId) {   // a DM channel per user, remembered in state
   const key = "dm:" + userId; let ch = await getState(env, key);
   if (!ch) { ch = (await discord(env, "/users/@me/channels", { recipient_id: userId })).id; await setState(env, key, ch); }
-  return post(env, ch, content);
+  return ch;
 }
+async function userDm(env, userId, content) { return post(env, await dmChannel(env, userId), content); }
 
 // ============================================================================================
 // Observer: the maintainer's local observer page reports radio changes and a heartbeat
@@ -765,9 +893,16 @@ async function interactions(request, env) {
     // Autocomplete (type 4): Discord asks for song choices while the user types /next
     if (i.type === 4 && i.data.name === "next") return json({ type: 8, data: { choices: await autocompleteSongs(env, String(opt("song") || ""), langOf(i)) } });
     if (i.type === 4 && i.data.name === "remind") { const f = ((i.data.options || [])[0]?.options || []).find(o => o.focused); return json({ type: 8, data: { choices: await autocompleteSongs(env, String(f?.value || ""), langOf(i)) } }); }
+    // (v73) Buttons in the owner's DM about a server's request: the message is replaced by the decision.
+    if (i.type === 3) {
+      const [k, gid] = String(i.data.custom_id || "").split(":");
+      if (userOf(i) !== env.NOTIFY_USER_ID || !gid || (k !== "gok" && k !== "gno")) return quiet(tr_(L, "ownerOnly"));
+      const msg = await decideGuild(env, gid, k === "gok");
+      return json({ type: 7, data: { content: (i.message?.content || "") + "\n\n" + msg, components: [], allowed_mentions: NO_PINGS } });
+    }
     if (i.type !== 2) return reply(tr_(L, "unknown"));
     switch (i.data.name) {
-      case "help": return reply(tr_(L, "help").replace("\n`/help`", tr_(L, "remHelp") + "\n`/help`"));
+      case "help": return reply(tr_(L, "help").replace("\n`/help`", tr_(L, "remHelp") + tr_(L, "folHelp") + "\n`/help`") + "\n" + tr_(L, "helpMore"));
       case "now": return reply(await cmdNow(env, L));
       case "next": return reply(await cmdNext(env, L, String(opt("song") || ""), Math.min(10, Math.max(1, opt("count") || 3))));
       case "list": return reply(await cmdList(env, L, opt("page") || 1));
@@ -784,6 +919,9 @@ async function interactions(request, env) {
       case "webhook": return quiet(await cmdWebhook(env, i, L));
       case "radio": return quiet(await cmdRadio(env, i, L));
       case "remind": return quiet(await cmdRemind(env, i, L));
+      case "follow": return quiet(await cmdFollow(env, i, L, opt("lang")));
+      case "unfollow": return quiet(await cmdUnfollow(env, i, L));
+      case "servers": return quiet(await cmdServers(env, i, L));
       default: return reply(tr_(L, "unknown"));
     }
   } catch (e) {
@@ -825,6 +963,8 @@ async function cleanup(env) {
   await env.DB.prepare("DELETE FROM state WHERE k LIKE 'chg:%' AND CAST(v AS INTEGER) < ?").bind(Date.now() - 7 * DAY).run();   // a change can be reported again after a week
   await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();   // reports stopped in v51; this empties what is left
   await env.DB.prepare("DELETE FROM state WHERE k LIKE 'yt:%' AND k < ?").bind("yt:" + quotaDay(Date.now() - 7 * DAY)).run();   // the units counts of past quota days
+  // (v73) a queued post is never more than a day late
+  await env.DB.prepare("DELETE FROM outbox WHERE created_at < ?").bind(Date.now() - DAY).run();
   await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
 }
 

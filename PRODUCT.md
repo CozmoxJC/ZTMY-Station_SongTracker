@@ -29,7 +29,7 @@ An unofficial, fan-made tool, not affiliated with ZUTOMAYO, its labels or YouTub
 - Videos and versions are never merged: MV, live and acoustic versions of a song stay separate and selectable. Unknown or unrecorded tracks are shown as unknown, never guessed.
 - Band introductions inside a closing song are labelled as part of that song.
 - No audio is downloaded or recorded; the observer keeps numbers only.
-- Undecided: a public Discord bot that visitors can invite to their own servers (which features to open).
+- The Discord bot is public (v73): the schedule commands, reminders and /follow (DMs of ACAね's messages) for everyone; posting ACAね's messages in a server channel (/subscribe) only after the maintainer approves that server.
 
 ## Brand Commitments
 - Always presented as unofficial and fan-made.

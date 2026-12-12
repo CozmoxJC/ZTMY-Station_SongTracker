@@ -75,9 +75,11 @@ li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px s
 
 /* v50 layout: header tools, settings / time panels, one "Watch" button, tip bar, card help and fine-tune, bottom tabs on phones */
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:.2rem 0 .6rem}.top h1{margin:0}
-.tools{display:flex;flex-wrap:wrap;gap:6px}.tools button{padding:4px 10px;font-size:.9rem}
+.tools{display:flex;flex-wrap:wrap;gap:6px}.tools button,.tools a.tbtn{padding:4px 10px;font-size:.9rem}
+/* (v73) the bot guide link looks like the other header buttons */
+.tools a.tbtn{display:inline-flex;align-items:center;gap:.25em;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;text-decoration:none;line-height:1.6}.tools a.tbtn:hover{border-color:var(--acc)}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px}.panel[hidden]{display:none}
-#sbox:not([hidden]){display:grid;gap:8px}.srow{display:grid;grid-template-columns:8.5em minmax(0,22em);align-items:center;gap:10px}.srow>span{color:var(--mute);font-size:.9rem}.srow select{width:100%}
+#sbox:not([hidden]),#abox:not([hidden]){display:grid;gap:8px}.srow{display:grid;grid-template-columns:8.5em minmax(0,22em);align-items:center;gap:10px}.srow>span{color:var(--mute);font-size:.9rem}.srow select{width:100%}
 .tzs{margin-top:-4px}.tzs>input{grid-column:2;width:100%;box-sizing:border-box}#tzr{grid-column:2}#tzr:empty{display:none}#tzr ul.rows{max-height:50vh;overflow-y:auto;margin:0}
 @media(max-width:759px){.tzs>input,#tzr{grid-column:1/-1}}
 #watch>.wmenu,#watch>.wpriv,#watch>.wnote{grid-column:1/-1;order:0}
@@ -116,8 +118,8 @@ footer details summary{color:var(--acc);margin:4px 0}footer details[open] summar
 .tiprow{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.tiprow .tipshort{flex:1 1 12em}.tipbar p{margin:6px 0 0}
 .nextmore{margin-top:8px}.nextmore[hidden]{display:none}
 @media(max-width:759px){
-  .top{flex-wrap:nowrap;margin:0 0 .5rem}.top h1{font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .tools{flex-wrap:nowrap}.tools .lbl{display:none}.tools button{padding:4px 9px;font-size:1rem}
+  .top{flex-wrap:nowrap;margin:0 0 .5rem}.top h1{font-size:1.05rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.top h1{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:.35em;align-items:baseline;line-height:1.15}.top h1 small{grid-row:1;grid-column:2}.top h1 .hrest{grid-row:2;grid-column:1/-1;font-size:.72rem;font-weight:400;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tools{flex-wrap:nowrap}.tools .lbl{display:none}.tools button,.tools a.tbtn{padding:4px 9px;font-size:1rem}
   .wpriv{font-size:.75rem;line-height:1.35}
   .tipbar{padding:6px 10px;font-size:.8rem}
   #pin:not(.hasp){position:static}   /* the card is not pinned on phones; #minibar takes over once it scrolls away */
@@ -215,11 +217,16 @@ body.navtop #chk{bottom:12px}
 #sedit{margin:10px 0 4px;padding-top:8px;border-top:1px solid var(--line);font-size:.9rem;line-height:1.6}#sedit .chk-file+.chk-file{margin-top:8px}
 /* v69: "Show all translations" (ACAね in chat) floats at the lower left, reachable however far the page is scrolled
    (the lower right holds ↑ and ↓) */
-#owner .obar #trall{position:fixed;left:16px;bottom:76px;z-index:20;border-radius:22px;min-height:44px;padding:0 16px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
-body.navtop #owner .obar #trall{bottom:16px}
+/* (v73) the translations switch: a round 🌐 in the column of ↑ and ↓, above them */
+#trfab{position:fixed;right:16px;bottom:180px;z-index:20;width:44px;height:44px;border-radius:50%;font-size:1.3rem;line-height:1;padding:0;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+#trfab.on{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+body.navtop #trfab{bottom:120px}
 /* v70: phones (card under 521px): no ring; the loop length and position on their own line under the song's time */
 .lscap{display:none;justify-content:space-between;gap:12px;font-size:.85rem;margin-top:2px}
 @container (max-width:520px){.ring{display:none}.lscap{display:flex}.lpos{display:none}}
+/* (v73) the picked song: "marked on the ring" where there is a ring, its next play where there is none */
+.trk-cap{display:none}
+@container (max-width:520px){.trk-ring{display:none}.trk-cap{display:inline}}
 /* v71: wide cards without a pinned player: the ring in a column of its own, as tall as the card */
 #stick.bigring{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,24vw,280px);column-gap:28px}
 #stick.bigring[hidden]{display:none}
@@ -287,7 +294,6 @@ body:has(#owner:not([hidden])) footer{padding-bottom:64px}
   #watch:not(.menuopen) .wptxt{display:none}#watch:not(.closed) .wpriv{display:none}   /* with the player open: no privacy row at all (ⓘ is with the button when closed) */
 }
 .loopnote{list-style:none;margin:4px 0 8px -20px;padding:0 10px;font-size:.82rem}
-@media(min-width:760px){#owner .obar #trall{left:max(16px,calc((100vw - 1040px) / 2 + 16px))}body:has(#pin.hasp) #owner .obar #trall{left:max(16px,calc((100vw - 1280px) / 2 + 16px))}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 /* v72 P3 batch (design review): F20 the ring's legend; F21 the followed song under the card; F23 the bottom tab bar as wide as
    the content (1040 px); F26 the "obs" title next to its lamp, left; F30 44 px touch targets on phones; F37 the band button
@@ -300,7 +306,7 @@ body:has(#owner:not([hidden])) footer{padding-bottom:64px}
   #stick .ib,.watch .ib{min-width:44px;min-height:44px}
   #stick .nudge .fine button,#stk-min,#stk-0,#stk-trk button{min-height:44px;min-width:44px}
   #stk-sync>summary{padding:11px 0}
-  nav button{min-height:44px}.tools button{min-height:44px;min-width:44px}
+  nav button{min-height:44px}.tools button,.tools a.tbtn{min-height:44px;min-width:44px;justify-content:center}
 }
 #stk-band button{font-size:.85rem;padding:4px 10px}
 #list summary .grp{color:var(--mute)}
@@ -310,3 +316,10 @@ body:has(#owner:not([hidden])) footer{padding-bottom:64px}
 #stick.bigring{grid-template-rows:1fr repeat(4,auto) 1fr}#stick.bigring>#stk-card{grid-row:2}#stick.bigring>#stk-band{grid-row:3}#stick.bigring>#stk-trk{grid-row:4}#stick.bigring>.nudge{grid-row:5}#stick.bigring>#stk-ring{grid-row:1 / -1}
 li.sep,.loopnote{margin-left:0}
 @media(min-width:760px){#fix .row.tr:has(input){display:grid;grid-template-columns:minmax(12em,1fr) 7.5em repeat(7,auto);align-items:center;justify-content:start;gap:4px 6px}#fix .row.tr>span:first-child{min-width:0!important}#fix .row.tr input{width:100%;box-sizing:border-box}}
+/* (v73) the Discord bot: a card at the top of "ACAね in chat", and the footer link as a button */
+.botcard{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--acc);border-radius:12px;padding:12px 14px;margin:14px 0 4px}
+.botcard .mute{margin-top:2px}
+.botcard .bcbtn{display:flex;flex-wrap:wrap;gap:8px}
+.botcard .bcbtn a{display:inline-block;border:1px solid var(--acc);border-radius:8px;padding:6px 12px;color:var(--acc);text-decoration:none;white-space:nowrap}
+.botcard .bcbtn a.bcinv{background:var(--acc);color:var(--on-acc);font-weight:700}
+.botcard .bcbtn a:hover{filter:brightness(1.1)}

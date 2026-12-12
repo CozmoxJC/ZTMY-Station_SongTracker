@@ -247,8 +247,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v72";
-const BUILD = "72";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v73";
+const BUILD = "73";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -531,7 +531,13 @@ function renderStick() {
   // (v72, design review F29) screen readers hear the song when it changes (a polite live region, not every second)
   const lv = $("live"); if (lv) lv.hidden = !isLive; const sy = $("stk-sync"); if (sy) sy.hidden = !isLive;   // (v72, F25)
   const sr = $("srnow"), srT = isLive ? (L.track ? (L.track.name || "") : v.title) : ""; if (sr && sr.dataset.k !== srT) { sr.dataset.k = srT; sr.textContent = srT ? T("現在播放") + "：" + srT : ""; }
-  const tke = $("stk-trk"); if (tke) { const k = selSong && isLive ? selSong : ""; if (tke.dataset.k !== k) { tke.dataset.k = k; tke.hidden = !k; tke.innerHTML = k ? `🎯 ${esc(T("環上標示：{s}", { s: k }))} <button data-n="untrack" aria-label="${esc(T("取消標示"))}">✕</button>` : ""; } }   // (v72, F21)
+  // (v72, F21) the song picked in "Find a song": marked on the ring. (v73) Where the card has no ring (phones, card
+  // <= 520 px, style.css), the line says when it plays next instead, counting down like the ring's centre; redrawn
+  // when the song or the language changes
+  const tke = $("stk-trk"); if (tke) { const k = selSong && isLive ? selSong : "", kk = k && k + "|" + LANG; if (tke.dataset.k !== kk) { tke.dataset.k = kk; tke.hidden = !k; tke.innerHTML = k ? `<span class="trk-ring">🎯 ${esc(T("環上標示：{s}", { s: k }))}</span><span class="trk-cap">🎯 ${esc(T("你選的歌：{s}", { s: k }))}　<span class="num" data-nx></span></span> <button data-n="untrack" aria-label="${esc(T("取消標示"))}">✕</button>` : ""; }
+    const nxs = k && tke.querySelector("[data-nx]"), offs = nxs ? songOffs(k) : [];
+    if (nxs) { const t = offs.length ? Math.min(...offs.map(o => nextAt(qms, o))) : null;
+      nxs.textContent = t === null ? "" : T("下次 {t}（還有 {d}）", { t: new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(t), d: hms(Math.max(0, Math.round((t - qms) / 1000))) }); } }
   const rgb = $("stk-ring"); if (rgb) { rgb.hidden = !big; rgb.innerHTML = big ? ringSvg(L, ringCenter(L, sg, left)) + `<div class="rg-leg mute">${esc(T("一圈＝整份清單 {L}；亮的一段＝現在這支，線＝現在", { L: hms(TOTAL) }))}</div>` : ""; }   // (v72, F20) a legend
   $("stk-n").textContent = (NUDGE_S >= 0 ? "+" : "−") + Math.abs(NUDGE_S); $("stk-nv").hidden = !NUDGE_S;   // the summary says when a correction is in use
   document.documentElement.style.setProperty("--stick-h", ($("pin") || st).offsetHeight + "px");   // Lets the fixed bar of "Edit data" sit right below it
@@ -923,6 +929,8 @@ function renderFix() {
 // Name of the service that made each translation (the Worker records it as "_by"); older rows without it say "machine translation".
 const TR_BY = { deepl: "DeepL", gemini: "Gemini", "workers-ai": "Workers AI" };
 const WORKER = "https://ztmy-radio-worker.cozmoxjcapi.workers.dev";
+// (v73) the bot invite, same link as bot.html
+const BOT_INVITE = "https://discord.com/oauth2/authorize?client_id=1574418270784590005&scope=bot+applications.commands&permissions=19456";
 // When the radio's list changes, the maintainer's observer page (or the /radio pause command) tells the Worker.
 // While paused: what audio fingerprinting on the observer says is playing (FPNOW from /api/live), moved on to this
 // visitor's screen (bt is broadcast time; the screen is DELAY_MS behind). Not the schedule: only the video and how far in.
@@ -1179,12 +1187,17 @@ async function renderOwner() {
     const head = d !== last ? `<div class="oday"><span>${esc(d)}</span></div>` : ""; last = d;
     const trHtml = tr && tr !== m.text ? `<details class="otr" ${trAll ? "open" : ""}><summary>🌐 ${esc(T("翻譯"))}</summary><p>${esc(tr)} <span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span></p></details>` : "";
     n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div>${av(m)}<div class="obody"><p class="oline"><span class="oname">${esc(m.author || "ACAね")}</span><span class="oja" lang="ja">${esc(m.text)}</span></p>${trHtml}${playing(ms)}</div></div>`; }).join("");
+  // (v73) The public Discord bot (invite it, or read the guide bot.html): below the newest message, where the tab opens
+  const botCard = `<div class="botcard"><div><b>💬 ${esc(T("在 Discord 收到 ACAね 的發言"))}</b><div class="mute">${esc(T("貼到伺服器頻道，或用 /follow 私訊給自己。"))}</div></div><div class="bcbtn"><a class="bcinv" href="${BOT_INVITE}" target="_blank" rel="noopener">＋ ${esc(T("把 Bot 加到伺服器"))}</a><a href="bot.html">${esc(T("Bot 說明"))}</a></div></div>`;
   box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${showPlaying() ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
     (ownerCache.error ? `<p class="mute">${T("暫時讀不到 ACAね 的發言。")} <button id="orl">${esc(T("重新載入"))}</button></p>`
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
-      : `<div class="obar"><span class="mute">${esc(T("{n} 則，由舊到新", { n }))}</span><button id="trall">🌐 ${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}</button></div>${msgs}`);
+      : `<div class="obar"><span class="mute">${esc(T("{n} 則，由舊到新", { n }))}</span><button id="trall">🌐 ${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}</button></div>${msgs}` +
+        `<button id="trfab" class="${trAll ? "on" : ""}" aria-pressed="${trAll}" title="${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}" aria-label="${esc(T("展開全部翻譯"))}">🌐</button>`) + botCard;
   const rl = $("orl"); if (rl) rl.onclick = () => { ownerCache = null; renderOwner(); };   // (v72) the error is no longer a dead end
-  const ta = $("trall"); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); };
+  // (v73) the same switch twice: a text button above the messages and a round 🌐 on the right, above ↓ (it was a wide
+  // floating button on the left, over the start of every message)
+  for (const id of ["trall", "trfab"]) { const ta = $(id); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); }; }
   if (ownerJump && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
 // "Playing then" under each message: shown to visitors only when data.json has "show_playing": true; edit mode always shows it, to check it before turning it on
@@ -1357,7 +1370,9 @@ function applyLang() {
   if (!I18N[LANG] && LANG !== "zh-TW") { loadLang(LANG).then(() => { applyLang(); if (RAW) { init(); tick(); } }); }   // not downloaded yet: redraw once it arrives
   LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
   document.documentElement.lang = LANG; document.title = T("ZTMY TV 電台時刻表");
-  const h = document.querySelector("h1"); if (h && h.firstChild) h.firstChild.nodeValue = T("ZTMY TV 電台時刻表") + " ";
+  // (v73) phones show the title on two lines, "ZTMY TV" and the rest (.hrest) smaller below it (style.css)
+  const h = document.querySelector("h1"), hr = h && h.querySelector(".hrest"), full = T("ZTMY TV 電台時刻表");
+  if (h && h.firstChild) { const cut = full.startsWith("ZTMY TV ") && hr; h.firstChild.nodeValue = cut ? "ZTMY TV " : full + " "; if (hr) hr.textContent = cut ? full.slice(8) + " " : ""; }
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲子"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.innerHTML = esc(T(k)).replace(" in chat", '<span class="nl"> in chat</span>'); });   // (v65) " in chat" can drop on phones in edit mode (6 tabs)
   $("live").textContent = T("即時"); $("qgo").textContent = "🔍 " + T("查詢"); dtLabel("dt");
   const ls = $("lang"); if (ls) ls.innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
@@ -1365,7 +1380,7 @@ function applyLang() {
   const ns = $("navpos"); if (ns) { const np = navPos(); ns.setAttribute("aria-label", T("分頁列位置")); ns.innerHTML = [["bottom", "底部"], ["top", "頂部"]].map(([v, k]) => `<option value="${v}" ${v === np ? "selected" : ""}>${T(k)}</option>`).join(""); }
   tzMenu(); if ($("tzq")) $("tzq").placeholder = T("輸入國家或城市，例如：日本、Paris");
   const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["obs", "觀測站"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("外觀"));
+  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("深色／淺色"));
     ts.innerHTML = lookPref() === "obs" ? `<option selected>${esc(T("深色（這個風格只有深色）"))}</option>`   // (v72, F16)
       : [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
@@ -1378,7 +1393,9 @@ function applyLang() {
   // Not data-k: that is the track index on the buttons of "Edit data" and the rows of "All tracks", which this used to overwrite.
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
-  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "⚙", T("設定"), T("時區、語言、外觀、時間格式"));
+  // (v73) look settings on a button of their own; the bot guide on every tab (screen readers hear its full name)
+  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "🌐", T("時區・語言"), T("時區、語言、時間格式")); hb("abtn", "🎨", T("外觀"), T("風格、深色／淺色、分頁列位置")); hb("bbtn", "🤖", "Bot", T("Discord Bot 說明"));
+  $("bbtn").setAttribute("aria-label", T("Discord Bot 說明"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
   showClk();
@@ -1451,26 +1468,27 @@ async function main() {
   addEventListener("scroll", floatBtns, { passive: true }); addEventListener("resize", floatBtns); setTimeout(floatBtns, 1000);
   // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
   addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if (e.key === "Escape") { for (const [b, x] of [["sbtn", "sbox"], ["qbtn", "qbox"]]) if ($(x) && !$(x).hidden) $(b).click(); if (typing) t.blur(); return; }
+    if (e.key === "Escape") { for (const [b, x] of [["sbtn", "sbox"], ["abtn", "abox"], ["qbtn", "qbox"]]) if ($(x) && !$(x).hidden) $(b).click(); if (typing) t.blur(); return; }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); const nb = document.querySelector('nav button[data-t="songs"]'); if (nb && tab !== "songs") nb.click(); setTimeout(() => { const q = $("q"); if (q) q.focus(); }, 0); return; }
     const k = "1234".indexOf(e.key); if (k >= 0) { const nb = document.querySelector(`nav button[data-t="${["next", "list", "songs", "owner"][k]}"]`); if (nb) nb.click(); } });
   tzSearchUi();
-  // Settings panel (⚙ button): each select on its own labelled row; the clock-sync status stays at the bottom
-  const srow = (key, sel) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); $("clk").before(l); return sel; };
+  // Settings panels: each select on its own labelled row. 🌐 time zone, language, time format (the clock-sync status stays at
+  // the bottom); (v73) 🎨 the look: style, dark / light, tab bar position
+  const srow = (key, sel, look) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); if (look) $("abox").append(l); else $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
-  const tsel = srow("外觀", document.createElement("select")); tsel.id = "theme";
-  const ksel = srow("風格", document.createElement("select")); ksel.id = "look"; // (v69) open to every visitor; (v72) "obs" is no longer marked "in development"
+  const ksel = srow("風格", document.createElement("select"), true); ksel.id = "look"; // (v69) open to every visitor; (v72) "obs" is no longer marked "in development"
   ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); applyNavPos(); applyLang(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
+  const tsel = srow("深色／淺色", document.createElement("select"), true); tsel.id = "theme";
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
-  const nsel = srow("分頁列位置", document.createElement("select")); nsel.id = "navpos";
+  const nsel = srow("分頁列位置", document.createElement("select"), true); nsel.id = "navpos";
   const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("clk").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
   nsel.onchange = e => { try { localStorage.setItem("ztmy_navpos", e.target.value); } catch (x) {} applyNavPos(); };
   applyNavPos(); if (window.ResizeObserver) new ResizeObserver(applyNavPos).observe(document.querySelector("nav"));
   // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings
   const panel = (btn, box) => { $(btn).onclick = () => { const open = $(box).hidden; $(box).hidden = !open; $(btn).setAttribute("aria-expanded", open); $(btn).classList.toggle("on", open); }; };
-  panel("qbtn", "qbox"); panel("sbtn", "sbox");
+  panel("qbtn", "qbox"); panel("sbtn", "sbox"); panel("abtn", "abox");
   $("qbtn").addEventListener("click", () => { if (!$("qbox").hidden && isLive) dtSet("dt", toInput(now(), tz), true); });   // opening it starts from the current time
   hsel.onchange = e => { setHour12(e.target.value === "12"); applyLang(); if (RAW) { init(); tick(); } };
   tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };

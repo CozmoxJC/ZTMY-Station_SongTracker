@@ -7,7 +7,7 @@ set "ROOT=%~dp0.."
 set "OUT=%TEMP%\ztmy-site"
 if exist "%OUT%" rmdir /s /q "%OUT%"
 mkdir "%OUT%"
-for %%f in (index.html style.css app.js data.json tz.json new_videos.json _headers) do (
+for %%f in (index.html bot.html style.css app.js data.json tz.json new_videos.json _headers) do (
   copy /y "%ROOT%\%%f" "%OUT%\" >nul || (echo Missing file: %%f & exit /b 1)
 )
 robocopy "%ROOT%\shared" "%OUT%\shared" /e /njh /njs /nfl /ndl >nul

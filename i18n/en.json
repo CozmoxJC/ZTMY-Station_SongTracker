@@ -400,5 +400,16 @@
  "取消標示": "Stop marking",
  "校時失敗": "clock check failed",
  "：": ": ",
- "觀測站": "Observation station"
+ "觀測站": "Observation station",
+ "在 Discord 收到 ACAね 的發言": "Get ACAね’s messages in Discord",
+ "貼到伺服器頻道，或用 /follow 私訊給自己。": "In a server channel, or as a DM to yourself with /follow.",
+ "把 Bot 加到伺服器": "Add the bot to a server",
+ "Bot 說明": "Bot guide",
+ "Discord Bot 說明": "Discord bot guide",
+ "時區・語言": "Time zone · Language",
+ "時區、語言、時間格式": "Time zone, language, time format",
+ "風格、深色／淺色、分頁列位置": "Style, dark / light, tab bar position",
+ "深色／淺色": "Dark / light",
+ "你選的歌：{s}": "Your song: {s}",
+ "下次 {t}（還有 {d}）": "next {t} (in {d})"
 }

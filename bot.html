@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZTMY TV Tracker（Discord）</title>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=73">
+<style>
+/* the bot guide page (v73): reuses the site's colours from style.css */
+.bot h2{font-size:1.05rem;margin:1.6rem 0 .5rem;color:var(--acc)}
+.bot p,.bot li{line-height:1.75}
+.bot ol,.bot ul.dot{padding-left:1.4rem;list-style:revert}
+.bot ol li,.bot ul.dot li{border:0;padding:2px 0}
+.bot table{border-collapse:collapse;width:100%;font-size:.95rem}
+.bot td,.bot th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.bot th{color:var(--mute);font-weight:400}
+.bot code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:0 5px;white-space:nowrap}
+.bot .inv{display:inline-block;background:var(--acc);color:var(--on-acc);font-weight:700;text-decoration:none;border-radius:10px;padding:10px 18px;margin:6px 0}
+.bot .note{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.bot td code{white-space:normal;word-break:break-word}
+.bot a{color:var(--acc)}
+.bot .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+</style></head>
+<body><main class="bot">
+<div class="top"><a id="back" href="./">← ZTMY TV</a><select id="lang" aria-label="Language">
+<option value="zh-TW">繁體中文</option><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option><option value="ko">한국어</option></select></div>
+<div id="body"></div>
+</main>
+<script>
+// The bot's guide, invite link and privacy notes in the site's five languages.
+// Language: ?lang=, then the site's own choice (localStorage ztmy_lang), then the time zone like the site does.
+const INVITE = "https://discord.com/oauth2/authorize?client_id=1574418270784590005&scope=bot+applications.commands&permissions=19456";
+const ISSUES = "https://github.com/CozmoxJC/ZTMY-Station_SongTracker/issues";
+const P = {
+"zh-TW": { html: "zh-Hant", title: "ZTMY TV Tracker（Discord）",
+  intro: "在 Discord 裡查 ZUTOMAYO「ZTMY TV」24 小時電台現在播什麼、某首歌下次什麼時候播，也可以收到 ACAね 在電台聊天室的發言（附翻譯）。和網站用同一套時刻表。",
+  unofficial: "粉絲自製的非官方 Bot，與 ZUTOMAYO（ずっと真夜中でいいのに。）及其相關單位、YouTube、Discord 無關。",
+  invite: "把 Bot 加到伺服器", inviteNote: "需要你在那個伺服器有「管理伺服器」權限。Bot 只要求「檢視頻道」「傳送訊息」「嵌入連結」三個權限。",
+  cmdH: "指令", cmdCol: ["指令", "用途", "誰能用"],
+  cmds: [["/now", "現在播什麼、下一首是什麼", "所有人"], ["/next 歌名", "某首歌接下來的播出時間", "所有人"], ["/list", "電台曲目清單，從現在播的這支開始", "所有人"],
+    ["/remind", "歌曲開播前幾分鐘私訊你（每人最多 10 個）", "所有人"], ["/recent", "ACAね 最近 30 天在聊天室的發言", "所有人"],
+    ["/follow、/unfollow", "ACAね 每次發言都私訊你", "所有人"], ["/subscribe、/unsubscribe", "把 ACAね 的發言貼到這個頻道", "伺服器管理員（需同意）"], ["/help", "指令說明", "所有人"]],
+  timeNote: "時間會依你的時區顯示。時刻是推算的，直播有延遲，可能差幾秒到幾十秒。",
+  subH: "在伺服器頻道收到 ACAね 的發言（粉絲群等）",
+  subSteps: ["用上面的連結把 Bot 加進伺服器。", "在想收到發言的頻道輸入 <code>/subscribe</code>（需要「管理頻道」權限，可用 <code>lang</code> 選翻譯語言）。", "伺服器第一次申請時，Bot 會在頻道說明「已申請」，並通知維護者。", "維護者同意後，那個頻道會開始收到 ACAね 的發言，Bot 也會在頻道通知。之後這個伺服器的管理員可以自己增減頻道，不用再申請。"],
+  subNote: "每個伺服器最多 3 個頻道。取消請在那個頻道輸入 <code>/unsubscribe</code>。申請沒通過的話，Bot 會在頻道告知。",
+  folH: "用私訊收到 ACAね 的發言（個人）",
+  folText: "在任何有這個 Bot 的伺服器輸入 <code>/follow</code>，ACAね 每次發言時 Bot 就會私訊你（可用 <code>lang</code> 選翻譯語言，再輸入一次就是改語言）。Discord 只允許 Bot 私訊和它在同一個伺服器的人，所以你要在至少一個有這個 Bot 的伺服器裡，並在那個伺服器的隱私設定允許「來自伺服器成員的私人訊息」。取消用 <code>/unfollow</code>。",
+  privH: "隱私：存了什麼、存多久",
+  priv: ["Bot 不會讀你們伺服器的聊天內容，只處理你輸入的斜線指令。", "<b>/remind</b>：你的 Discord 使用者 ID、歌名、語言、提醒時間。只提醒一次的，提醒後就刪除；每次提醒的，用 <code>/remind remove</code> 刪除。", "<b>/follow</b>：你的使用者 ID、和 Bot 的私訊頻道 ID、翻譯語言。<code>/unfollow</code> 就刪除。", "<b>/subscribe</b>：伺服器 ID、申請時的伺服器名稱和人數、頻道 ID、申請人的使用者 ID、翻譯語言。<code>/unsubscribe</code> 刪除頻道；把 Bot 移出伺服器後，下次發送失敗時自動刪除。", "ACAね 的發言和翻譯保存 30 天，之後自動刪除。翻譯由 DeepL、Google Gemini 或 Cloudflare Workers AI 產生，可能有誤。", "資料存在 Cloudflare（D1 資料庫），不會提供給其他人，也不用來做其他事。"],
+  contactH: "問題與聯絡", contact: "Bot 沒回應、翻譯有誤、想刪除資料或其他問題：<a href=\"" + ISSUES + "\">GitHub Issues</a>。"
+},
+"zh-CN": { html: "zh-Hans", title: "ZTMY TV Tracker（Discord）",
+  intro: "在 Discord 里查 ZUTOMAYO「ZTMY TV」24 小时电台正在播什么、某首歌下次什么时候播，也可以收到 ACAね 在电台聊天室的发言（附翻译）。和网站用同一套时刻表。",
+  unofficial: "粉丝自制的非官方 Bot，与 ZUTOMAYO（ずっと真夜中でいいのに。）及其相关单位、YouTube、Discord 无关。",
+  invite: "把 Bot 加到服务器", inviteNote: "需要你在那个服务器有“管理服务器”权限。Bot 只要求“查看频道”“发送消息”“嵌入链接”三个权限。",
+  cmdH: "指令", cmdCol: ["指令", "用途", "谁能用"],
+  cmds: [["/now", "现在播什么、下一首是什么", "所有人"], ["/next 歌名", "某首歌接下来的播出时间", "所有人"], ["/list", "电台曲目列表，从正在播的这个开始", "所有人"],
+    ["/remind", "歌曲开播前几分钟私信你（每人最多 10 个）", "所有人"], ["/recent", "ACAね 最近 30 天在聊天室的发言", "所有人"],
+    ["/follow、/unfollow", "ACAね 每次发言都私信你", "所有人"], ["/subscribe、/unsubscribe", "把 ACAね 的发言发到这个频道", "服务器管理员（需同意）"], ["/help", "指令说明", "所有人"]],
+  timeNote: "时间会按你的时区显示。时刻是推算的，直播有延迟，可能差几秒到几十秒。",
+  subH: "在服务器频道收到 ACAね 的发言（粉丝群等）",
+  subSteps: ["用上面的链接把 Bot 加进服务器。", "在想收到发言的频道输入 <code>/subscribe</code>（需要“管理频道”权限，可用 <code>lang</code> 选翻译语言）。", "服务器第一次申请时，Bot 会在频道说明“已申请”，并通知维护者。", "维护者同意后，那个频道会开始收到 ACAね 的发言，Bot 也会在频道通知。之后这个服务器的管理员可以自己增减频道，不用再申请。"],
+  subNote: "每个服务器最多 3 个频道。取消请在那个频道输入 <code>/unsubscribe</code>。申请没通过的话，Bot 会在频道告知。",
+  folH: "用私信收到 ACAね 的发言（个人）",
+  folText: "在任何有这个 Bot 的服务器输入 <code>/follow</code>，ACAね 每次发言时 Bot 就会私信你（可用 <code>lang</code> 选翻译语言，再输入一次就是改语言）。Discord 只允许 Bot 私信和它在同一个服务器的人，所以你要在至少一个有这个 Bot 的服务器里，并在那个服务器的隐私设置允许“来自服务器成员的私信”。取消用 <code>/unfollow</code>。",
+  privH: "隐私：存了什么、存多久",
+  priv: ["Bot 不会读取你们服务器的聊天内容，只处理你输入的斜杠指令。", "<b>/remind</b>：你的 Discord 用户 ID、歌名、语言、提醒时间。只提醒一次的，提醒后就删除；每次提醒的，用 <code>/remind remove</code> 删除。", "<b>/follow</b>：你的用户 ID、和 Bot 的私信频道 ID、翻译语言。<code>/unfollow</code> 就删除。", "<b>/subscribe</b>：服务器 ID、申请时的服务器名称和人数、频道 ID、申请人的用户 ID、翻译语言。<code>/unsubscribe</code> 删除频道；把 Bot 移出服务器后，下次发送失败时自动删除。", "ACAね 的发言和翻译保存 30 天，之后自动删除。翻译由 DeepL、Google Gemini 或 Cloudflare Workers AI 生成，可能有误。", "数据存在 Cloudflare（D1 数据库），不会提供给其他人，也不用于其他用途。"],
+  contactH: "问题与联系", contact: "Bot 没响应、翻译有误、想删除数据或其他问题：<a href=\"" + ISSUES + "\">GitHub Issues</a>。"
+},
+en: { html: "en", title: "ZTMY TV Tracker (Discord)",
+  intro: "Check what ZUTOMAYO's 24-hour “ZTMY TV” radio is playing and when a song plays next, right inside Discord, and get ACAね's messages from the radio's live chat with a translation. It uses the same schedule as the website.",
+  unofficial: "Unofficial and fan-made; not affiliated with ZUTOMAYO (ずっと真夜中でいいのに。) or its companies, YouTube or Discord.",
+  invite: "Add the bot to a server", inviteNote: "You need the Manage Server permission there. The bot only asks for View Channels, Send Messages and Embed Links.",
+  cmdH: "Commands", cmdCol: ["Command", "What it does", "Who can use it"],
+  cmds: [["/now", "What is playing now and what comes next", "Everyone"], ["/next song", "When a song plays next", "Everyone"], ["/list", "The track list, starting from the current video", "Everyone"],
+    ["/remind", "A DM a few minutes before a song starts (up to 10 each)", "Everyone"], ["/recent", "ACAね's chat messages from the last 30 days", "Everyone"],
+    ["/follow, /unfollow", "A DM every time ACAね posts", "Everyone"], ["/subscribe, /unsubscribe", "Post ACAね's messages in this channel", "Server admins (needs approval)"], ["/help", "The command list", "Everyone"]],
+  timeNote: "Times appear in your own time zone. They are calculated, and the live stream is delayed, so they can be off by a few to tens of seconds.",
+  subH: "ACAね's messages in a server channel (for fan servers)",
+  subSteps: ["Add the bot to your server with the link above.", "In the channel that should get the messages, type <code>/subscribe</code> (needs Manage Channels; <code>lang</code> picks the translation).", "The first time a server asks, the bot says so in the channel and tells the maintainer.", "Once the maintainer approves, that channel starts getting ACAね's messages and the bot says so there. After that, the server's admins can add or remove channels themselves without asking again."],
+  subNote: "Up to 3 channels per server. To stop, type <code>/unsubscribe</code> in that channel. If a request isn't approved, the bot says so in the channel.",
+  folH: "ACAね's messages by DM (for yourself)",
+  folText: "Type <code>/follow</code> in any server that has the bot, and it will DM you each time ACAね posts (<code>lang</code> picks the translation; running it again changes the language). Discord only lets a bot DM people who share a server with it, so you need to be in at least one server with the bot and allow direct messages from server members in that server's privacy settings. Use <code>/unfollow</code> to stop.",
+  privH: "Privacy: what is kept, and for how long",
+  priv: ["The bot doesn't read your server's messages; it only handles the slash commands you type.", "<b>/remind</b>: your Discord user ID, the song, your language and the time. A one-time reminder is deleted once sent; a repeating one with <code>/remind remove</code>.", "<b>/follow</b>: your user ID, the ID of your DM channel with the bot, and the language. <code>/unfollow</code> deletes it.", "<b>/subscribe</b>: the server ID, its name and member count when it asked, the channel ID, the requesting admin's user ID and the language. <code>/unsubscribe</code> deletes a channel; after the bot is removed from a server, its channels are deleted at the next failed post.", "ACAね's messages and their translations are kept for 30 days, then deleted. Translations come from DeepL, Google Gemini or Cloudflare Workers AI and may contain mistakes.", "The data is stored at Cloudflare (a D1 database). It is not shared with anyone or used for anything else."],
+  contactH: "Questions and contact", contact: "The bot not responding, a wrong translation, deleting your data, anything else: <a href=\"" + ISSUES + "\">GitHub Issues</a>."
+},
+ja: { html: "ja", title: "ZTMY TV Tracker（Discord）",
+  intro: "ZUTOMAYO の 24 時間ラジオ「ZTMY TV」でいま流れている曲や、曲が次に流れる時刻を Discord で確認できます。ラジオのチャットでの ACAね の発言も翻訳付きで受け取れます。サイトと同じ時刻表を使っています。",
+  unofficial: "非公式のファンメイドです。ZUTOMAYO（ずっと真夜中でいいのに。）および関係各社、YouTube、Discord とは関係ありません。",
+  invite: "Bot をサーバーに追加", inviteNote: "そのサーバーで「サーバー管理」権限が必要です。Bot が求める権限は「チャンネルを見る」「メッセージを送信」「埋め込みリンク」の 3 つだけです。",
+  cmdH: "コマンド", cmdCol: ["コマンド", "内容", "使える人"],
+  cmds: [["/now", "いま流れている曲と次の曲", "全員"], ["/next 曲名", "曲が次に流れる時刻", "全員"], ["/list", "いまの動画から始まる曲目", "全員"],
+    ["/remind", "曲が始まる数分前に DM（1 人 10 件まで）", "全員"], ["/recent", "最近 30 日間の ACAね のチャット発言", "全員"],
+    ["/follow・/unfollow", "ACAね が発言するたびに DM", "全員"], ["/subscribe・/unsubscribe", "ACAね の発言をこのチャンネルに投稿", "サーバー管理者（承認制）"], ["/help", "コマンドの説明", "全員"]],
+  timeNote: "時刻はあなたのタイムゾーンで表示されます。計算による時刻で、ライブ配信の遅延により数秒～数十秒ずれることがあります。",
+  subH: "サーバーのチャンネルで ACAね の発言を受け取る（ファンサーバーなど）",
+  subSteps: ["上のリンクで Bot をサーバーに追加します。", "発言を受け取りたいチャンネルで <code>/subscribe</code> と入力します（「チャンネルの管理」権限が必要、<code>lang</code> で翻訳言語を選択）。", "サーバーで初めての申請のときは、Bot がチャンネルで「申請中」と知らせ、管理者に通知します。", "管理者が承認すると、そのチャンネルに ACAね の発言が届き始め、Bot がチャンネルでお知らせします。以後、そのサーバーの管理者は申請なしでチャンネルを追加・削除できます。"],
+  subNote: "1 サーバー 3 チャンネルまで。やめるときはそのチャンネルで <code>/unsubscribe</code>。承認されなかった場合は Bot がチャンネルでお知らせします。",
+  folH: "DM で ACAね の発言を受け取る（個人）",
+  folText: "Bot がいるサーバーで <code>/follow</code> と入力すると、ACAね が発言するたびに Bot から DM が届きます（<code>lang</code> で翻訳言語、もう一度入力すると言語を変更）。Discord では Bot は共通のサーバーにいる人にしか DM を送れないため、Bot がいるサーバーに 1 つ以上参加し、そのサーバーのプライバシー設定で「サーバーメンバーからのダイレクトメッセージ」を許可してください。やめるときは <code>/unfollow</code>。",
+  privH: "プライバシー：保存する情報と期間",
+  priv: ["Bot はサーバーのチャット内容を読みません。入力されたスラッシュコマンドだけを処理します。", "<b>/remind</b>：Discord のユーザー ID、曲名、言語、通知時刻。1 回だけの通知は送信後に削除、毎回の通知は <code>/remind remove</code> で削除。", "<b>/follow</b>：ユーザー ID、Bot との DM チャンネル ID、翻訳言語。<code>/unfollow</code> で削除。", "<b>/subscribe</b>：サーバー ID、申請時のサーバー名と人数、チャンネル ID、申請者のユーザー ID、翻訳言語。<code>/unsubscribe</code> でチャンネルを削除。Bot をサーバーから外すと、次の投稿に失敗した時点で自動的に削除。", "ACAね の発言と翻訳は 30 日間保存し、その後自動的に削除します。翻訳は DeepL、Google Gemini、Cloudflare Workers AI によるもので、誤りを含むことがあります。", "データは Cloudflare（D1 データベース）に保存し、第三者への提供や他の目的での利用はしません。"],
+  contactH: "お問い合わせ", contact: "Bot が反応しない、翻訳の誤り、データの削除、その他：<a href=\"" + ISSUES + "\">GitHub Issues</a>。"
+},
+ko: { html: "ko", title: "ZTMY TV Tracker (Discord)",
+  intro: "ZUTOMAYO의 24시간 라디오 'ZTMY TV'에서 지금 나오는 곡과 곡이 다음에 나오는 시간을 Discord에서 확인할 수 있고, 라디오 채팅의 ACAね 발언도 번역과 함께 받을 수 있습니다. 웹사이트와 같은 시간표를 씁니다.",
+  unofficial: "비공식 팬 제작이며 ZUTOMAYO(ずっと真夜中でいいのに。) 및 관련 회사, YouTube, Discord와 관계없습니다.",
+  invite: "Bot을 서버에 추가", inviteNote: "그 서버에서 '서버 관리' 권한이 필요합니다. Bot은 '채널 보기', '메시지 보내기', '링크 첨부' 세 가지 권한만 요청합니다.",
+  cmdH: "명령어", cmdCol: ["명령어", "기능", "사용 가능"],
+  cmds: [["/now", "지금 나오는 곡과 다음 곡", "모두"], ["/next 곡이름", "곡이 다음에 나오는 시간", "모두"], ["/list", "지금 영상부터 시작하는 곡 목록", "모두"],
+    ["/remind", "곡 시작 몇 분 전에 DM (1인 최대 10개)", "모두"], ["/recent", "최근 30일 ACAね의 채팅 발언", "모두"],
+    ["/follow, /unfollow", "ACAね가 발언할 때마다 DM", "모두"], ["/subscribe, /unsubscribe", "ACAね의 발언을 이 채널에 올리기", "서버 관리자 (승인 필요)"], ["/help", "명령어 안내", "모두"]],
+  timeNote: "시간은 내 시간대로 표시됩니다. 계산한 시간이며 라이브 지연으로 몇 초에서 수십 초 차이 날 수 있습니다.",
+  subH: "서버 채널에서 ACAね의 발언 받기 (팬 서버 등)",
+  subSteps: ["위 링크로 Bot을 서버에 추가합니다.", "발언을 받을 채널에서 <code>/subscribe</code>를 입력합니다 ('채널 관리' 권한 필요, <code>lang</code>으로 번역 언어 선택).", "서버의 첫 신청이면 Bot이 채널에 '신청됨'을 알리고 관리자에게 알립니다.", "관리자가 승인하면 그 채널에 ACAね의 발언이 올라오기 시작하고 Bot이 채널에 알립니다. 그 뒤로는 서버 관리자가 다시 신청하지 않고 채널을 추가·삭제할 수 있습니다."],
+  subNote: "서버당 최대 3개 채널. 그만 받으려면 그 채널에서 <code>/unsubscribe</code>. 승인되지 않으면 Bot이 채널에 알립니다.",
+  folH: "DM으로 ACAね의 발언 받기 (개인)",
+  folText: "Bot이 있는 서버에서 <code>/follow</code>를 입력하면 ACAね가 발언할 때마다 Bot이 DM을 보냅니다 (<code>lang</code>으로 번역 언어, 다시 입력하면 언어 변경). Discord에서는 Bot이 같은 서버에 있는 사람에게만 DM을 보낼 수 있으므로, Bot이 있는 서버에 하나 이상 참여하고 그 서버의 개인정보 설정에서 '서버 멤버의 다이렉트 메시지'를 허용해 주세요. 그만 받으려면 <code>/unfollow</code>.",
+  privH: "개인정보: 저장하는 정보와 기간",
+  priv: ["Bot은 서버의 채팅 내용을 읽지 않으며, 입력한 슬래시 명령어만 처리합니다.", "<b>/remind</b>: Discord 사용자 ID, 곡 이름, 언어, 알림 시간. 한 번만 알리는 것은 보낸 뒤 삭제, 매번 알리는 것은 <code>/remind remove</code>로 삭제.", "<b>/follow</b>: 사용자 ID, Bot과의 DM 채널 ID, 번역 언어. <code>/unfollow</code>로 삭제.", "<b>/subscribe</b>: 서버 ID, 신청 당시 서버 이름과 인원, 채널 ID, 신청한 관리자의 사용자 ID, 번역 언어. <code>/unsubscribe</code>로 채널 삭제. Bot을 서버에서 내보내면 다음 전송이 실패할 때 자동 삭제.", "ACAね의 발언과 번역은 30일 동안 보관한 뒤 자동 삭제합니다. 번역은 DeepL, Google Gemini, Cloudflare Workers AI가 만들며 틀릴 수 있습니다.", "데이터는 Cloudflare(D1 데이터베이스)에 저장하며 다른 사람에게 제공하거나 다른 용도로 쓰지 않습니다."],
+  contactH: "문의", contact: "Bot이 응답하지 않음, 번역 오류, 데이터 삭제, 기타: <a href=\"" + ISSUES + "\">GitHub Issues</a>."
+}};
+const byTz = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; return /^Asia\/Tokyo$/.test(z) ? "ja" : /^Asia\/Seoul$/.test(z) ? "ko" : /^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$/.test(z) ? "zh-CN" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en"; };
+function pick() {
+  const q = new URLSearchParams(location.search).get("lang"), s = localStorage.getItem("ztmy_lang");
+  return P[q] ? q : P[s] ? s : byTz();
+}
+function render(L) {
+  const t = P[L];
+  document.documentElement.lang = t.html; document.title = t.title;
+  document.getElementById("lang").value = L;
+  document.getElementById("body").innerHTML = `<h1>${t.title}</h1><p>${t.intro}</p><p class="note">${t.unofficial}</p>
+<p><a class="inv" href="${INVITE}" rel="noopener">＋ ${t.invite}</a><br><span class="mute">${t.inviteNote}</span></p>
+<h2>${t.cmdH}</h2><table><tr>${t.cmdCol.map(c => `<th>${c}</th>`).join("")}</tr>${t.cmds.map(r => `<tr><td><code>${r[0]}</code></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</table><p class="mute">${t.timeNote}</p>
+<h2>${t.subH}</h2><ol>${t.subSteps.map(x => `<li>${x}</li>`).join("")}</ol><p>${t.subNote}</p>
+<h2>${t.folH}</h2><p>${t.folText}</p>
+<h2>${t.privH}</h2><ul class="dot">${t.priv.map(x => `<li>${x}</li>`).join("")}</ul>
+<h2>${t.contactH}</h2><p>${t.contact}</p>`;
+}
+// the site's light / dark choice
+(function () { const p = localStorage.getItem("ztmy_theme") || "auto"; const light = p === "light" || (p === "auto" && matchMedia("(prefers-color-scheme: light)").matches); if (light) document.documentElement.dataset.theme = "light"; })();
+document.getElementById("lang").onchange = e => { const u = new URL(location.href); u.searchParams.set("lang", e.target.value); history.replaceState(null, "", u); render(e.target.value); };
+render(pick());
+</script></body></html>

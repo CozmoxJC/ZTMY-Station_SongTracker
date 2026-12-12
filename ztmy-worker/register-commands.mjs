@@ -1,4 +1,4 @@
-// Registers the slash commands (/help, /now, /next, /list, /recent, /subscribe, /unsubscribe, /webhook, /remind, /radio) with Discord. Run once (and again only if you change the command):
+// Registers the slash commands (/help, /now, /next, /list, /recent, /follow, /unfollow, /subscribe, /unsubscribe, /webhook, /servers, /remind, /radio) with Discord. Run once (and again only if you change the command):
 //   PowerShell:  $env:DISCORD_TOKEN="your bot token"; node register-commands.mjs
 // The token is read from the environment so it never ends up in a file.
 const APP_ID = "1574418270784590005";
@@ -54,12 +54,33 @@ const commands = [
       ],
     }],
   },
+  // (v73) Anyone: ACAね's messages as a DM. contexts [0, 1] = servers and the bot's DMs.
+  {
+    name: "follow",
+    description: "Get ACAね's chat messages as a DM",
+    description_localizations: loc("ACAね 在聊天室發言時私訊你", "ACAね 在聊天室发言时私信你", "ACAね のチャット発言を DM で受け取る", "ACAね의 채팅 발언을 DM으로 받기"),
+    contexts: [0, 1],
+    options: [{
+      name: "lang", description: "Translation language (default: your Discord language)", type: 3, required: false,
+      description_localizations: loc("翻譯語言（預設是你的 Discord 語言）", "翻译语言（默认是你的 Discord 语言）", "翻訳の言語（既定は Discord の言語）", "번역 언어 (기본: Discord 언어)"),
+      choices: [
+        { name: "繁體中文", value: "zh-TW" }, { name: "简体中文", value: "zh-CN" }, { name: "English", value: "en" },
+        { name: "日本語", value: "ja" }, { name: "한국어", value: "ko" },
+      ],
+    }],
+  },
+  {
+    name: "unfollow",
+    description: "Stop the DMs of ACAね's chat messages",
+    description_localizations: loc("不再私訊 ACAね 的發言", "不再私信 ACAね 的发言", "ACAね の発言の DM をやめる", "ACAね 발언 DM 그만 받기"),
+    contexts: [0, 1],
+  },
   // Server admins only: default_member_permissions "16" = Manage Channels (others do not see these commands);
   // contexts [0] = servers only, not DMs.
   {
     name: "subscribe",
-    description: "Post ACAね's chat messages in this channel (admins)",
-    description_localizations: loc("把 ACAね 的聊天室發言貼到這個頻道（管理員）", "把 ACAね 的聊天室发言发到这个频道（管理员）", "ACAね のチャット発言をこのチャンネルに投稿（管理者）", "ACAね의 채팅 발언을 이 채널에 올리기 (관리자)"),
+    description: "Post ACAね's chat messages in this channel (admins; a server's first time needs approval)",
+    description_localizations: loc("把 ACAね 的聊天室發言貼到這個頻道（管理員；伺服器第一次要等同意）", "把 ACAね 的聊天室发言发到这个频道（管理员；服务器第一次需等同意）", "ACAね のチャット発言をこのチャンネルに投稿（管理者・初回は承認制）", "ACAね의 채팅 발언을 이 채널에 올리기 (관리자, 첫 구독은 승인 필요)"),
     default_member_permissions: "16", contexts: [0],
     options: [{
       name: "lang", description: "Translation language (default: Traditional Chinese)", type: 3, required: false,
@@ -104,6 +125,24 @@ const commands = [
         description_localizations: loc("移除 Webhook", "移除 Webhook", "Webhook を削除", "웹후크 삭제"),
         options: [{ name: "id", description: "The webhook ID shown by /webhook list", type: 3, required: true,
           description_localizations: loc("用 /webhook list 查到的 ID", "用 /webhook list 查到的 ID", "/webhook list で表示される ID", "/webhook list에 나오는 ID") }] },
+    ],
+  },
+  {
+    name: "servers",
+    description: "Servers that asked to use /subscribe (bot owner only)",
+    description_localizations: loc("申請使用 /subscribe 的伺服器（只有 Bot 擁有者）", "申请使用 /subscribe 的服务器（仅 Bot 拥有者）", "/subscribe を申請したサーバー（Bot オーナーのみ）", "/subscribe를 신청한 서버 (Bot 소유자만)"),
+    default_member_permissions: "0", contexts: [0, 1],
+    options: [
+      { name: "list", description: "List the servers and their status", type: 1,
+        description_localizations: loc("列出伺服器和狀態", "列出服务器和状态", "サーバーと状態の一覧", "서버와 상태 목록") },
+      { name: "approve", description: "Approve a server", type: 1,
+        description_localizations: loc("同意一個伺服器", "同意一个服务器", "サーバーを承認", "서버 승인"),
+        options: [{ name: "id", description: "The server ID shown by /servers list", type: 3, required: true,
+          description_localizations: loc("用 /servers list 查到的伺服器 ID", "用 /servers list 查到的服务器 ID", "/servers list に表示される ID", "/servers list에 나오는 서버 ID") }] },
+      { name: "revoke", description: "Reject or revoke a server (its subscriptions stop)", type: 1,
+        description_localizations: loc("拒絕或撤銷一個伺服器（它的訂閱會取消）", "拒绝或撤销一个服务器（它的订阅会取消）", "サーバーを却下・取り消し（購読も解除）", "서버 거절·취소 (구독도 해제)"),
+        options: [{ name: "id", description: "The server ID shown by /servers list", type: 3, required: true,
+          description_localizations: loc("用 /servers list 查到的伺服器 ID", "用 /servers list 查到的服务器 ID", "/servers list に表示される ID", "/servers list에 나오는 서버 ID") }] },
     ],
   },
   {
