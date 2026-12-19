@@ -1,6 +1,6 @@
 // Public JSON API for other programs (Discord bots, widgets...). Same schedule maths as the site and the bot (radio.js).
 // All times are ISO 8601 in UTC; the caller converts them to its own time zone.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, isRest, DEFAULT_DELAY_S } from "./radio.js";
+import { loadRadio, locate, nextAt, playingOccurrence, songIndex, findSongs, isOnly, isSong, isRest, DEFAULT_DELAY_S } from "./radio.js";
 
 
 const iso = ms => new Date(Math.round(ms)).toISOString();
@@ -8,7 +8,7 @@ const vInfo = v => ({ id: v.id, title: v.title, group: v.group || null, youtube_
 
 export const API_INDEX = {
   name: "ZTMY TV radio schedule API (unofficial, fan-made)",
-  note: "A calculated schedule, not live data from YouTube; the live stream itself is delayed by seconds to about a minute. Times are UTC (ISO 8601).",
+  note: "A calculated schedule, not live data from YouTube; the live stream itself is delayed by seconds to about a minute. Times are UTC (ISO 8601). While the radio's list is changing, /api/now, /api/next and /api/list answer { paused: true, mode, since, note } instead of times.",
   endpoints: {
     "/api/now": "what is playing now, and what comes next",
     "/api/next?song=NAME&count=3": "the next times a song plays (count 1-10)",
@@ -52,7 +52,7 @@ export async function apiNext(env, query, count) {
   for (const o of songIndex(R).get(name)) {
     const start = o.t.start ?? 0, exact = !(o.v.tracks.length > 1 && o.t.start == null);
     const row = at => ({ at: iso(at), video: vInfo(o.v), track: o.k + 1, exact });   // exact=false: song start unknown, time is the video start
-    if (c.v === o.v && c.k === o.k) playing.push(row(now - (c.within - start) * 1000));
+    if (playingOccurrence(c, o)) playing.push(row(now - (c.within - start) * 1000));
     const first = nextAt(R, now, o.v.off + start);
     for (let j = 0; j < count; j++) upcoming.push(row(first + j * L));
   }

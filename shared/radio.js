@@ -132,6 +132,14 @@
     return base + Math.ceil((ms - base) / L) * L;
   }
 
+  // The index stores the first segment of each performance, including split live songs.
+  function playingOccurrence(c, o) {
+    if (!c || c.v.id !== o.v.id || c.k < 0) return false;
+    let k = c.k;
+    while (isCont(c.v, k)) k--;
+    return k === o.k;
+  }
+
   // Song index: a name that contains a known song name (e.g. "秒針を噛む-Byoushinwo Kamu") is grouped under that song;
   // the rest keep their own name. Map: song name -> [{ v, t, k }] (every place it plays).
   //   seedKnown: also list known songs that the radio does not play (empty list)   — the website's "Find a song"
@@ -163,5 +171,5 @@
     return { D, TOTAL, ANCH };
   }
 
-  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, PART, partLabel, isCont, isRest, segLabel, DEFAULT_DELAY_S, useRadioDurations, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, songIndex, prepare };
+  globalThis.ZTMYRadio = { NAME_JA, nS, NON_SONG, isSong, isOnly, SEG, PART, partLabel, isCont, isRest, segLabel, DEFAULT_DELAY_S, useRadioDurations, mod, localizeNames, estimateMissing, layout, anchorOf, pos, pickTrack, locate, nextAt, playingOccurrence, songIndex, prepare };
 })();

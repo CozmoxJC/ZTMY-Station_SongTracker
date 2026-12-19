@@ -247,8 +247,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v73";
-const BUILD = "73";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v74";
+const BUILD = "74";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -664,7 +664,7 @@ function occHtml(occ) {
       + (ready() ? `<div class="num mute">${T("輪內位置 {p}", { p: hms(off) })}</div>` : "") + "</li>"; };
   if (!ready()) return "<ul>" + occ.map(o => li(o, 0, false)).join("") + "</ul>";
   const cur = locate(qms), loopEnd = nextAt(qms, 0);
-  const items = occ.map(o => ({ o, nx: nextAt(qms, o.v.off + (o.t.start ?? 0)), now: !!cur && cur.v.id === o.v.id && (cur.track ? cur.track === o.t : true) })).sort((a, b) => a.nx - b.nx);
+  const items = occ.map(o => ({ o, nx: nextAt(qms, o.v.off + (o.t.start ?? 0)), now: o.k == null ? cur?.v.id === o.v.id : RADIO.playingOccurrence(cur, o) })).sort((a, b) => a.nx - b.nx);
   const nowItems = items.filter(x => x.now), rest = items.filter(x => !x.now);
   const thisLoop = rest.filter(x => x.nx < loopEnd), nextLoop = rest.filter(x => x.nx >= loopEnd);
   const sep = t => `<li class="sep">${t}</li>`;
@@ -946,9 +946,28 @@ function pausedNow() {
 // "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
 // playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
 // the site uses it (LIVE) until data.json carries it (data.json "list_confirmed" at or after the confirmation).
+let liveRequest = 0;
 async function loadLive() {
+  const request = ++liveRequest;
   let j = null;
-  try { j = await (await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) })).json(); }
+  try {
+    const response = await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    if (!response.ok) return;
+    j = await response.json();
+    if (request !== liveRequest || typeof j?.active !== "boolean" || j.error) return;
+    if (j.active && j.mode != null && !["confirmed", "observing"].includes(j.mode)) return;
+    if (j.active && j.mode === "confirmed") {
+      if (!Number.isFinite(j.confirmed_at) || j.confirmed_at <= 0 || j.confirmed_at > 8.64e15) return;
+      // A newer local list may already have renumbered all of the old video IDs.
+      if (RAW0.list_confirmed && Date.parse(RAW0.list_confirmed) >= j.confirmed_at - 60000) {
+        j = { active: false };
+      } else if (!Array.isArray(j.list) || j.list.length < 10 ||
+          !Number.isInteger(j.anchor?.index) || j.anchor.index < 0 || j.anchor.index >= j.list.length ||
+          !Number.isFinite(j.anchor.start) || j.anchor.start <= 0 || j.anchor.start > 8.64e15 ||
+          !j.list.every(x => x && (x.n != null ? Number.isFinite(x.len) && x.len > 0 :
+          RAW0.videos.some(v => v.id === x.id)))) return;
+    }
+  }
   catch (e) { return; }   // the Worker cannot be reached: keep what is in use (data.json at first)
   // j.now (while paused): what the observer's audio fingerprinting says is playing. It changes often and needs no full
   // redraw, so it is kept apart from the list (the comparison below leaves it out)
@@ -957,7 +976,6 @@ async function loadLive() {
   RAW = RAW0; LIVE = null; PAUSE = null;
   if (!j || !j.active) return true;
   if (j.mode !== "confirmed") { PAUSE = { updated: j.updated, since: j.since || j.updated, facts: j.facts || {}, manual: !!j.manual }; return true; }   // also an older list without a mode
-  if (RAW0.list_confirmed && Date.parse(RAW0.list_confirmed) >= j.confirmed_at - 60000) return true;   // data.json already has this list
   const byId = new Map(RAW0.videos.map(v => [v.id, v])), vids = [];
   for (const x of j.list || []) {
     if (x.n != null) {   // a new video: the title and tracks the maintainer typed, else placeholders; cuts = its switch silences
@@ -969,7 +987,6 @@ async function loadLive() {
     }
     else if (byId.has(x.id)) vids.push(byId.get(x.id));
   }
-  if (vids.length < 10) return true;
   const a = vids[j.anchor.index] || vids[0];
   RAW = { ...RAW0, videos: vids, loop: vids.reduce((t, v) => t + (v.radio_duration || v.duration || 0), 0), anchor: { video_id: a.id, start: new Date(j.anchor.start).toISOString(), basis: "broadcast" } };
   LIVE = { confirmed_at: j.confirmed_at };

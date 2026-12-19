@@ -44,16 +44,33 @@ export default {
     return new Response("Not found", { status: 404 });
   },
 
+  // Each wakeup gets its own subrequest budget. Recipient data stays in D1.
+  async queue(batch, env) {
+    for (const message of batch.messages) {
+      if (message.body === OUTBOX_WAKEUP) {
+        const more = await drainOutbox(env);
+        if (more && message.attempts <= 3) message.retry({ delaySeconds: 0 });
+        else message.ack();
+        continue;
+      }
+      const [first, ...later] = await sendReminders(env);
+      // Keep short retries independent of a longer per-recipient rate limit.
+      if (later.length) await env.REMINDER_QUEUE.sendBatch(later.map(delaySeconds => ({ body: 1, delaySeconds })));
+      if (first == null) message.ack();
+      else message.retry({ delaySeconds: first });
+    }
+  },
+
   // ---- Cron trigger: every minute ----
   async scheduled(event, env, ctx) {
     const minute = new Date(event.scheduledTime).getUTCMinutes();
     // The chat is read for most of the minute (a streaming connection); the other jobs run alongside it, not after it.
     ctx.waitUntil(Promise.all([
       run("pollChat", () => pollChat(env, event.scheduledTime + STREAM_S * 1000)),
+      run("reminders", () => queueReminders(env)),
       (async () => {
         await run("retryTranslations", () => retryTranslations(env));
-        await run("outbox", () => drainOutbox(env));
-        await run("reminders", () => sendReminders(env));
+        await run("outbox", () => queueOutbox(env));
         await run("observerWatch", () => observerWatch(env));
         await run("checkReminders", () => checkReminders(env));
         await run("viewers", () => viewersWatch(env, minute));
@@ -192,7 +209,7 @@ async function handleChatPage(env, data) {
       await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
       if (tr["zh-TW"]) await run("editDm", () => editDm(env, dmId, ownerMessage(text, tr, at, who, av, "zh-TW", play)));
     }
-    await run("broadcast", () => broadcast(env, m.id, text, tr, at, who, av));   // subscribed server channels
+    await run("broadcast", () => broadcast(env, m.id));
   }
   // Only the other viewers' messages are dropped here: they are never stored.
   if (data.nextPageToken) await setState(env, "pageToken", data.nextPageToken);
@@ -371,15 +388,20 @@ async function retryTranslations(env) {
 // ============================================================================================
 // 3. Discord: DMs and the /recent slash command
 // ============================================================================================
-async function discord(env, path, body, method = "POST") {
+async function discord(env, path, body, method = "POST", signal) {
   const r = await fetch(`${discordApi(env)}${path}`, {
-    method,
+    method, signal,
     headers: { "Content-Type": "application/json", Authorization: `Bot ${env.DISCORD_TOKEN}` },
     body: JSON.stringify(body),
   });
   if (!r.ok) {
     const txt = await r.text(), e = new Error(`discord ${path} ${r.status}: ${txt.slice(0, 200)}`);
-    e.status = r.status; try { e.code = JSON.parse(txt).code; } catch (x) {}
+    e.status = r.status;
+    try {
+      const details = JSON.parse(txt);
+      e.code = details.code;
+      if (r.status === 429) e.retryAfter = Number(details.retry_after);
+    } catch (x) {}
     throw e;
   }
   return r.json();
@@ -388,7 +410,7 @@ async function discord(env, path, body, method = "POST") {
 const NO_PINGS = { parse: [] };
 const post = (env, ch, content) => discord(env, `/channels/${ch}/messages`, { content: content.slice(0, 2000), allowed_mentions: NO_PINGS });
 // body: a whole message ({ content, embeds, allowed_mentions }), e.g. from ownerMessage()
-const send = (env, ch, body) => discord(env, `/channels/${ch}/messages`, body);
+const send = (env, ch, body, signal) => discord(env, `/channels/${ch}/messages`, body, "POST", signal);
 
 async function dm(env, body) {
   let ch = await getState(env, "dmChannel");
@@ -437,63 +459,122 @@ const ownerMessage = (...a) => ({ content: "", embeds: [ownerEmbed(...a)], allow
 // Discord answers 403 / 404 when the bot was removed, lost its permissions or the channel was deleted: that subscription
 // is then dropped, so it is not retried every minute. Other errors (Discord down, rate limit) leave it in place.
 const GONE = e => e && (e.status === 403 || e.status === 404);
-// (v73) A run may make only about 50 requests on the free plan, and the chat, translation and reminders need some of
-// them: at most BROADCAST_BATCH posts go out at once, the rest wait in the outbox and drainOutbox() sends
-// OUTBOX_BATCH of them each minute. Targets: subscribed channels (servers and /follow DMs), then webhooks.
-const BROADCAST_BATCH = 20, OUTBOX_BATCH = 20;
-async function broadcast(env, msgId, text, tr, publishedAt, author, avatar) {
-  const subs = (await env.DB.prepare("SELECT channel_id, lang FROM subscriptions ORDER BY created_at").all()).results;
-  const hooks = (await env.DB.prepare("SELECT id, lang FROM webhooks ORDER BY created_at").all()).results;
-  const targets = [...subs.map(x => ({ target: x.channel_id, lang: x.lang })), ...hooks.map(w => ({ target: "wh:" + w.id, lang: w.lang }))];
-  const now = targets.slice(0, BROADCAST_BATCH), later = targets.slice(BROADCAST_BATCH);
-  for (const x of later) await env.DB.prepare("INSERT OR IGNORE INTO outbox (msg_id, target, lang, created_at) VALUES (?, ?, ?, ?)").bind(msgId, x.target, x.lang, Date.now()).run();
-  for (const x of now) await postTo(env, x.target, x.lang, msgId, text, tr, publishedAt, author, avatar);
+// Type 1 wakes reminders. Type 2 drains older broadcasts with its own invocation budget.
+const OUTBOX_BATCH = 20, OUTBOX_WAKEUP = 2;
+const OUTBOX_BUDGET_MS = 25000, OUTBOX_POST_MS = 10000;
+async function broadcast(env, msgId) {
+  // Snapshot all destinations in one statement. Cron covers overflow or a failed wakeup.
+  const added = await env.DB.prepare(`INSERT OR IGNORE INTO outbox (msg_id, target, lang, created_at)
+    SELECT ?, target, lang, ? FROM (
+      SELECT channel_id AS target, lang, 0 AS kind, created_at FROM subscriptions
+      UNION ALL SELECT 'wh:' || id, lang, 1, created_at FROM webhooks
+    ) ORDER BY kind, created_at, target`).bind(msgId, Date.now()).run();
+  if (added.meta.changes) await env.REMINDER_QUEUE.send(OUTBOX_WAKEUP);
 }
-// One post to one target. Discord answers 403 / 404 when the bot was removed, lost its permissions, the channel was
-// deleted or the person no longer accepts DMs: that subscription is then dropped, so it is not retried every minute.
-// Other errors (Discord down, rate limit) leave it in place.
-async function postTo(env, target, lang, msgId, text, tr, publishedAt, author, avatar) {
-  const body = ownerMessage(text, tr, publishedAt, author, avatar, lang);
-  if (target.startsWith("wh:")) {
-    const w = await env.DB.prepare("SELECT url FROM webhooks WHERE id = ?").bind(target.slice(3)).first();
-    if (!w) return;
-    try {
-      const p = await hookPost(w.url, body);
-      await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, target, p.id, lang, Date.now()).run();
-    } catch (e) {
-      if (e.status === 404 || e.status === 401) { await env.DB.prepare("DELETE FROM webhooks WHERE id = ?").bind(target.slice(3)).run(); console.log("webhook removed:", target, e.message); }   // deleted on their side
-      else console.error("webhook", target, "failed:", e.message);
-    }
-    return;
-  }
-  try {
-    const p = await send(env, target, body);
-    await env.DB.prepare("INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at) VALUES (?, ?, ?, ?, ?)").bind(msgId, target, p.id, lang, Date.now()).run();
-  } catch (e) {
-    if (GONE(e)) { await env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(target).run(); console.log("subscription removed:", target, e.message); }
-    else console.error("post to", target, "failed:", e.message);
-  }
+
+async function queueOutbox(env) {
+  // A busy drain already owns the work. Avoid spending another Queue signal on it.
+  const pending = await env.DB.prepare(`SELECT 1 FROM outbox o JOIN owner_messages m ON m.id = o.msg_id
+    WHERE NOT EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND CAST(v AS INTEGER)>?) LIMIT 1`)
+    .bind(Date.now()).first();
+  if (pending) await env.REMINDER_QUEUE.send(OUTBOX_WAKEUP);
 }
-// Every minute: the posts that did not fit in the first run, oldest first. A target that unsubscribed meanwhile is skipped.
+
 async function drainOutbox(env) {
-  const rows = (await env.DB.prepare("SELECT o.msg_id, o.target, o.lang, m.text, m.tr, m.published_at, m.author, m.avatar FROM outbox o JOIN owner_messages m ON m.id = o.msg_id ORDER BY o.created_at LIMIT ?").bind(OUTBOX_BATCH).all()).results;
-  if (!rows.length) return;
-  const av = await getState(env, "ownerAvatar") || "";
-  for (const x of rows) {
-    await env.DB.prepare("DELETE FROM outbox WHERE msg_id = ? AND target = ?").bind(x.msg_id, x.target).run();
-    const still = x.target.startsWith("wh:") ? await env.DB.prepare("SELECT 1 FROM webhooks WHERE id = ?").bind(x.target.slice(3)).first()
-      : await env.DB.prepare("SELECT 1 FROM subscriptions WHERE channel_id = ?").bind(x.target).first();
-    if (!still) continue;
-    const tr = x.tr ? JSON.parse(x.tr) : null;
-    await postTo(env, x.target, x.lang, x.msg_id, x.text, tr, x.published_at, x.author, x.avatar || av);
+  const now = Date.now(), deadline = now + OUTBOX_BUDGET_MS;
+  // A single expiring lease serializes drains without writing a lease per destination.
+  const lease = (now + 45000) + ":" + crypto.randomUUID();
+  const lock = await env.DB.prepare(`INSERT INTO state (k,v) VALUES ('outboxLease',?)
+    ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE CAST(state.v AS INTEGER) <= ?`).bind(lease, now).run();
+  if (!lock.meta.changes) return false;
+  try {
+    return await deliverOutbox(env, deadline, lease);
+  } finally {
+    await env.DB.prepare("UPDATE state SET v='0' WHERE k='outboxLease' AND v=?").bind(lease).run();
   }
+}
+
+async function deliverOutbox(env, deadline, lease) {
+  const rows = (await env.DB.prepare(`SELECT o.msg_id, o.target, o.lang, m.text, m.published_at, m.author,
+      COALESCE(NULLIF(m.avatar,''), (SELECT v FROM state WHERE k = 'ownerAvatar'), '') AS avatar
+    FROM outbox o JOIN owner_messages m ON m.id = o.msg_id
+    ORDER BY o.created_at, o.rowid LIMIT ?`).bind(OUTBOX_BATCH).all()).results;
+  let edits = 0, pending;
+  // Flush one delivery together with the next destination lookup, including the last delivery on exit.
+  async function flush(next) {
+    const statements = [];
+    if (pending) {
+      const { row, post, prune } = pending;
+      statements.push(env.DB.prepare(`DELETE FROM outbox WHERE msg_id=? AND target=?
+        AND EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND v=?)`).bind(row.msg_id, row.target, lease));
+      if (prune) statements.push(prune);
+      if (post) {
+        // The translation writer either sees this mapping or has already committed its translation.
+        statements.push(env.DB.prepare(`INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at)
+          SELECT id, ?, ?, ?, ? FROM owner_messages WHERE id=? AND tr IS NULL`)
+          .bind(row.target, post.id, row.lang, Date.now(), row.msg_id));
+        statements.push(env.DB.prepare("SELECT tr FROM owner_messages WHERE id=?").bind(row.msg_id));
+      }
+    }
+    if (next) {
+      const hook = next.target.startsWith("wh:");
+      const destination = hook ? "SELECT url FROM webhooks WHERE id=?" : "SELECT 1 FROM subscriptions WHERE channel_id=?";
+      statements.push(env.DB.prepare(`SELECT tr, (${destination}) AS active FROM owner_messages WHERE id=?`)
+        .bind(hook ? next.target.slice(3) : next.target, next.msg_id));
+    }
+    if (!statements.length) return;
+    const result = await env.DB.batch(statements);
+    if (pending?.post) {
+      const { row, post, url } = pending;
+      const latest = result[2].results[0]?.tr;
+      if (latest) {
+        edits++;
+        const body = ownerMessage(row.text, JSON.parse(latest), row.published_at, row.author, row.avatar, row.lang);
+        const signal = AbortSignal.timeout(Math.max(1, Math.min(OUTBOX_POST_MS, deadline - Date.now())));
+        try {
+          if (url) await hookPost(url, body, "PATCH", post.id, signal);
+          else await discord(env, `/channels/${row.target}/messages/${post.id}`, body, "PATCH", signal);
+        } catch (e) { console.error("broadcast translation edit failed", e.status || "network"); }
+      }
+    }
+    pending = null;
+    return next && result.at(-1).results[0];
+  }
+  for (const row of rows) {
+    if (deadline - Date.now() < OUTBOX_POST_MS) {
+      await flush();
+      return true;
+    }
+    const current = await flush(row);
+    const remaining = deadline - Date.now();
+    // Bound additional PATCH requests alongside 24 D1 calls and up to 20 POSTs.
+    if (remaining <= 0 || edits >= 5) return true;
+    pending = { row };
+    if (!current?.active) continue;
+    const url = row.target.startsWith("wh:") ? current.active : null;
+    const tr = current.tr ? JSON.parse(current.tr) : null;
+    const body = ownerMessage(row.text, tr, row.published_at, row.author, row.avatar, row.lang);
+    try {
+      const signal = AbortSignal.timeout(Math.min(OUTBOX_POST_MS, remaining));
+      const post = url ? await hookPost(url, body, "POST", "", signal) : await send(env, row.target, body, signal);
+      if (current.tr === null) pending = { row, post, url };
+    } catch (e) {
+      if (url && (e.status === 404 || e.status === 401)) {
+        pending.prune = env.DB.prepare("DELETE FROM webhooks WHERE id = ? AND url = ?").bind(row.target.slice(3), url);
+      } else if (!url && GONE(e)) {
+        pending.prune = env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(row.target);
+      } else console.error("broadcast delivery failed", e.status || "network");
+    }
+  }
+  await flush();
+  return false;
 }
 // Webhooks: a URL that lets anyone holding it post in one channel, so it is kept only in the database and never shown in full.
 // ?wait=true makes Discord return the message, whose id is needed to add a late translation.
-async function hookPost(url, body, method = "POST", messageId = "") {
+async function hookPost(url, body, method = "POST", messageId = "", signal) {
   if (typeof body === "string") body = { content: body.slice(0, 2000), allowed_mentions: NO_PINGS };
   const r = await fetch(messageId ? `${url}/messages/${messageId}` : `${url}?wait=true`, {
-    method, headers: { "Content-Type": "application/json" },
+    method, signal, headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, ...(method === "POST" ? { username: "ZTMY TV Tracker" } : {}) }),
   });
   if (!r.ok) { const e = new Error(`webhook ${r.status}: ${(await r.text()).slice(0, 200)}`); e.status = r.status; throw e; }
@@ -608,8 +689,20 @@ async function cmdServers(env, i, L) {
     Object.assign(g, gi);
   }
   const dms = (await env.DB.prepare("SELECT COUNT(*) AS n FROM subscriptions WHERE guild_id IS NULL").first()).n;
-  const lines = rows.map(g => `• ${ST_NAME[g.status] || g.status}　**${mdEsc(g.name || "—")}**（${g.members ?? "?"} 人）\`${g.guild_id}\`　${g.ch} 個頻道`);
-  return (lines.length ? "🗂 伺服器：\n" + lines.join("\n") : "還沒有任何伺服器申請。") + `\n私訊訂閱（/follow）：${dms} 人`;
+  // Every server the bot is in (one request, up to 200), so servers that only use /now, /next etc. show too.
+  let all = null;
+  try { all = await discord(env, "/users/@me/guilds?with_counts=true&limit=200", undefined, "GET"); }
+  catch (e) { console.error("guild list failed:", e.message); }
+  const inBot = all && new Set(all.map(g => g.id));
+  const lines = rows.map(g => `• ${ST_NAME[g.status] || g.status}　**${mdEsc(g.name || "—")}**（${g.members ?? "?"} 人）\`${g.guild_id}\`　${g.ch} 個頻道${inBot && !inBot.has(g.guild_id) ? "　（Bot 已不在）" : ""}`);
+  let out = lines.length ? "🗂 申請過訂閱的伺服器：\n" + lines.join("\n") : "還沒有任何伺服器申請訂閱。";
+  if (all) {
+    const asked = new Set(rows.map(g => g.guild_id)), rest = all.filter(g => !asked.has(g.id));
+    const more = rest.slice(0, 25).map(g => `• **${mdEsc(g.name || "—")}**（${g.approximate_member_count ?? "?"} 人）\`${g.id}\``);
+    out += `\n\n🤖 Bot 所在的伺服器共 ${all.length} 個${all.length >= 200 ? "（可能更多，只查前 200 個）" : ""}；沒申請訂閱、只用查詢指令的 ${rest.length} 個：`
+      + (more.length ? "\n" + more.join("\n") : "無") + (rest.length > 25 ? `\n…另外 ${rest.length - 25} 個` : "");
+  } else out += "\n\n（向 Discord 查 Bot 所在的伺服器失敗）";
+  return out + `\n\n私訊訂閱（/follow）：${dms} 人`;
 }
 // /follow and /unfollow: anyone gets ACAね's messages as a DM. One subscription per person: a second /follow changes
 // its language. The DM channel id is the subscription's channel_id, guild_id stays NULL.
@@ -657,6 +750,7 @@ const REMIND_LEAD_MIN = 5, REMIND_LEAD_MAX = 120, REMIND_MAX = 10;   // default 
 async function cmdRemind(env, i, L) {
   const user = i.member?.user?.id || i.user?.id, sub = (i.data.options || [])[0] || {}, o = name => (sub.options || []).find(x => x.name === name)?.value;
   if (sub.name === "add") {
+    if (await schedulePaused(env)) return tr_(L, "paused");   // (12-13) no reminder from a list that is changing
     const R = await loadRadio(env), name = findSongs(R, String(o("song") || ""))[0];
     if (!name) return tr_(L, "notFound", { q: mdEsc(String(o("song") || "").slice(0, 50)) });
     const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM reminders WHERE user_id = ?").bind(user).first()).n;
@@ -666,7 +760,7 @@ async function cmdRemind(env, i, L) {
     if (!np) return tr_(L, "notFound", { q: mdEsc(name) });
     const repeat = o("repeat") === true;
     const r = await env.DB.prepare("INSERT INTO reminders (user_id, song, lang, lead_min, repeat, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(user, name, L, lead, repeat ? 1 : 0, np.at - lead * 60000, Date.now()).run();
+      .bind(user, name, L, lead, repeat ? 1 : 0, Math.round(np.at) - lead * 60000, Date.now()).run();
     return tr_(L, "remAdded", { id: r.meta.last_row_id, s: name, when: playWhen(np.at), m: lead, rep: tr_(L, repeat ? "remRepeat" : "remOnce") });
   }
   if (sub.name === "remove") {
@@ -677,30 +771,123 @@ async function cmdRemind(env, i, L) {
   const rows = (await env.DB.prepare("SELECT id, song, repeat, next_at, lead_min FROM reminders WHERE user_id = ? ORDER BY next_at").bind(user).all()).results;
   return rows.length ? tr_(L, "remList") + "\n" + rows.map(x => tr_(L, "remRow", { id: x.id, s: mdEsc(x.song), when: playWhen(x.next_at + x.lead_min * 60000), rep: x.repeat ? tr_(L, "remRowRep") : "" })).join("\n") : tr_(L, "remNone");
 }
-// Every minute: send the reminders that are due. A repeating one moves on to the song's next play; a one-off is deleted.
-async function sendReminders(env) {
-  const now = Date.now(), due = (await env.DB.prepare("SELECT * FROM reminders WHERE next_at <= ? ORDER BY next_at LIMIT 20").bind(now).all()).results;
-  if (!due.length) return;
-  const R = await loadRadio(env);
-  for (const x of due) {
-    const np = nextPlay(R, x.song, now - 60000);   // the play this reminder is about (data.json may have changed since it was set)
-    if (!np) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; }
-    const minutes = Math.max(1, Math.round((np.at - now) / 60000));
-    if (np.at - now <= (x.lead_min + 2) * 60000) {   // skip a stale one (Worker was down): no "starts in 300 minutes"
-      try { await userDm(env, x.user_id, reminderText(x.lang, x.song, np.at, np.o, minutes)); }
-      catch (e) { if (e.code === 50007 || GONE(e)) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; } throw e; }
+// Two waves of three deliveries. Even a cold DM needs at most two Discord requests.
+const REMINDER_BATCH = 6, REMINDER_PARALLEL = 3, REMINDER_LEASE_MS = 45000;
+const REMINDER_LOOKAHEAD_MS = 60000, REMINDER_SCAN_LIMIT = 600, QUEUE_BATCH_LIMIT = 100;
+const REMINDER_EARLY_MS = 3000;
+async function queueReminders(env) {
+  const now = Date.now();
+  const { results } = await env.DB.prepare(`SELECT next_at FROM reminders
+    WHERE next_at <= ? AND lease_until <= ? ORDER BY next_at, id LIMIT ?`)
+    .bind(now + REMINDER_LOOKAHEAD_MS, now, REMINDER_SCAN_LIMIT).all();
+  if (!results.length || await schedulePaused(env)) return;
+  // One wakeup covers at most one claim, with all rows due by that same wakeup.
+  let i = 0;
+  while (i < results.length) {
+    const sentAt = Date.now(), messages = [];
+    while (i < results.length && messages.length < QUEUE_BATCH_LIMIT) {
+      const delaySeconds = Math.max(0, Math.ceil((results[i].next_at - sentAt) / 1000));
+      const cutoff = sentAt + delaySeconds * 1000;
+      const limit = Math.min(i + REMINDER_BATCH, results.length);
+      do { i++; } while (i < limit && results[i].next_at <= cutoff);
+      messages.push(delaySeconds ? { body: 1, delaySeconds } : { body: 1 });
     }
-    if (!x.repeat) { await env.DB.prepare("DELETE FROM reminders WHERE id = ?").bind(x.id).run(); continue; }
-    const nx = nextPlay(R, x.song, np.at + 1000);
-    await env.DB.prepare("UPDATE reminders SET next_at = ? WHERE id = ?").bind(nx.at - x.lead_min * 60000, x.id).run();
+    await env.REMINDER_QUEUE.sendBatch(messages);
   }
 }
-async function dmChannel(env, userId) {   // a DM channel per user, remembered in state
+
+async function sendReminders(env) {
+  if (await schedulePaused(env)) return [];
+  const R = await loadRadio(env), now = Date.now();
+  // Claim and read in one statement. A later owner has a strictly later expiry.
+  const due = (await env.DB.prepare(`UPDATE reminders SET lease_until = ? WHERE id IN
+    (SELECT id FROM reminders WHERE next_at <= ? AND lease_until <= ? ORDER BY next_at, id LIMIT ?)
+    RETURNING *`).bind(now + REMINDER_LEASE_MS, now, now, REMINDER_BATCH).all()).results;
+  const retryAt = [];
+  for (let i = 0; i < due.length; i += REMINDER_PARALLEL) {
+    const wave = due.slice(i, i + REMINDER_PARALLEL);
+    const results = await Promise.allSettled(wave.map(x => deliverReminder(env, R, x)));
+    for (const result of results) {
+      // A database failure leaves only that row leased. The next cron can reclaim it.
+      if (result.status === "rejected") {
+        console.error("reminder delivery interrupted");
+        retryAt.push(now + REMINDER_LEASE_MS);
+      } else if (result.value) retryAt.push(result.value);
+    }
+  }
+  // A shared wakeup can arrive between two deadlines less than a second apart.
+  // Check after delivery so the lookup cannot interrupt work already claimed.
+  const through = due.length ? Math.max(...due.map(row => row.next_at)) + 999 : now + REMINDER_EARLY_MS;
+  if (due.length === REMINDER_BATCH) {
+    // An expired lease or a new row can displace a timer's intended work.
+    // Share one follow-up per second across consumers looking at the same backlog.
+    const end = Date.now();
+    const rescue = await env.DB.prepare(`INSERT INTO state (k, v)
+      SELECT 'reminderCatchup', ? WHERE EXISTS (
+        SELECT 1 FROM reminders WHERE next_at <= ? AND lease_until <= ?)
+      ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(state.v AS INTEGER) <= ?`)
+      .bind(String(end), Math.max(end, through), end, end - 1000).run();
+    if (rescue.meta.changes) retryAt.push(end + 1000);
+  } else if (through > now) {
+    const near = await env.DB.prepare(`SELECT next_at FROM reminders
+      WHERE next_at > ? AND next_at <= ? AND lease_until <= ? ORDER BY next_at LIMIT 1`)
+      .bind(now, through, now).first();
+    if (near) retryAt.push(near.next_at);
+  }
+  // Cron covers longer waits. Coalesce matching delays after both waves have finished.
+  const end = Date.now();
+  const delays = retryAt.map(at => Math.max(1, Math.ceil((at - end) / 1000)));
+  return [...new Set(delays.filter(s => s < 60))].sort((a, b) => a - b);
+}
+
+async function deliverReminder(env, R, x) {
+  const now = Date.now(), lead = x.lead_min * 60000;
+  if (now >= x.lease_until) return;
+  const remove = () => env.DB.prepare("DELETE FROM reminders WHERE id = ? AND lease_until = ?")
+    .bind(x.id, x.lease_until).run();
+  const schedule = at => env.DB.prepare("UPDATE reminders SET next_at = ?, lease_until = 0 WHERE id = ? AND lease_until = ?")
+    .bind(Math.round(at) - lead, x.id, x.lease_until).run();
+  // Start just before the stored millisecond so rounding cannot skip an overlapping play.
+  const target = x.next_at + lead;
+  const planned = target > now && nextPlay(R, x.song, Math.max(now + 1, target - 1));
+  const np = planned && Math.abs(planned.at - target) <= 1 ? planned : nextPlay(R, x.song, now + 1);
+  if (!np) { await remove(); return; }
+  if (Math.round(np.at) - lead > now) { await schedule(np.at); return; }
+  const minutes = Math.max(1, Math.round((np.at - now) / 60000));
+  try {
+    await userDm(env, x.user_id, reminderText(x.lang, x.song, np.at, np.o, minutes), x, np.at);
+  } catch (e) {
+    if (e.code === 50007 || GONE(e)) { await remove(); return; }
+    const seconds = Number.isFinite(e.retryAfter) ? Math.max(15, Math.ceil(e.retryAfter)) : 15;
+    const retryAt = Date.now() + seconds * 1000;
+    const result = await env.DB.prepare("UPDATE reminders SET lease_until = ? WHERE id = ? AND lease_until = ?")
+      .bind(retryAt, x.id, x.lease_until).run();
+    if (result.meta.changes) return retryAt;
+    return;
+  }
+  if (!x.repeat) { await remove(); return; }
+  await schedule(nextPlay(R, x.song, np.at + 1).at);
+}
+
+async function dmChannel(env, userId, signal) {   // a DM channel per user, remembered in state
   const key = "dm:" + userId; let ch = await getState(env, key);
-  if (!ch) { ch = (await discord(env, "/users/@me/channels", { recipient_id: userId })).id; await setState(env, key, ch); }
+  if (!ch) { ch = (await discord(env, "/users/@me/channels", { recipient_id: userId }, "POST", signal)).id; await setState(env, key, ch); }
   return ch;
 }
-async function userDm(env, userId, content) { return post(env, await dmChannel(env, userId), content); }
+async function userDm(env, userId, content, row, at) {
+  const signal = AbortSignal.timeout(10000);
+  const ch = await dmChannel(env, userId, signal);
+  // Recheck ownership, cancellation and pauses after opening the channel.
+  const valid = await env.DB.prepare(`SELECT 1 FROM reminders WHERE id = ? AND lease_until = ?
+    AND NOT EXISTS (SELECT 1 FROM state WHERE k = 'liveList' AND json_extract(v, '$.active') = 1)`)
+    .bind(row.id, row.lease_until).first();
+  if (!valid || Date.now() >= Math.min(row.lease_until, at)) throw new Error("reminder no longer ready");
+  // Discord also deduplicates recent retries if the first response was lost.
+  const nonce = "r" + row.id.toString(36) + "-" + Math.round(at).toString(36);
+  return discord(env, `/channels/${ch}/messages`, {
+    content: content.slice(0, 2000), allowed_mentions: NO_PINGS, nonce, enforce_nonce: true
+  }, "POST", signal);
+}
 
 // ============================================================================================
 // Observer: the maintainer's local observer page reports radio changes and a heartbeat
@@ -722,11 +909,16 @@ async function observerApi(request, env, url) {
   }
   if (url.pathname === "/observer/bye") { await setState(env, "obsBeat", "off"); return out({ ok: true }); }   // stopped on purpose: no alarm
   if (url.pathname === "/observer/live") {   // the radio's list is changing: the site pauses its schedule ("observing"), or uses the list the maintainer confirmed
-    if (body.active === false) { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return out({ ok: true, active: false }); }
-    const live = await liveFromBody(body, now);
+    const { raw, live: cur, changed } = await liveSnapshot(env);
+    const live = body.active === false ? { active: false, updated: now } : await liveFromBody(body, now);
     if (live.error) return out({ error: live.error }, 400);
-    if (live.mode === "observing") { const cur = JSON.parse((await getState(env, "liveList")) || "{}"); if (cur.active && cur.mode === "confirmed") return out({ ok: true, kept: "confirmed" }); }   // confirmed from Discord: the observer follows
-    await setState(env, "liveList", JSON.stringify(live));
+    const confirmed = state => live.mode === "observing" && state.active && state.mode === "confirmed";
+    if (confirmed(cur)) return out({ ok: true, kept: "confirmed" });
+    if (changed || !await writeLive(env, raw, live)) {
+      if (confirmed(await liveNow(env))) return out({ ok: true, kept: "confirmed" });
+      return out({ error: "live list changed, check the current state and retry" }, 409);
+    }
+    if (!live.active) return out({ ok: true, active: false });
     return out({ ok: true, mode: live.mode, entries: (live.list || []).length });
   }
   // What the fingerprints (observer 5.x) say is playing: { id, at (s into it), bt (broadcast ms it was at that point),
@@ -760,6 +952,36 @@ async function observerApi(request, env, url) {
   }
   return out({ error: "not found" }, 404);
 }
+// Compare the original stored string, including any whitespace. A missing row can only be inserted once.
+async function writeLive(env, raw, value) {
+  const next = JSON.stringify(value);
+  const stmt = raw == null
+    ? env.DB.prepare("INSERT OR IGNORE INTO state (k, v) VALUES (?, ?)").bind("liveList", next)
+    : env.DB.prepare("UPDATE state SET v = ? WHERE k = ? AND v = ?").bind(next, "liveList", raw);
+  return (await stmt.run()).meta.changes === 1;
+}
+async function readLive(env) {
+  const raw = await getState(env, "liveList");
+  return { raw, live: JSON.parse(raw || '{"active":false}') };
+}
+// Retire a confirmation once data.json includes it, preserving any concurrent pause.
+async function liveSnapshot(env) {
+  const snapshot = await readLive(env), { raw, live } = snapshot;
+  if (live.active && live.mode === "confirmed" && live.confirmed_at) {
+    const D = (await loadRadio(env)).D;
+    if (D.list_confirmed && Date.parse(D.list_confirmed) >= live.confirmed_at - 60000) {
+      const done = { active: false, updated: Date.now(), done: live.confirmed_at };
+      // Readers need the winner. A pending write must not use it as its original snapshot.
+      if (!await writeLive(env, raw, done)) return { ...await readLive(env), changed: true };
+      return { raw: JSON.stringify(done), live: done };
+    }
+  }
+  return snapshot;
+}
+async function liveNow(env) { return (await liveSnapshot(env)).live; }
+// While the list is changing (observing) or a confirmed list is not in data.json yet, the schedule from data.json is not
+// to be trusted: the bot, the reminders and the schedule API say so instead of guessing (the site pauses the same way).
+async function schedulePaused(env) { const live = await liveNow(env); return live.active ? live : null; }
 // The to-check list with the next time each point plays (as seen on a typical player), soonest first.
 async function checksWithTimes(env) {
   const c = JSON.parse((await getState(env, "checks")) || "null"); if (!c) return { updated: null, items: [] };
@@ -823,8 +1045,12 @@ function listFromBody(body) {
 async function cmdRadio(env, i, L) {
   if ((i.member?.user?.id || i.user?.id) !== env.NOTIFY_USER_ID) return tr_(L, "ownerOnly");
   const sub = ((i.data.options || [])[0] || {}).name, now = Date.now();
-  const cur = JSON.parse((await getState(env, "liveList")) || '{"active":false}');
-  if (sub === "pause") { await setState(env, "liveList", JSON.stringify({ active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } }));
+  const { raw, live: cur, changed } = await liveSnapshot(env);
+  const conflict = "清單狀態剛剛有變動，這次操作未套用。請先用 `/radio status` 確認最新狀態。";
+  if (changed && sub !== "status") return conflict;
+  if (sub === "pause") {
+    const paused = { active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } };
+    if (!await writeLive(env, raw, paused)) return conflict;
     return "⏸ 網站已暫停顯示時刻表（顯示「播放清單有變動，觀測中」）。開觀測頁後它會接手；要恢復用 `/radio resume`。"; }
   if (sub === "confirm") {
     if (!cur.active || cur.mode === "confirmed") return cur.mode === "confirmed" ? "新清單已經確認過了。" : "現在沒有待確認的新清單。";
@@ -834,10 +1060,13 @@ async function cmdRadio(env, i, L) {
     for (const x of list) if (x.n != null && !x.title) { const c = await matchUploads(env, x.len).catch(() => []), fit = c.filter(u => Math.abs(u.len - x.len) <= 1.5);
       if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; named.push(`新影片 ${x.n} →「${fit[0].title}」`); } }
     const live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list };
-    await setState(env, "liveList", JSON.stringify(live));
+    if (!await writeLive(env, raw, live)) return conflict;
     return `✅ 已確認新清單（${list.length} 支）：網站恢復顯示時刻表。${named.length ? "\n依長度套用了公開影片的標題：" + named.join("、") + "（不對的話，回到電腦前在觀測頁改名再確認一次）" : ""}\n新的 data.json 回到電腦前從觀測頁的確認單下載。`;
   }
-  if (sub === "resume") { await setState(env, "liveList", JSON.stringify({ active: false, updated: now })); return "▶ 網站已恢復，改用 data.json 的時刻表。"; }
+  if (sub === "resume") {
+    if (!await writeLive(env, raw, { active: false, updated: now })) return conflict;
+    return "▶ 網站已恢復，改用 data.json 的時刻表。";
+  }
   const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
   if (!cur.active) return "目前網站正常使用 data.json 的時刻表。";
   if (cur.mode === "confirmed") return `網站正在用你確認的新清單（確認於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。data.json 更新後會自動改回。`;
@@ -855,6 +1084,9 @@ function changeText(b, cands, now) {
   if (b.delta_s) lines.push(`之後的影片全部${b.delta_s > 0 ? "延後" : "提早"} ${Math.abs(+b.delta_s).toFixed(1)} 秒`);
   if (b.new_len_s) lines.push(`多出的那段約 ${(+b.new_len_s).toFixed(1)} 秒`);
   if (b.detail) lines.push(String(b.detail).slice(0, 500));
+  // (12-13) sure: the observer's fingerprints back the change, so the site and the bot pause; otherwise only this DM
+  if (b.sure === true) lines.push("🔒 聲紋確認：網站和 Bot 已暫停時刻表。");
+  else if (b.sure === false) lines.push("⚠ 聲紋沒有確認（可能是誤報）：網站和 Bot 照常，只通知你。");
   if (cands.length) lines.push("長度吻合的公開影片：", ...cands.map(c => `• ${c.title}（${c.len} 秒）https://youtu.be/${c.id}`));
   else if (b.new_len_s) lines.push("頻道上最近 50 支公開影片沒有長度吻合的，可能是電台限定影片。");
   lines.push(`偵測時間 <t:${Math.floor((+b.at || now) / 1000)}:f>`);
@@ -903,6 +1135,10 @@ async function interactions(request, env) {
     if (i.type !== 2) return reply(tr_(L, "unknown"));
     switch (i.data.name) {
       case "help": return reply(tr_(L, "help").replace("\n`/help`", tr_(L, "remHelp") + tr_(L, "folHelp") + "\n`/help`") + "\n" + tr_(L, "helpMore"));
+      // (12-13) while the radio's list is changing, no schedule is guessed
+      case "now": case "next": case "list": { if (await schedulePaused(env)) return reply(tr_(L, "paused")); }
+    }
+    switch (i.data.name) {
       case "now": return reply(await cmdNow(env, L));
       case "next": return reply(await cmdNext(env, L, String(opt("song") || ""), Math.min(10, Math.max(1, opt("count") || 3))));
       case "list": return reply(await cmdList(env, L, opt("page") || 1));
@@ -959,13 +1195,15 @@ async function recentOwnerMessages(env, days, limit, keyword = "") {
 // 5. Cleanup (YouTube API policy: data read without user login may be kept 30 days at most)
 // ============================================================================================
 async function cleanup(env) {
-  await env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(Date.now() - 30 * DAY).toISOString()).run();
-  await env.DB.prepare("DELETE FROM state WHERE k LIKE 'chg:%' AND CAST(v AS INTEGER) < ?").bind(Date.now() - 7 * DAY).run();   // a change can be reported again after a week
-  await env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(Date.now() - 7 * DAY).run();   // reports stopped in v51; this empties what is left
-  await env.DB.prepare("DELETE FROM state WHERE k LIKE 'yt:%' AND k < ?").bind("yt:" + quotaDay(Date.now() - 7 * DAY)).run();   // the units counts of past quota days
-  // (v73) a queued post is never more than a day late
-  await env.DB.prepare("DELETE FROM outbox WHERE created_at < ?").bind(Date.now() - DAY).run();
-  await env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(Date.now() - 2 * DAY).run();   // only needed while a translation may still arrive
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM owner_messages WHERE published_at < ?").bind(new Date(now - 30 * DAY).toISOString()),
+    env.DB.prepare("DELETE FROM state WHERE k LIKE 'chg:%' AND CAST(v AS INTEGER) < ?").bind(now - 7 * DAY),
+    env.DB.prepare("DELETE FROM sync_reports WHERE at < ?").bind(now - 7 * DAY),
+    env.DB.prepare("DELETE FROM state WHERE k LIKE 'yt:%' AND k < ?").bind("yt:" + quotaDay(now - 7 * DAY)),
+    env.DB.prepare("DELETE FROM outbox WHERE created_at < ?").bind(now - DAY),
+    env.DB.prepare("DELETE FROM posts WHERE created_at < ?").bind(now - 2 * DAY)
+  ]);
 }
 
 // ============================================================================================
@@ -1023,6 +1261,7 @@ function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 }
 // Public read-only API: any website or program may call it (CORS *). Short caching keeps repeated calls cheap.
+const PAUSE_NOTE = "The radio's list is changing (or a new list is not in data.json yet): the schedule is paused until the new list is confirmed. /api/live has the details.";
 async function publicApi(url, env) {
   const q = name => (url.searchParams.get(name) || "").trim();
   const out = (body, status = 200, maxAge = 15) => {
@@ -1034,6 +1273,11 @@ async function publicApi(url, env) {
   try {
     switch (url.pathname.replace(/\/+$/, "")) {
       case "/api": return out(API_INDEX, 200, 3600);
+      // (12-13) the schedule endpoints say when the schedule is paused instead of giving times from a list that is changing
+      case "/api/now": case "/api/next": case "/api/list": { const p = await schedulePaused(env);
+        if (p) return out({ paused: true, mode: p.mode || "observing", since: p.since ? new Date(p.since).toISOString() : null, note: PAUSE_NOTE }, 200, 30); }
+    }
+    switch (url.pathname.replace(/\/+$/, "")) {
       case "/api/now": return out(await apiNow(env));
       case "/api/next": {
         if (!q("song")) return out({ error: "missing ?song=" }, 400);
@@ -1048,7 +1292,7 @@ async function publicApi(url, env) {
       case "/api/quota": return out(await apiQuota(env), 200, 60);
       case "/api/time": { const r = out({ now: Date.now() }, 200, 0); r.headers.set("Cache-Control", "no-store"); return r; }   // (v63) the observer checks the computer's clock against it
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
-      case "/api/live": { const v = await getState(env, "liveList"), live = v ? JSON.parse(v) : { active: false };
+      case "/api/live": { const live = await liveNow(env);
         // while the schedule is paused: what the fingerprints say is playing (fresh only)
         if (live.active && live.mode !== "confirmed") { const n = JSON.parse((await getState(env, "fpNow")) || "null"); if (n && Date.now() - n.sent < FP_NOW_FRESH_MS) live.now = n; }
         return out(live, 200, 30); }

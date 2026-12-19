@@ -1,7 +1,7 @@
 // Discord slash commands that answer from the radio schedule: /now, /next, /list.
 // Replies follow the user's Discord language, and times use Discord timestamps (<t:unix:...>), which Discord shows
 // in each reader's own time zone, so no time-zone setting is needed.
-import { loadRadio, locate, nextAt, songIndex, findSongs, isOnly, isSong, isCont, isRest, segLabel, partLabel } from "./radio.js";
+import { loadRadio, locate, nextAt, playingOccurrence, songIndex, findSongs, isOnly, isSong, isCont, isRest, segLabel, partLabel } from "./radio.js";
 
 const SITE = "https://ztmy-station.pages.dev/";
 const PAGE_SIZE = 12;
@@ -63,6 +63,7 @@ const S = {
 const BOT_PAGE = SITE + "bot.html";
 const S2 = {
   "zh-TW": {
+    paused: "📻 電台的播放清單正在變動，Bot 暫停推算時刻表（避免給出錯的時間）。新清單確認後會恢復；網站上可以看到目前狀況：" + SITE,   // (12-13) the list is changing: no schedule
     unofficial: "粉絲自製的非官方 Bot，與 ZUTOMAYO（ずっと真夜中でいいのに。）官方無關。",
     subAsk: "📨 已送出申請。這個伺服器第一次訂閱，要等 Bot 的維護者同意；同意後這個頻道就會開始收到 ACAね 的發言，也會在這裡通知。",
     subReqHello: "📨 這個伺服器已申請訂閱 **ACAね in chat**（ACAね 在 ZTMY TV 聊天室的發言，附翻譯），等待 Bot 維護者同意。",
@@ -79,6 +80,7 @@ const S2 = {
     helpMore: "-# 伺服器第一次用 `/subscribe` 要等 Bot 維護者同意。說明、邀請連結和隱私說明：" + BOT_PAGE,
   },
   "zh-CN": {
+    paused: "📻 电台的播放列表正在变动，Bot 暂停推算时刻表（避免给出错误的时间）。新列表确认后会恢复；网站上可以看到目前状况：" + SITE,   // (12-13) the list is changing: no schedule
     unofficial: "粉丝自制的非官方 Bot，与 ZUTOMAYO（ずっと真夜中でいいのに。）官方无关。",
     subAsk: "📨 已提交申请。这个服务器第一次订阅，需要等 Bot 的维护者同意；同意后这个频道就会开始收到 ACAね 的发言，也会在这里通知。",
     subReqHello: "📨 这个服务器已申请订阅 **ACAね in chat**（ACAね 在 ZTMY TV 聊天室的发言，附翻译），等待 Bot 维护者同意。",
@@ -95,6 +97,7 @@ const S2 = {
     helpMore: "-# 服务器第一次用 `/subscribe` 需要等 Bot 维护者同意。说明、邀请链接和隐私说明：" + BOT_PAGE,
   },
   en: {
+    paused: "📻 The radio's playlist is changing, so the bot has paused the schedule (rather than give wrong times). It comes back once the new list is confirmed; the site shows the current state: " + SITE,   // (12-13) the list is changing: no schedule
     unofficial: "Unofficial and fan-made; not affiliated with ZUTOMAYO (ずっと真夜中でいいのに。).",
     subAsk: "📨 Request sent. This is the server's first subscription, so the bot's maintainer has to approve it first; once approved, this channel starts getting ACAね's messages and you'll be told here.",
     subReqHello: "📨 This server has asked to subscribe to **ACAね in chat** (ACAね's messages in the ZTMY TV chat, with a translation). Waiting for the bot's maintainer to approve.",
@@ -111,6 +114,7 @@ const S2 = {
     helpMore: "-# A server's first `/subscribe` needs the bot maintainer's approval. Guide, invite link and privacy: " + BOT_PAGE,
   },
   ja: {
+    paused: "📻 ラジオの再生リストが変わりつつあるため、Bot は時刻表の推定を止めています（間違った時刻を出さないため）。新しいリストが確認されると再開します。現在の状況はサイトで確認できます：" + SITE,   // (12-13) the list is changing: no schedule
     unofficial: "非公式のファンメイドです。ZUTOMAYO（ずっと真夜中でいいのに。）公式とは関係ありません。",
     subAsk: "📨 申請しました。このサーバーでは初めての購読なので、Bot の管理者の承認が必要です。承認されるとこのチャンネルに ACAね の発言が届き、ここでお知らせします。",
     subReqHello: "📨 このサーバーは **ACAね in chat**（ZTMY TV チャットでの ACAね の発言、翻訳付き）の購読を申請しました。Bot の管理者の承認待ちです。",
@@ -127,6 +131,7 @@ const S2 = {
     helpMore: "-# サーバーで初めて `/subscribe` するときは Bot 管理者の承認が必要です。説明・招待リンク・プライバシー：" + BOT_PAGE,
   },
   ko: {
+    paused: "📻 라디오 재생 목록이 바뀌는 중이라 Bot이 시간표 추정을 멈췄습니다(틀린 시간을 알려 주지 않도록). 새 목록이 확인되면 다시 시작합니다. 현재 상황은 사이트에서 볼 수 있습니다: " + SITE,   // (12-13) the list is changing: no schedule
     unofficial: "비공식 팬 제작이며 ZUTOMAYO(ずっと真夜中でいいのに。) 공식과 관계없습니다.",
     subAsk: "📨 신청했습니다. 이 서버의 첫 구독이라 Bot 관리자의 승인이 필요합니다. 승인되면 이 채널에 ACAね의 발언이 올라오고 여기서 알려 드립니다.",
     subReqHello: "📨 이 서버가 **ACAね in chat**(ZTMY TV 채팅의 ACAね 발언, 번역 포함) 구독을 신청했습니다. Bot 관리자의 승인을 기다리는 중입니다.",
@@ -192,7 +197,7 @@ export async function cmdNext(env, L, query, count = 3) {
   const occ = songIndex(R).get(name), c = locate(R, now), Lms = R.TOTAL * 1000, list = [];
   for (const o of occ) {
     const off = o.v.off + (o.t.start ?? 0);
-    if (c.v === o.v && c.k === o.k) list.push({ o, at: now - (c.within - (o.t.start ?? 0)) * 1000, now: true });   // playing right now
+    if (playingOccurrence(c, o)) list.push({ o, at: now - (c.within - (o.t.start ?? 0)) * 1000, now: true });   // playing right now
     const first = nextAt(R, now, off);
     for (let j = 0; j < count; j++) list.push({ o, at: first + j * Lms });
   }

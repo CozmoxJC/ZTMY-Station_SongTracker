@@ -7,6 +7,18 @@ compatibility_date = "2026-11-01"
 [triggers]
 crons = ["* * * * *"]
 
+[[queues.producers]]
+binding = "REMINDER_QUEUE"
+queue = "ztmy-reminder-wakeups"
+
+[[queues.consumers]]
+queue = "ztmy-reminder-wakeups"
+max_batch_size = 1
+max_batch_timeout = 1
+max_concurrency = 2
+max_retries = 3
+retry_delay = 15
+
 # D1 database. After `npx wrangler d1 create ztmy-radio`, paste the printed database_id here.
 [[d1_databases]]
 binding = "DB"

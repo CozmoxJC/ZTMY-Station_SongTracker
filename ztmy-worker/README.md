@@ -10,15 +10,56 @@ A Cloudflare Worker (with a D1 database) that runs next to the static site:
   - **/recent keyword: lang:**: the latest owner messages, oldest first, with a translation; `keyword` searches the original and the translations
   - **/follow lang:** and **/unfollow** (anyone): each owner message as a DM, translated into the chosen language (default: the person's Discord language). Running /follow again changes the language. Discord only lets the bot DM people who share a server with it.
   - **/subscribe lang:** and **/unsubscribe** (server members with the Manage Channels permission only): post each owner message in this channel too, translated into the chosen language. (v73) A server's first /subscribe is a request: the bot owner gets a DM with Approve / Reject buttons, and the channel is told the result; after approval the server's admins add or remove channels themselves (at most 3 per server). The bot owner's own servers are approved at once; servers subscribed before v73 count as approved (migrate-006.sql). The bot checks that it can post there before saving; if a channel is deleted or the bot loses access, that subscription is removed automatically.
-  - **/servers list | approve id: | revoke id:** (bot owner only, v73): the servers that asked, their status and channel count; revoking stops all of a server's subscriptions.
+  - **/servers list | approve id: | revoke id:** (bot owner only, v73): the servers that asked, their status and channel count, then every other server the bot is in (asked from Discord each time, up to 200; not stored); revoking stops all of a server's subscriptions.
   - **/webhook add | list | remove** (bot owner only): the same for a server that does not want the bot, through a webhook URL its admins create. The URL is kept only in the database and is never shown in full; a webhook deleted on their side is removed automatically.
   - **/remind add song: minutes: repeat:**, **/remind list**, **/remind remove id:**: a DM before a song plays (5 minutes by default, 1–120 with `minutes`), once or every time (at most 10 per person). Reminders are stored in D1 until they are sent or removed.
-  (v73) Posts to channels and DMs go out at most 20 at once; the rest wait in the `outbox` table and 20 more are sent each minute, so a run stays under the free plan's request limit. The public guide, invite link and privacy notes are on the site at `bot.html`.
+  Owner-message broadcasts use the v73 `outbox` in batches of 20. In v74 a single Cloudflare Queue wakes both the outbox and song reminders. The public guide, invite link and privacy notes are on the site at `bot.html`.
   The schedule is calculated from the site's public `data.json` with the same maths as the site (`src/radio.js`).
 - `GET /api/owner-messages` and the other read-only endpoints below: public JSON.
 - `POST /observer/beat | change | bye | now | live | checks`: for the maintainer's own observer page only (it must send the `OBSERVER_TOKEN` secret). A reported change of the radio's content becomes a Discord DM; if the heartbeat stops for 2 hours, the maintainer gets a DM.
 
 Setup and deployment: see the steps in the project notes. Secrets are set with `npx wrangler secret put` and are never committed.
+
+## Song reminders and broadcast delivery in v74
+
+Before deploying to an existing installation, check the D1 table with `PRAGMA table_info(reminders)`. Apply `migrate-007.sql` once if `lease_until` is absent. A fresh database uses `schema.sql` directly. Provision the Cloudflare Queue `ztmy-reminder-wakeups` in the same account and verify the producer binding `REMINDER_QUEUE` and consumer in `wrangler.toml`. The Worker needs both the new column and the queue. A missing queue prevents dispatch. Earlier code ignores the new column and cannot honor active leases, so avoid running both delivery paths at once.
+
+Keep `max_batch_size = 1` so each wakeup has its own Worker invocation budget. The message body is the number `1` for reminders or `2` for the outbox. Recipient details stay in D1.
+
+### Song reminders
+
+Each minute, Cron reads the earliest 600 eligible reminder times through the next 60 seconds. Already due reminders share immediate wakeups. Future reminders share a delayed wakeup when their remaining waits round up to the same whole second. Each wakeup covers up to six reminders. Cron recalculates the delays before sending each batch of up to 100 [queue messages](https://developers.cloudflare.com/queues/configuration/javascript-apis/).
+
+Scheduling a wakeup leaves the row available for cancellation. When the consumer runs, it atomically claims up to six due rows for 45 seconds and handles three at a time. A timer that overlaps the next Cron can find its work already claimed. Overflow stays in D1 for the next scan. Queue latency, rate limits, a reminder created after the scan or a late Cron can still put a reminder past the start of the song. Missed reminders keep the next available play, including one-time reminders.
+
+If a wakeup claims no rows, the consumer checks the next three seconds for an unleased reminder. If it claims one to five rows, it checks for a future deadline within 999 ms of the latest claimed deadline. A match triggers a retry after the remaining wait rounded up to whole seconds. Future rows remain unclaimed until due.
+
+A new reminder or an expired lease can displace one of six intended recipients. After a full claim, the consumer checks for unleased work already due or due within 999 ms of the latest claimed deadline. An atomic update of `state.reminderCatchup` limits these extra one-second retries to one per second across consumers. Another wakeup may finish the work first.
+
+The consumer checks for a pause or cancellation again before posting. Temporary errors keep the due time. Short retries use delayed wakeups and longer waits rely on cron. Discord errors 403, 404 and 50007 remove the reminder. The same reminder and play reuse a [Discord nonce](https://docs.discord.com/developers/resources/message#create-message) on retries. Discord checks recently sent messages for duplicates. A remote post and a D1 write cannot be committed atomically, so duplicate delivery remains possible after a prolonged interruption.
+
+### Owner-message broadcasts
+
+Each new owner message snapshots all subscribed channels and webhooks into D1 in one statement. If any rows were added, the producer immediately sends one wakeup. Once per minute, Cron also sends one wakeup if any queued posts have a matching owner message. This covers overflow and failed wakeups. Each consumer takes up to 20 posts, oldest first. Backlogs can delay later messages.
+
+One consumer at a time holds a 45-second lease in `state` for the whole drain. Cron skips the outbox while the lease is active. Only the matching lease token can release it. Unsent rows remain in D1 during the drain. After an attempt, a batch removes that row, records any result and looks up the next subscription. A crash after Discord accepts a post but before D1 commits can cause a duplicate. As before, a failed Discord request can lose that post.
+
+For a post sent without a translation, the completion batch saves a message ID only if the translation is still pending. If the translation arrived during delivery, the consumer edits the post directly. An empty translation object is final.
+
+Allow 25 seconds per drain. Stop starting new lookups when fewer than 10 seconds remain. Each POST gets at most 10 seconds within the remaining budget. D1 operations and final writes can finish after the deadline. On a budget stop or five immediate translation edits, release the lease and retry the same wakeup with zero delay up to three times. Cron covers remaining work and normal overflow beyond 20 rows.
+
+For [Queue usage](https://developers.cloudflare.com/queues/platform/pricing/), add three operations per new wakeup and one per retry. Include reminder wakeups, broadcasts with recipients and minute scans that find pending broadcasts. A scan can overlap a new wakeup, even if one consumer ends up finding no work.
+
+A successful 20-post drain uses 24 D1 calls (two lease operations, one read, 20 batches and a final flush). With all translations ready this executes 43 SQL statements, compared with 83 when all translations are pending. Each batch counts once toward the [D1 per-invocation limit](https://developers.cloudflare.com/d1/platform/limits/). [Daily row usage](https://developers.cloudflare.com/d1/platform/pricing/) also includes index writes. The separate Cron budget still depends on chat volume, translations and other scheduled jobs.
+
+### Local verification
+
+From `ztmy-worker/` with Node 24 and the locked development dependencies installed, run the offline tests below. The integration test starts a temporary loopback-only Miniflare instance with local D1 and Queues. It intercepts every outbound request.
+
+```sh
+node --test test/schedule.test.cjs test/reliability.test.cjs test/live-state.test.cjs test/outbox.test.cjs
+node --test test/queue.integration.cjs
+```
 
 ## Public API
 
@@ -29,6 +70,7 @@ Read-only JSON, free to use from any site or program (CORS `*`). Times are UTC i
 | Endpoint | Returns |
 |---|---|
 | `GET /api` | this list |
+| (while the radio's list is changing) | `/api/now`, `/api/next` and `/api/list` answer `{ paused: true, mode, since, note }` instead of times; `/api/live` has the details |
 | `GET /api/now` | current video and song, seconds played, and what comes next with its start time; `is_song: false` marks intros, MC and interludes; `part: "band"` marks a song's band introduction |
 | `GET /api/next?song=NAME&count=3` | the next `count` (1–10) times a song plays; `NAME` can be part of the title. 404 if nothing matches |
 | `GET /api/songs?q=TEXT` | song names matching `TEXT`, for autocomplete |

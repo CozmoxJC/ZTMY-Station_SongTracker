@@ -71,7 +71,8 @@ CREATE TABLE IF NOT EXISTS reminders (
   lead_min INTEGER NOT NULL,    -- minutes before the song starts
   repeat INTEGER NOT NULL,      -- 1 = every time it plays, 0 = once
   next_at INTEGER NOT NULL,     -- ms: when to send the next DM
-  created_at INTEGER NOT NULL   -- ms
+  created_at INTEGER NOT NULL,  -- ms
+  lease_until INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_reminders_next ON reminders (next_at);
 CREATE INDEX IF NOT EXISTS idx_reminders_user ON reminders (user_id);
@@ -91,7 +92,7 @@ CREATE TABLE IF NOT EXISTS guilds (
   decided_at INTEGER            -- ms
 );
 
--- (v73) Posts still to send when there were too many targets for one run (20 at once, then 20 a minute).
+-- Pending channel and webhook broadcasts, up to 20 per queue wakeup.
 CREATE TABLE IF NOT EXISTS outbox (
   msg_id TEXT NOT NULL,         -- owner_messages.id
   target TEXT NOT NULL,         -- a channel id, or "wh:" + webhook id

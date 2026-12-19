@@ -4,6 +4,22 @@
 > Format: what changed / why.
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
+## v74 (unreleased)
+- Keep the current schedule state when live status fails to load. An old confirmation can no longer clear a newer pause while the Worker reads the schedule.
+- Protect concurrent schedule updates from overwriting one another. Recognize confirmations already included in the site's data even after videos have been renumbered.
+- Recalculate delayed reminders and keep the next available play after a missed reminder, including one-time reminders.
+- Schedule reminders up to a minute ahead so a song starting just after the minute can still get its one-minute warning.
+- Process simultaneous song reminders in small batches, guard against duplicate deliveries from overlapping jobs, and retry temporary DM failures independently.
+- Recheck full reminder batches so newly eligible reminders are less likely to delay another listener's notification until the next minute.
+- Queue all Discord channel and webhook broadcasts separately from the chat check. Save message IDs only for pending translations. Allow up to 10 seconds per request within a 25-second delivery budget to keep slow destinations from delaying reminders.
+- Keep unsent broadcasts queued when a batch runs out of time, retry promptly and apply translations that arrive during delivery.
+- Show the same live performance as playing through its band introduction and final section in song search, Discord and the API.
+
+## Worker: pauses with the site while the radio's list is changing (site unchanged, still v73)
+- The bot's `/now`, `/next` and `/list`, new `/remind` reminders, and the API's `/api/now`, `/api/next` and `/api/list` now stop giving times while the radio's list is changing (the same moment the site pauses its schedule). The bot says the schedule is paused until the new list is confirmed; the API answers `{ paused: true, mode, since, note }`. Reminders that come due then are held. Before, they kept answering from the old list, so they could be wrong while the site said "observing".
+- A confirmed new list that `data.json` already contains is now treated as finished. The 12-02 confirmation had stayed active, and while it did, a later change could not pause the site at all.
+- The maintainer's change reports say whether the change was confirmed by audio fingerprints, which is what decides if the site and the bot pause. Changes found from lengths alone are only reported to the maintainer: on 12-13 the radio switched about 2 s early after #20 『イチジク煙』MV and the observer took it for a new video.
+
 ## v73
 - #36 鷹は飢えても踊り忘れず: a new talk segment "MC②" at 36:13, after 機械油 (where YAMNet first hears speech after the applause), and "MC③" at 47:38, after サターン and before 正義; the first one is now "MC①". Checked against the broadcast on 12-11.
 - The Discord bot is renamed "ZTMY TV Tracker" (it was "ZTMY Radio Bot"), a name that reads as a fan-made tool rather than the radio's own account.
