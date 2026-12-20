@@ -15,7 +15,7 @@ See what's playing now, browse every track in the loop, and find out when a song
 - **All tracks**: the whole loop with start times, with the current song highlighted.
 - **Find a song**: type part of a song or video title and matching songs and videos appear as you type; pick one to see every time it will play, split into "later in this loop" and "next loop".
 - **Look up a time**: pick any date and time to see what will be playing then.
-- **Watch along**: open the radio and its live chat right on the page, either in privacy mode or with your YouTube account. Nothing loads from YouTube until you press a button.
+- **Watch along** opens the radio or its live chat on demand. The standard YouTube player may use your existing browser session. Settings lets you switch to privacy-enhanced playback or turn off pinning.
 - **One-tap sync**: if the page is a little ahead of or behind your player, press **⏱ Just switched to this one** or **⏱ Just switched to the next** the moment the radio changes videos, and the page lines up with what you see.
 - **Your time zone and language**: pick a time zone from a short list or search for it by country or city, choose a 12- or 24-hour clock, and read the page in Traditional Chinese, Simplified Chinese, English, Japanese or Korean. Segments such as intros, MC and interludes are shown in your language; song and video titles stay in their original language.
 - **ACAね in chat**: messages that the ZTMY TV channel account (ACAね) posts in the radio's live chat, oldest first like a chat, each with a machine translation you can open. Messages are kept for 30 days.
@@ -38,7 +38,7 @@ The channel is checked once a week for new public videos. A new video is kept ou
 ## Privacy
 
 - No accounts and no tracking. Your settings, your measured live delay and your sync adjustments are kept in your own browser and are never sent anywhere.
-- Nothing is loaded from YouTube until you press a watch or chat button. Privacy mode doesn't use your YouTube account; account mode and the chat do.
+- Standard mode requests thumbnails from YouTube as you browse. Privacy mode uses local artwork instead. The player and live chat load only when opened.
 - The page checks the time against public time servers and loads its fonts from Google Fonts.
 - "ACAね in chat" stores only the chat messages from the ZTMY TV channel account, for 30 days.
 

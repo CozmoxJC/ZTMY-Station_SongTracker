@@ -3,6 +3,7 @@ Usage:  set YT_API_KEY=your_key  then  python fetch_durations.py   (add --nosear
 Standard library only. Quota: about 20-30 units for the basics; about 100 units per unmatched video when searching (10,000 free per day).
 Videos that cannot be found: put {"video id number": "YouTube video ID"} in overrides.json and run again."""
 import os, re, json, datetime, sys, unicodedata, difflib, urllib.request, urllib.parse, urllib.error
+from pathlib import Path
 # Message language: --lang=en (default) | --lang=zh-TW | --lang=zh-CN | --lang=ja | --lang=ko, or set the ZTMY_LANG environment variable.
 LANG = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lang=")), os.environ.get("ZTMY_LANG", "en"))
 MSG = {
@@ -31,9 +32,12 @@ def api(path, **p):
         return json.load(r)
 norm = lambda s: re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", s).lower())
 ratio = lambda a, b: difflib.SequenceMatcher(None, a, b).ratio()
-d = json.load(open("data.json", encoding="utf-8"))
-try: ov = json.load(open("overrides.json"))
-except FileNotFoundError: ov = {}
+def load_json(p, default):
+    try: return json.loads(Path(p).read_text(encoding="utf-8"))
+    except FileNotFoundError: return default
+
+d = json.loads(Path("data.json").read_text(encoding="utf-8"))
+ov = load_json("overrides.json", {})
 
 ch = api("videos", part="snippet", id=STATION)["items"][0]["snippet"]["channelId"]
 uploads, tok, pub = [], None, {}
@@ -44,6 +48,8 @@ while True:
     tok = r.get("nextPageToken")
     if not tok: break
 print(msg("uploads", n=len(uploads)))
+if not uploads:
+    sys.exit("Empty channel upload list, data.json was not refreshed.")
 un = [(norm(t), vid, t) for vid, t in uploads]
 unmatched, fuzzy = [], []
 for v in d["videos"]:
@@ -72,19 +78,40 @@ if "--nosearch" not in sys.argv:
         except urllib.error.HTTPError as e:
             print(msg("search_fail"), e); break
 
-ids = sorted({v["youtube_id"] for v in d["videos"] if v["youtube_id"]})
+def duration_seconds(item):
+    details = item.get("contentDetails")
+    value = details.get("duration") if isinstance(details, dict) else None
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"PT(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?", value)
+    if not match:
+        return None
+    try:
+        h, mi, s = (int(x or 0) for x in match.groups())
+    except ValueError:
+        return None
+    return h * 3600 + mi * 60 + s or None
+
+ids = sorted({v["youtube_id"] for v in d["videos"] if v.get("youtube_id")})
+incomplete = not ids or any(not v.get("youtube_id") and not v.get("manual") for v in d["videos"])
 info = {}
 for i in range(0, len(ids), 50):
     for it in api("videos", part="contentDetails,snippet", id=",".join(ids[i:i+50]))["items"]:
-        m = re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", it["contentDetails"]["duration"])
-        h, mi, s = (int(x or 0) for x in m.groups())
-        info[it["id"]] = (h * 3600 + mi * 60 + s, it["snippet"]["description"], it["snippet"]["title"])
+        duration = duration_seconds(it)
+        if duration is None or not it["snippet"]["title"].strip():
+            continue
+        info[it["id"]] = (duration, it["snippet"]["description"], it["snippet"]["title"])
+# Cached durations can mask an omitted item in a successful API response.
+missing_ids = set(ids) - info.keys()
+if missing_ids:
+    sys.exit(f"Missing or invalid YouTube details for {len(missing_ids)}/{len(ids)} IDs, data.json was not refreshed.")
 TS = re.compile(r"^\W{0,2}((?:\d+:)?\d{1,2}:\d{2})\W{0,2}\s*(.*)$")
 def sec(t): return sum(int(x) * 60 ** i for i, x in enumerate(reversed(t.split(":"))))
 def ts_lines(text): return [(sec(m.group(1)), m.group(2).strip()) for l in text.splitlines() if (m := TS.match(l.strip()))]
 def comment_lines(vid):
     try: r = api("commentThreads", part="snippet", videoId=vid, order="relevance", maxResults=20, textFormat="plainText")
-    except urllib.error.HTTPError: return []
+    except urllib.error.HTTPError:
+        return None
     best = []
     for it in r["items"]:
         ls = ts_lines(it["snippet"]["topLevelComment"]["snippet"]["textDisplay"])
@@ -124,7 +151,7 @@ for v in d["videos"]:
         if t.get("name") in NON_SONG_NAMES: t["kind"] = "other"
 failed, rep = [], []
 for v in d["videos"]:
-    if v["youtube_id"] in info:
+    if v.get("youtube_id") in info:
         dur, desc, v["yt_title"] = info[v["youtube_id"]]
         # Keep hand-corrected durations (manual videos, e.g. the radio plays a longer cut than YouTube lists)
         if not (v.get("manual") and v.get("duration")): v["duration"] = dur
@@ -134,40 +161,45 @@ for v in d["videos"]:
         dl = ts_lines(desc)
         if assign(v, dl): continue
         cl = comment_lines(v["youtube_id"])
+        if cl is None:
+            incomplete = True
         if cl and assign(v, cl): continue
         failed.append(v)
         rep.append(msg("report_item", id=v["id"], title=v["title"], tracks=[x["name"] for x in v["tracks"]], dl=dl, cl=cl))
-open("timestamps_report.txt", "w", encoding="utf-8").write("\n".join(rep))
+Path("timestamps_report.txt").write_text("\n".join(rep), encoding="utf-8")
 # Only set the loop length if missing; never overwrite a value calibrated in the web app.
 d.setdefault("loop", LOOP_SECONDS)
-json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 # ---- Detect new channel uploads -------------------------------------------------------------
 # Only writes new_videos.json / seen_uploads.json. Nothing is shown or sent for them: the observer page uses new_videos.json
 # to name candidates (matching length) when it hears a new video on the radio, since most uploads (ads, Shorts) never air. It NEVER touches the radio timeline in data.json:
 # where a new video sits in the loop is unknown, so it stays "pending" until tools/place_new_video.py places it.
-def load_json(p, default):
-    try: return json.load(open(p, encoding="utf-8"))
-    except FileNotFoundError: return default
 def save_if_changed(p, obj):
     txt = json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
-    try: old = open(p, encoding="utf-8").read()
+    try: old = Path(p).read_text(encoding="utf-8")
     except FileNotFoundError: old = None
-    if old != txt: open(p, "w", encoding="utf-8").write(txt)   # unchanged -> file untouched, so no daily noise commits
+    if old != txt: Path(p).write_text(txt, encoding="utf-8")
 seen = load_json("seen_uploads.json", None)
 pend = load_json("new_videos.json", {"items": []})
 ignore = set(load_json("ignored_videos.json", []))
 known = {v.get("youtube_id") for v in d["videos"]} | {STATION}
 items = [i for i in pend["items"] if i["youtube_id"] not in known and i["youtube_id"] not in ignore]
 added = [] if seen is None else [vid for vid, _ in uploads if vid not in seen and vid not in known and vid not in ignore and vid not in {i["youtube_id"] for i in items}]
-iso_sec = lambda x: sum(int(n or 0) * m for n, m in zip(re.match(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", x).groups(), (3600, 60, 1)))
+deferred = set()
 titles = dict(uploads); new_rows = []
 for k in range(0, len(added), 50):
-    for it in api("videos", part="contentDetails", id=",".join(added[k:k + 50])).get("items", []):
-        new_rows.append({"youtube_id": it["id"], "title": titles.get(it["id"], ""), "published": pub.get(it["id"]), "duration": iso_sec(it["contentDetails"]["duration"])})
+    batch = added[k:k + 50]
+    details = api("videos", part="contentDetails", id=",".join(batch))["items"]
+    if set(batch) - {it["id"] for it in details}:
+        sys.exit("Incomplete new upload details, data.json was not refreshed.")
+    for it in details:
+        duration = duration_seconds(it)
+        if duration is None:
+            # Keep premieres unseen until a later refresh returns a usable duration.
+            deferred.add(it["id"])
+            continue
+        new_rows.append({"youtube_id": it["id"], "title": titles.get(it["id"], ""), "published": pub.get(it["id"]), "duration": duration})
 items += new_rows
-save_if_changed("new_videos.json", {"items": items})
-save_if_changed("seen_uploads.json", sorted({u[0] for u in uploads} | set(seen or [])))
 if seen is None: print(msg("new_base", n=len(uploads)))
 elif new_rows:
     print(msg("new_found", n=len(new_rows)))
@@ -182,3 +214,12 @@ for v in unmatched:
     for vid, ytt in cands.get(v["id"], []): print(f"      {vid} | {ytt[:60]}")
 print(msg("failed_h"))
 for v in failed: print(msg("failed_row", id=v["id"], n=len(v["tracks"]), title=v["title"][:40]))
+
+# Publish the UTC timestamp only after all API requests and validation have finished.
+if incomplete or any(not v.get("duration") or v["duration"] < 0 for v in d["videos"]):
+    sys.exit("Incomplete refresh, data.json was not updated.")
+save_if_changed("new_videos.json", {"items": items})
+save_if_changed("seen_uploads.json", sorted(({u[0] for u in uploads} - deferred) | set(seen or [])))
+d["fetched_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+with open("data.json", "w", encoding="utf-8") as out:
+    json.dump(d, out, ensure_ascii=False, indent=1)

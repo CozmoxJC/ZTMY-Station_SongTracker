@@ -4,7 +4,25 @@
 > Format: what changed / why.
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
-## v74 (unreleased)
+## v75
+- Group consecutive playlist videos under a localized sticky heading in Up next and All tracks. Wrap full video titles below the badges in Up next.
+- Move the video count and Show all controls above the Up next list.
+- Collapse multi-track videos in Up next by default. Keep the start time and entry count visible.
+- Keep the song catalog collapsed by default. Show the current or next scheduled version with its thumbnail and time in search results and the expanded catalog.
+- Show YouTube thumbnails on the station cover, Up next, All tracks and search results. Fall back to the station cover for unavailable videos and use local artwork in privacy mode or if the station image fails.
+- Keep Up next times and countdowns current on first load and when a tab resumes on the same track in a later loop.
+- Correct the YouTube data refresh date after a successful check, even when video details stay the same. Keep the previous date if the refresh fails.
+- Retry new uploads with unavailable durations on the next refresh so scheduled premieres no longer block other updates.
+- Combine appearance, time zone, language and playback settings in a single panel with four style previews. Keep time lookup in the header.
+- Open the standard YouTube embed directly on request and pin it by default in all styles. Remember pinning and privacy mode on this device.
+- Require three consistent live timestamps before adjusting the schedule. Keep the last good delay through invalid readings and buffering.
+- Choose between Starlight, Dawn, Amber and Minimal. Keep existing selections. Without a saved style, use Starlight. Starlight starts dark and Dawn starts light unless a theme preference is saved.
+- Place the full-width pinned player above the card in all four mobile styles. Keep scroll controls beside the tabs so they no longer cover the schedule.
+- Put tabs before the schedule in keyboard navigation, reuse thumbnails across rows and defer cover artwork until it is visible.
+- Preview a time directly from the Up next timeline or daily schedule without changing the live stream. Show version labels for identifiable videos and hide predictions during schedule pauses.
+- Load the player and chat on request and compact the pinned mobile card to a single line with the track and countdown on scroll without replacing the iframe.
+
+## v74
 - Keep the current schedule state when live status fails to load. An old confirmation can no longer clear a newer pause while the Worker reads the schedule.
 - Protect concurrent schedule updates from overwriting one another. Recognize confirmations already included in the site's data even after videos have been renumbered.
 - Recalculate delayed reminders and keep the next available play after a missed reminder, including one-time reminders.
