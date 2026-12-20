@@ -154,10 +154,8 @@ function setHour12(on) {   // Switch 12/24-hour display and keep the values alre
 let clockOff = 0;                       // standard time − device time (milliseconds)
 const now = () => Date.now() + clockOff;
 // ---- Live delay ----
-// The embedded player reports when the frame on screen was broadcast (getMediaReferenceTime); now − that = this visitor's
-// live delay. It is measured every 2 s while the player plays: normally the median of the last 5 readings is used, but two
-// readings in a row that agree with each other and differ from the current value by more than 1 s mean the delay really
-// changed (a player reload), and are taken at once. Readings vary by about 0.15 s, so this does not fire on noise.
+// Require three consecutive consistent live references before shifting the schedule.
+// A gap, pause or invalid reference discards pending evidence but keeps the last good delay.
 // The value is remembered in this browser for
 // 6 hours (YouTube reloads the player about that often and the delay jumps by a few seconds when it does).
 // Otherwise, and for visitors who never opened the player here, RADIO.DEFAULT_DELAY_S (15 s, typical for YouTube live).
@@ -174,19 +172,29 @@ function setDelay(ms) {
   if (ANCH && ANCH.delayed) ANCH.ms += ms - DELAY_MS;   // move the schedule with the delay; a sync press already contains it
   DELAY_MS = ms; delayKnown = true; try { localStorage.setItem("ztmy_delay2", JSON.stringify({ ms: Math.round(ms), at: Date.now() })); } catch (e) {}
 }
+function resetSamples() {
+  delaySamples.length = 0;
+  delayLive = false;
+}
 function measureDelay() {
   try {
-    if (!ytPlayer || typeof ytPlayer.getMediaReferenceTime !== "function" || ytPlayer.getPlayerState() !== 1) return;
-    const ref = ytPlayer.getMediaReferenceTime(), d = now() - ref * 1000;
-    if (!(ref > 1e9) || !(d >= 0 && d < 180000)) return;   // not playing live, or a nonsense value
-    delaySamples.push(d); if (delaySamples.length > 5) delaySamples.shift();
-    const n = delaySamples.length, a = delaySamples[n - 2], first = !delayLive;
-    const jump = n >= 2 && Math.abs(d - DELAY_MS) > 1000 && Math.abs(a - DELAY_MS) > 1000 && Math.abs(d - a) < 500;
-    if (jump) delaySamples.splice(0, n - 2);   // forget the readings from before the change
-    const m = jump ? (a + d) / 2 : [...delaySamples].sort((x, y) => x - y)[Math.floor(delaySamples.length / 2)];
-    delayLive = true;
-    if (first || jump || Math.abs(m - DELAY_MS) >= 250) { setDelay(m); tick(); }
-  } catch (e) {}
+    if (!ytPlayer || typeof ytPlayer.getMediaReferenceTime !== "function" || ytPlayer.getPlayerState() !== 1) return resetSamples();
+    const ref = ytPlayer.getMediaReferenceTime(), at = now(), d = at - ref * 1000;
+    if (!(ref > 1e9 && d > 0 && d < 180000)) return resetSamples();
+    const prev = delaySamples.at(-1);
+    if (prev && (at - prev.at > 6000 || ref <= prev.ref)) resetSamples();
+    delaySamples.push({at, ref, d});
+    if (delaySamples.length > 3) delaySamples.shift();
+    if (delaySamples.length < 3) return;
+    const [lo, median, hi] = delaySamples.map(x => x.d).sort((a,b) => a-b);
+    if (hi - lo > 750) return;
+    const changed = !delayKnown || Math.abs(median - DELAY_MS) >= 250;
+    if (!delayLive || changed) {
+      delayLive = true;
+      if (changed) setDelay(median);
+      tick();
+    }
+  } catch (e) { resetSamples(); }
 }
 function loadYtApi() {   // the official IFrame Player API, loaded only when the visitor opens the player
   if (!ytApi) ytApi = new Promise(res => {
@@ -199,8 +207,9 @@ function loadYtApi() {   // the official IFrame Player API, loaded only when the
 const plainPlayer = mode => `<iframe src="https://${mode === "acc" ? "www.youtube.com" : "www.youtube-nocookie.com"}/embed/${STATION_ID}?autoplay=1&rel=0&playsinline=1" title="ZTMY TV" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
 async function createPlayer(box, mode) {
   closePlayer(); box.innerHTML = '<div id="ytp"></div>';
+  const target = box.firstElementChild;
   const YT = await loadYtApi();
-  if (!box.querySelector("#ytp")) return;                        // closed while loading
+  if (box.firstElementChild !== target) return;
   if (!YT) { box.innerHTML = plainPlayer(mode); return; }        // API blocked: plain player, no delay measurement
   ytPlayer = new YT.Player("ytp", {
     host: mode === "acc" ? "https://www.youtube.com" : "https://www.youtube-nocookie.com", videoId: STATION_ID, width: "100%", height: "100%",
@@ -247,12 +256,12 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v74";
-const BUILD = "74";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v75";
+const BUILD = "75";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
-const I18N = {};
+const I18N = { "zh-TW": { "文禍伝雷 プレイリスト": "文禍傳雷歌單" } };
 let LANG = "zh-TW", LOCALE = "zh-TW";
 // Theme: "auto" follows the device (prefers-color-scheme), or the visitor picks dark / light. Set early to avoid a flash of the wrong colours.
 let THEME = "dark";
@@ -314,18 +323,27 @@ function applyNavPos() {
   document.body.classList.toggle("navtop", top);
   document.documentElement.style.setProperty("--navt", top && n ? n.offsetHeight + "px" : "0px");
 }
-function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || "auto"; return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
+function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || (document.documentElement.dataset.look === "player" ? "light" : document.documentElement.dataset.look === "fusion" ? "dark" : "auto"); return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
 THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
-// (v66) Style: "classic" (navy and mint, light or dark) or (v69) "obs", the "observation station" (ink, amber and an ON AIR red,
-// dark only), which replaces the "glow" preview (a stored "glow" becomes "obs"). Its two faces are fetched only when it is on.
-const lookPref = () => { try { const v = localStorage.getItem("ztmy_look"); return v === "obs" || v === "glow" ? "obs" : "classic"; } catch (e) { return "classic"; } };
+// Preserve explicit legacy choices. New visitors start with Fusion.
+const lookPref = () => {
+  try {
+    const v = localStorage.getItem("ztmy_look");
+    if (v === "glow") return "obs";
+    if (["classic","player","obs","fusion"].includes(v)) return v;
+  } catch {}
+  return "fusion";
+};
+const splitLook = () => ["player","fusion"].includes(document.documentElement.dataset.look);
 const isObs = () => document.documentElement.dataset.look === "obs";
 function applyLook() {
-  const g = lookPref() === "obs"; document.documentElement.dataset.look = g ? "obs" : "classic";
+  document.documentElement.dataset.look = lookPref();
+  const g = isObs();
   if (g && !document.getElementById("obsfont")) { const l = document.createElement("link"); l.id = "obsfont"; l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@400;600&family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap"; document.head.appendChild(l); }
   const ts = document.getElementById("theme"); if (ts) ts.disabled = g;   // "obs" has a dark version only
 }
 applyLook();
+applyTheme();
 async function loadLang(l) {   // downloads i18n/<l>.json once; on failure the page stays in Traditional Chinese
   if (l === "zh-TW" || I18N[l]) return;
   try { I18N[l] = await (await fetch(`i18n/${l}.json?v=${BUILD}`)).json(); } catch (e) { I18N[l] = {}; }
@@ -384,24 +402,16 @@ const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.
 function renderNext() {
   if (PAUSE) { $("next").innerHTML = ""; return; }
   if (!ready()) { $("next").innerHTML = `<p class="mute">${T("缺少影片時長，無法推算。")}</p>`; return; }
-  if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:5em"> <span id="nx-b"></span></label><button id="nextAll"></button></div>`;   // (v72, F7) below the list
-  if (!$("nextlist")) { const nl = document.createElement("div"); nl.id = "nextlist"; $("next").prepend(nl); }
+  if (!$("nextN")) $("next").innerHTML = `<div class="bar"><label class="mute"><span id="nx-a"></span> <input type="number" id="nextN" min="1" max="${D.videos.length - 1}" value="${getNextN()}" style="width:4em"> <span id="nx-b"></span></label><button id="nextAll"></button></div><div id="nextlist"></div>`;
   $("nx-a").textContent = T("顯示接下來"); $("nx-b").textContent = T("支影片"); $("nextAll").textContent = T("全部");
-  const board = isObs();   // (v69) the board of rows is the "obs" style's "Up next"
-  const L = locate(qms), key = [L.i, L.k, getNextN(), ANCH.ms, tz, TOTAL, board, LANG, HOUR12].join("|"), box = $("nextlist");
-  if (box.dataset.key === key) { if (board) boardTick(); return; }   // Do not redraw when nothing changed (the full list is large); the board's "time left" still counts
+  const L = locate(qms), curStart = qms - L.within * 1000, N = getNextN();
+  // Distinguish later occurrences of the same track without rebuilding on every tick.
+  const key = [L.i, L.k, Math.round(curStart), N, ANCH.ms, tz, TOTAL, document.documentElement.dataset.look, LANG, HOUR12, isLive ? "live" : qms].join("|"), box = $("nextlist");
+  if (box.dataset.key === key) { boardTick(); return; }
   box.dataset.key = key;
-  const v = L.v, curStart = qms - L.within * 1000, N = getNextN() === "all" ? D.videos.length - 1 : +getNextN();
-  const trs = (arr, base) => arr.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${tfmt(base + t.start * 1000)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${!RADIO.isSong(t) ? T("（片段）") : ""}</li>`).join("");
+  const v = L.v;
   const rest = v.tracks.length > 1 && L.k >= 0 ? v.tracks.filter((_, j) => j > L.k && !RADIO.isRest(v, j)) : [];
-  const restHtml = rest.length ? `<li><b>${T("這支影片接下來的曲目")}</b><ul class="sub">${trs(rest, curStart)}</ul></li>` : "";
-  const nx = [];
-  // The video title is the heading; a single-track video shows its song name below it in normal weight
-  // (v72, design review F3) a one-song video leads with the song in bold, its video title muted below; a video of several songs keeps its title
-  const head = w => w.tracks.length === 1 ? `<b>${nm(w.tracks[0])}</b><br><span class="tn">#${w.id} ${esc(w.title)}</span>${onlyTag(w)}` : `<b>#${w.id} ${esc(w.title)}</b>${onlyTag(w)}`;
-  if (board) { box.innerHTML = boardHtml(L, v, rest, curStart, N); return; }
-  for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off); nx.push(`<li><span class="num mute">${fmt(st)}</span><br>${head(w)}${w.tracks.length > 1 ? `<ul class="sub">${trs(w.tracks, st)}</ul>` : ""}</li>`); }
-  box.innerHTML = `<ul>${restHtml}${nx.join("")}</ul>`;
+  box.innerHTML = boardHtml(L, v, rest, curStart, N);
 }
 // (v66) The "one loop" ring: one segment per video at its real length, the video playing lifted out of the ring with the part
 // already played lit, a line at now, and (when a song is picked in "Find a song") a triangle outside for each of its versions,
@@ -475,25 +485,80 @@ function ringCenter(L, sg, left) {
     const nv = D.videos[(L.i + 1) % D.videos.length], ft = nv.tracks.find((t, i) => !RADIO.isRest(nv, i)), fs = !sg.nextSong && ft && ft.name && RADIO.isSong(ft) && !ft.start;
     return { label: sg.nextSong || fs ? T("下一首") : T("下一支"), name: sg.nextSong ? sg.name : fs ? (ft.song || ft.name) : nv.title, sub: hms(left), aria: loopT + "。" + (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + T("（{d} 後）", { d: hms(left) }) }; }
 }
-// (v66) "Glow", now (v69) "obs" style: "Up next" as a board of rows, one per track, to the second. (v69) Each video opens with a heading row
-// (its title, radio-only tag, start time) instead of a video column that was empty on every row but the first; the time
-// left sits right after the time, so the eye does not jump to the far edge. A row is added for a new day.
+// Each upcoming segment has one preview target and one independently ticking countdown.
+function boardCountdown(ms) {
+  return T("{t} 後", {t:StationUI.remainingTime((ms - qms) / 1000)});
+}
+// Group adjacent videos only. A partial loop may start or end inside a playlist.
+function playlistHtml(videos, renderVideo, list = false) {
+  const parts = [];
+  for (let i = 0; i < videos.length;) {
+    const name = videos[i].group || "";
+    let end = i + 1;
+    while (end < videos.length && (videos[end].group || "") === name) end++;
+    const content = videos.slice(i, end).map(renderVideo).join("");
+    if (name) {
+      const label = esc(T(name));
+      const heading = `<h3 class="playlist-title"><span aria-hidden="true">♫</span>${label}</h3>`;
+      parts.push(list
+        ? `<ul class="playlist" aria-label="${label}"><li role="presentation" class="playlist-heading">${heading}</li>${content}</ul>`
+        : `<div class="playlist" role="group" aria-label="${label}">${heading}${content}</div>`);
+    } else parts.push(list ? `<ul>${content}</ul>` : content);
+    i = end;
+  }
+  return parts.join("");
+}
 function boardHtml(L, v, rest, curStart, N) {
   const day = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, month: "numeric", day: "numeric", weekday: "short" }).format(ms);
   const rows = []; let lastDay = day(qms);
   const dayRow = ms => { if (ms == null) return; const d = day(ms); if (d !== lastDay) { rows.push(`<div class="bd">${esc(d)}</div>`); lastDay = d; } };
-  const head = (label, ms) => { dayRow(ms); rows.push(`<div class="bg"><span class="bgv">${label}</span>${ms != null ? `<span class="num bgt">${T("{t} 起", { t: tfmt(ms) })}</span>` : ""}</div>`); };
-  const row = (ms, t) => { dayRow(ms); const song = RADIO.isSong(t);
-    rows.push(`<div class="br${song ? "" : " seg"}"><span class="bt num">${ms != null ? tfmt(ms) : `<span class="unk">${T("起點未知")}</span>`}</span><span class="bl num"${ms != null ? ` data-t="${ms}"` : ""}>${ms != null ? hms(Math.max(0, (ms - qms) / 1000)) : ""}</span><span class="bn">${nm(t)}${song ? "" : T("（片段）")}</span></div>`); };
-  if (rest.length) { head(esc(T("這支影片接下來的曲目")), null); rest.forEach(t => row(t.start != null ? curStart + t.start * 1000 : null, t)); }
-  for (let j = 1; j <= N; j++) { const w = D.videos[(L.i + j) % D.videos.length], st = nextAt(qms, w.off);
-    head(`${esc(w.title)}${onlyTag(w)}`, st);
-    w.tracks.forEach((t, k) => { if (!RADIO.isRest(w, k)) row(w.tracks.length === 1 ? st : t.start != null ? st + t.start * 1000 : null, t); }); }
-  return `<div class="board"><div class="bh"><span>${T("時刻")}</span><span>${T("還有")}</span><span>${T("曲名")}</span></div>${rows.join("")}</div>`;
+  const expanded = new Set(Array.from(document.querySelectorAll("#nextlist details[open][data-board]"), el => el.dataset.board));
+  const row = (ms, t, video) => {
+    dayRow(ms);
+    const single = video.tracks.length === 1;
+    const song = RADIO.isSong(t);
+    const edition = single ? StationUI.edition(video.title) : "";
+    const badge = edition ? `<b class="edition">${esc(edition)}</b>` : "";
+    const meta = single ? `<small>${badge}${onlyTag(video)}<span class="video-title">#${video.id} · ${esc(video.title)}</span></small>` : "";
+    const when = ms == null ? `<span class="unk">${esc(T("起點未知"))}</span>` :
+      `<button class="bt num" data-at="${ms}" title="${esc(T("預覽這個時刻"))}" aria-label="${esc(T("預覽這個時刻") + " · " + tfmt(ms) + " · " + (t.name || video.title))}">${tfmt(ms)}</button>`;
+    const left = ms == null ? "" : `<span class="bl num" data-t="${ms}">${esc(boardCountdown(ms))}</span>`;
+    const origin = single && t.start == null ? `<span class="mute">${esc(T("影片開始"))}</span>` : "";
+    rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song ? "" : T("（片段）")}${meta}</div></div></div>`);
+  };
+  const group = (video, tracks, start, current) => {
+    if (!current) dayRow(start);
+    const outerDay = lastDay;
+    const label = current ? esc(T("這支影片接下來的曲目")) : `#${video.id} · ${esc(video.title)}${onlyTag(video)}`;
+    const time = current ? "" : esc(T("{t} 起", {t: tfmt(start)})) + " · ";
+    const key = String(video.id);
+    rows.push(`<details data-board="${key}"${expanded.has(key) ? " open" : ""}><summary class="bg">${StationUI.thumb(video)}<span class="bgv">${label}<span class="num bgt">${time}${esc(T("{n} 項", {n: tracks.length}))}</span></span></summary>`);
+    for (const t of tracks) row(t.start != null ? start + t.start * 1000 : null, t, video);
+    rows.push("</details>");
+    // A date change inside a collapsed group must still appear outside it.
+    lastDay = outerDay;
+  };
+  const videos = Array.from({length: N}, (_, j) => D.videos[(L.i + j + 1) % D.videos.length]);
+  if (rest.length) videos.unshift(v);
+  const content = playlistHtml(videos, w => {
+    rows.length = 0;
+    const st = w === v ? curStart : nextAt(qms, w.off);
+    if (w === v) group(v, rest, curStart, true);
+    else if (w.tracks.length !== 1) group(w, w.tracks.filter((_, k) => !RADIO.isRest(w, k)), st, false);
+    else row(st + (w.tracks[0].start ?? 0) * 1000, w.tracks[0], w);
+    return rows.join("");
+  });
+  return `<div class="board">${content}</div>`;
 }
-function boardTick() { document.querySelectorAll("#nextlist .bl[data-t]").forEach(e => { const t = hms(Math.max(0, (+e.dataset.t - qms) / 1000)); if (e.textContent !== t) e.textContent = t; }); }
+function boardTick() {
+  for (const e of document.querySelectorAll("#nextlist .bl[data-t]")) {
+    const text = boardCountdown(+e.dataset.t);
+    if (e.textContent !== text) e.textContent = text;
+  }
+}
 // Pinned "Now playing" row (the "Now playing" and "Edit data" tabs already have their own, so it is hidden there); includes the "Adjust ±s" nudge
 function renderStick() {
+  StationUI.refresh();
   const st = $("stick"); if (!st) return;
   const dl = $("stk-dl");   // the live delay in use and where it comes from; (v65) inside "Time off?", not on the card every visitor glances at
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
@@ -510,7 +575,9 @@ function renderStick() {
   const L = locate(qms), v = L.v, min = localStorage.getItem("ztmy_stk_min") === "1"; st.hidden = false;
   // (v71) Wide cards (v72: also beside a pinned player, from 560 px): the ring gets a column of its own, as tall as the card (it was the height of the title
   // only, beside empty space); phones (v70) show no ring; a collapsed card none either
-  const big = !min && st.clientWidth >= ($("pin").classList.contains("hasp") ? 560 : 720); st.classList.toggle("bigring", big); st.classList.toggle("min", min);   // (v72) also beside a pinned player
+  const big = !min && !splitLook() && st.clientWidth >= ($("pin").classList.contains("hasp") ? 560 : 720);
+  st.classList.toggle("bigring", big);
+  st.classList.toggle("min", min);
   const sg = syncSeg(L), sc = $("stk-sc"), sn = $("stk-sn"), nxl = $("stk-nx");
   // Button labels stay short (a long title used to be cut off); the full name of the next video / song is shown below the buttons
   const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
@@ -519,11 +586,11 @@ function renderStick() {
   const nxT = (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + (isLive ? sp() + inT : "");
   if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT; if (nxl && nxl.textContent !== nxT) nxl.textContent = nxT;   // labels follow the card (song or video)
   // When a time other than "now" was picked, say so and offer a way back to live
-  const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button></div>`;
+  const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: fmt(qms) }))} <button data-live="1">${esc(T("回到即時"))}</button>${watchOpen ? `<small>${esc(T("預覽時刻不會改變直播"))}</small>` : ""}</div>`;
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
   $("stk-card").innerHTML = min
     ? `${vw}<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
-    : `${vw}<div class="cardrow"><div class="cardtxt"><div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(v.group) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
+    : `${vw}<div class="cardrow"><div class="cardtxt"><div class="tag">${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(T(v.group)) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}</div>
     <div class="trk">${trk}</div>
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${big ? "" : ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
@@ -567,11 +634,11 @@ const recLine = (r, withTitle) => `<li>${r.ms ? `<span class="num mute">${fmt(r.
 function renderList() {
   if (PAUSE && !EDIT) { $("list").innerHTML = ""; return; }
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
-  const vids = "<ul>" + D.videos.map(v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
-    return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)} ${v.group ? '<span class="tag grp">' + esc(v.group) + "</span>" : ""}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></summary>
+  const vids = playlistHtml(D.videos, v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
+    return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary>${StationUI.thumb(v)}<span class="video-info"><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></span></summary>
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
-  ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }).join("") + "</ul>";
+  ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }, true);
   $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
   ${R.length ? "<ul>" + top.map(r => recLine(r, true)).join("") + "</ul>" : `<p class="mute">${T("還沒有紀錄。")}</p>`}
@@ -638,10 +705,9 @@ function renderSongs() {
     $("q").addEventListener("focus", toTop);
     $("q").addEventListener("compositionend", e => { comp = false; typed(e.target.value); });
     $("q").addEventListener("input", e => { if (comp || e.isComposing) return; typed(e.target.value); });
-    $("songs").addEventListener("toggle", e => { if (e.target.id === "browse") browseOpen = e.target.open; }, true);
+
     $("songs").addEventListener("click", e => {
-      const f = e.target.closest("[data-f]"), b = e.target.closest("[data-s]"), v = e.target.closest("[data-v]"), c = e.target.closest("[data-clear]");
-      if (f) { songFilter = f.dataset.f; updateSongs(); return; }
+      const b = e.target.closest("[data-s]"), v = e.target.closest("[data-v]"), c = e.target.closest("[data-clear]");
       if (c) { selSong = null; selVid = null; updateSongs(); return; }
       if (!b && !v) return;
       if (b) { selVid = null; selSong = selSong === b.dataset.s ? null : b.dataset.s; }   // the same song again = cancel
@@ -649,7 +715,7 @@ function renderSongs() {
       updateSongs();
       if (selSong || selVid) $("songres").scrollIntoView({ block: "start" });   // the result is right there, not under the lists
     });
-    $("songs").addEventListener("change", e => { if (e.target.id === "so") { showOther = e.target.checked; updateSongs(); } });
+    $("songs").addEventListener("change", e => { if (e.target.id === "category") { songFilter = e.target.value; updateSongs(); } else if (e.target.id === "so") { showOther = e.target.checked; updateSongs(); } });
   }
   updateSongs();
 }
@@ -660,7 +726,7 @@ function occHtml(occ) {
   const li = (o, nx, nowTag) => { const off = o.v.off + (o.t.start ?? 0), unk = o.t.start == null && o.v.tracks.length > 1;
     const when = !ready() ? "" : nowTag ? `<div class="when"><b>${T("▶ 現在播放中")}</b></div>`
       : `<div class="when"><b>${T("{t} 後", { t: hms(Math.round((nx - qms) / 1000)) })}</b> <span class="num">· ${fmt(nx)}</span>${unk ? ` <span class="unk">${T("（影片開頭起算，曲目起點未知）")}</span>` : ""}</div>`;
-    return `<li ${nowTag ? 'class="nowitem"' : ""}>${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(o.v.group) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</div>`
+    return `<li ${nowTag ? 'class="nowitem"' : ""}>${StationUI.thumb(o.v)}${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(T(o.v.group)) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</div>`
       + (ready() ? `<div class="num mute">${T("輪內位置 {p}", { p: hms(off) })}</div>` : "") + "</li>"; };
   if (!ready()) return "<ul>" + occ.map(o => li(o, 0, false)).join("") + "</ul>";
   const cur = locate(qms), loopEnd = nextAt(qms, 0);
@@ -673,9 +739,26 @@ function occHtml(occ) {
     + (thisLoop.length ? sep(T("本輪接下來（本輪還剩 {d}）", { d: hms(Math.round((loopEnd - qms) / 1000)) })) + thisLoop.map(x => li(x.o, x.nx, false)).join("") : "")
     + (nextLoop.length ? sep(T("下一輪（{t} 起）", { t: fmt(loopEnd) })) + nextLoop.map(x => li(x.o, x.nx, false)).join("") : "") + "</ul>";
 }
-// "Find a song": nothing listed until something is typed (all names at once was a wall of buttons). Typing lists matching
-// songs and videos as rows; picking one shows only its times, with "✕" (or the same pick again, or a new query) to go back.
-// The full list of names is still there, folded under "Browse all song names".
+// Match the thumbnail to the occurrence whose time is shown.
+function songPreview(occ, current, at) {
+  if (!current) return { video: occ[0]?.v };
+  let best = { video: occ[0]?.v };
+  for (const o of occ) {
+    if (o.t.start == null && o.v.tracks.length > 1) continue;
+    if (RADIO.playingOccurrence(current, o)) return { video: o.v, playing: true };
+    const ms = nextAt(at, o.v.off + (o.t.start ?? 0));
+    if (best.ms == null || ms < best.ms) best = { video: o.v, ms };
+  }
+  return best;
+}
+let songBoardKey = "";
+function songKey(current) {
+  return current ? [current.i, current.k, Math.round(qms - current.within * 1000), ANCH.ms].join("|") : "";
+}
+function tickSongs() {
+  if (PAUSE || selSong || selVid || !ready()) return;
+  if (songBoardKey !== songKey(locate(qms))) updateSongs();
+}
 function updateSongs() {
   $("q").placeholder = T("搜尋曲名／影片名");
   const idx = songIndex(), known = new Set(D.known_songs), qn = nS(songQ);
@@ -699,26 +782,36 @@ function updateSongs() {
       + (v.tracks.length > 1 ? `<ul class="sub">${v.tracks.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${hms(t.start)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}</li>`).join("")}</ul>` : "");
     return;
   }
+  const current = ready() ? locate(qms) : null;
+  songBoardKey = songKey(current);
+  const songRow = r => {
+    const { video, ms, playing } = songPreview(r.occ, current, qms);
+    const time = playing ? T("▶ 現在播放中") : ms != null ? T("下次：{t}", {t: fmt(ms)}) : r.radio ? T("起點未知") : T("電台沒播");
+    const count = r.occ.length > 1 ? ` <small class="mute">×${r.occ.length}</small>` : "";
+    return `<li><button class="row${r.radio ? "" : " unlisted"}" data-s="${esc(r.n)}">${StationUI.thumb(video || {id:0})}<span><b>${r.radio && r.occ.every(o => isOnly(o.v)) ? "◆ " : ""}${esc(r.lab)}</b>${count}<small class="song-time${playing ? " active" : ""}">${esc(time)}</small></span></button></li>`;
+  };
   // something typed: matching songs and videos, one per row
   if (qn) {
-    const songs = all.filter(r => nS(r.n).includes(qn) || nS(r.lab).includes(qn)).sort((a, b) => b.occ.length - a.occ.length);
+    // A single-song video's English title can identify every version of the song.
+    const songs = all.filter(r => nS(r.n).includes(qn) || nS(r.lab).includes(qn) ||
+      r.occ.some(({v}) => v.tracks.length === 1 && nS(v.title.match(/ZUTOMAYO\s*[-–]\s*([^）)]+)/i)?.[1] || "").includes(qn)))
+      .sort((a, b) => b.occ.length - a.occ.length);
     const vids = D.videos.filter(v => nS(v.title).includes(qn));
-    const songRow = r => `<li><button class="row" data-s="${esc(r.n)}">${r.occ.length && r.occ.every(o => isOnly(o.v)) ? "◆ " : ""}<b>${esc(r.lab)}</b> <span class="mute">${r.radio ? T("播 {n} 個出處", { n: r.occ.length }) : T("電台沒播")}</span></button></li>`;
-    const vidRow = v => `<li><button class="row" data-v="${v.id}"><b>#${v.id} ${esc(v.title)}</b>${onlyTag(v)}${ready() ? `<br><span class="mute">${T("下次：{t}", { t: fmt(nextAt(qms, v.off)) })}</span>` : ""}</button></li>`;
+    const vidRow = v => `<li><button class="row" data-v="${v.id}">${StationUI.thumb(v)}<span><b>#${v.id} ${esc(v.title)}</b>${onlyTag(v)}${ready() ? `<br><span class="mute">${T("下次：{t}", { t: fmt(nextAt(qms, v.off)) })}</span>` : ""}</span></button></li>`;
     $("songres").innerHTML = (songs.length || vids.length)
       ? (songs.length ? `<h4>${esc(T("曲目"))} <span class="mute">${songs.length}</span></h4><ul class="rows">${songs.map(songRow).join("")}</ul>` : "")
         + (vids.length ? `<h4>${esc(T("影片"))} <span class="mute">${vids.length}</span></h4><ul class="rows">${vids.map(vidRow).join("")}</ul>` : "")
       : `<p class="mute">${T("沒有符合的曲目或影片")}</p>`;
     return;
   }
-  // nothing typed: a hint, and the full list folded away
+  // Keep the full catalog available without typing a query.
   const cats = { all: [T("全部"), () => true], both: [T("兩邊都有"), r => r.known && r.radio], radio: [T("只有電台有（不在已知清單）"), r => r.radio && !r.known], known: [T("只有已知清單有（電台沒播）"), r => r.known && !r.radio] };
   const rows = all.filter(cats[songFilter][1]);
-  $("songres").innerHTML = `<p class="mute">${T("輸入曲名或影片名稱的任何一部分，例如「秒針」或「MV」。")}</p>
-  <details id="browse" ${browseOpen ? "open" : ""}><summary>${T("瀏覽全部曲名（{n}）", { n: all.length })}</summary>
-  <div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">${Object.entries(cats).map(([k, [lab, f]]) => `<button data-f="${k}" class="${k === songFilter ? "on" : ""}">${lab} ${all.filter(f).length}</button>`).join("")}</div>
-  <label class="mute"><input type="checkbox" id="so" ${showOther ? "checked" : ""}> ${T("含非曲目（MC、導覽、講座影片）")}</label>
-  <div style="margin:8px 0">${rows.map(r => `<button class="song" data-s="${esc(r.n)}" style="${r.radio ? "" : "opacity:.6;border-style:dashed"}">${r.occ.length && r.occ.every(o => isOnly(o.v)) ? "◆ " : ""}${esc(r.lab)}${r.radio ? " ×" + r.occ.length : ""}</button>`).join("") || `<span class="mute">${T("沒有符合的曲目")}</span>`}</div>${note}</details>`;
+  $("songres").innerHTML = `<details id="browse" ${browseOpen ? "open" : ""}><summary>${T("瀏覽全部曲名（{n}）", { n: all.length })}</summary>
+  <div class="song-filters"><select id="category" aria-label="${esc(T("曲目"))}">${Object.entries(cats).map(([k, [lab, f]]) => `<option value="${k}" ${k === songFilter ? "selected" : ""}>${esc(lab)} (${all.filter(f).length})</option>`).join("")}</select>
+  <label class="mute"><input type="checkbox" id="so" ${showOther ? "checked" : ""}> ${T("含非曲目（MC、導覽、講座影片）")}</label></div>
+  ${rows.length ? `<ul class="rows">${rows.map(songRow).join("")}</ul>` : `<p class="mute">${T("沒有符合的曲目")}</p>`}${note}</details>`;
+  $("browse").ontoggle = e => { browseOpen = e.target.open; };
 }
 // "Calibrate" tab: reset the reference point (which video started at what time)
 function renderCal() {
@@ -1211,6 +1304,9 @@ async function renderOwner() {
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
       : `<div class="obar"><span class="mute">${esc(T("{n} 則，由舊到新", { n }))}</span><button id="trall">🌐 ${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}</button></div>${msgs}` +
         `<button id="trfab" class="${trAll ? "on" : ""}" aria-pressed="${trAll}" title="${esc(trAll ? T("收合全部翻譯") : T("展開全部翻譯"))}" aria-label="${esc(T("展開全部翻譯"))}">🌐</button>`) + botCard;
+  $("jumps").querySelector("#trfab")?.remove();
+  const translateButton = box.querySelector("#trfab");
+  if (translateButton) $("jumps").prepend(translateButton);
   const rl = $("orl"); if (rl) rl.onclick = () => { ownerCache = null; renderOwner(); };   // (v72) the error is no longer a dead end
   // (v73) the same switch twice: a text button above the messages and a round 🌐 on the right, above ↓ (it was a wide
   // floating button on the left, over the start of every message)
@@ -1223,7 +1319,7 @@ let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
-function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); }
+function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "songs") tickSongs(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); }
 /* ===== Viewer count (v60): the stream's concurrent viewers, read by the Worker every minute (v69; every 2 minutes late in a quota day) (GET /api/viewers), shown
    next to the player controls while the player is open. Visitors only read the Worker's copy: no YouTube quota is used. ===== */
 let VIEW = { n: null, at: 0, paused: false, fetched: 0 };
@@ -1251,7 +1347,9 @@ function init() {
   (P.y || []).forEach(y => { const vv = D.videos.find(x => x.id === y.v), t = vv && vv.tracks[y.k]; if (t && t.start != null) cands.push({ press: y.ms, v: y.v, start: y.ms - t.start * 1000 }); });
   const last = cands.filter(c => c.press <= now() + 2000 && D.videos.some(v => v.id === c.v)).sort((x, y) => y.press - x.press)[0];
   const eff = last && last.press > Date.parse(ANCHOR0.start) ? { video_id: last.v, start: new Date(last.start).toISOString(), press: last.press } : null;
+  StationUI.invalidate();
   build(D, eff || ov); D.effAnchor = eff;
+  if (isLive) qms = now();
   if ($("nextlist")) delete $("nextlist").dataset.key;
   const miss = D.videos.filter(v => v.est).length;
   renderBanner(); renderFoot();
@@ -1288,68 +1386,93 @@ function applyTheme() {
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
 let autoPinned = false;   // true when "Edit data" pinned the player itself (undone when leaving that tab)
-let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below", watchMode = "nc", watchMenu = false, watchInfo = false;   // watchMode: "nc" = privacy mode (youtube-nocookie.com), "acc" = account mode (youtube.com)
-// (v71) Phones, player pinned, card collapsed: once the page is scrolled and #pin is stuck at the top, the player shrinks to the
-// right of the card (about 45% wide) so the list gets about twice the room; back to full size at the top of the page.
-// Only CSS widths change, so the video keeps playing. #pinsent marks where #pin starts in the page.
-// The page does not move when it shrinks or grows: #pin keeps the room it takes in the page (a bottom margin makes up what it
-// lost); otherwise the browser's scroll anchoring moved the page up by the difference, #pin was back at its start, grew again,
-// and the page jumped back towards the top. Scrolling reads no layout (it stuttered on phones): where #pin starts is measured
-// when the page changes (resize, the player, the card) and kept; a scroll only compares scrollY with it, once a frame. It
-// shrinks 40 px past that point and grows again only back at it, so it cannot flip back and forth at the edge.
+let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below";
+let watchMode = localStorage.getItem("ztmy_private") === "1" ? "nc" : "acc";
+function openStation() {
+  watchOpen = true;
+  autoPinned = false;
+  playerPinned = $("keepPlayer").checked;
+  renderWatch();
+}
+function icon(name) {
+  const paths = {
+    time: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
+    settings: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+    close: "M6 6l12 12M6 18L18 6",
+    chat: "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+    play: "M6 4v16l13-8z", out: "M8 16L20 4m-9 0h9v9M6 6H4v14h14v-2",
+    position: "M3 5h18v14H3zM14 5v14"
+  };
+  return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+}
+// Keep the iframe mounted. Compact after 40px and expand only at the original edge.
+// The sentinel is measured on layout changes, not on every scroll.
 let shrinkY = null, shrinkRaf = 0;
 function shrinkMeasure() { const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return; shrinkY = ps.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(pin).top) || 0); }
 function onShrinkScroll() { if (!shrinkRaf) shrinkRaf = requestAnimationFrame(() => { shrinkRaf = 0; updateShrink(true); }); }
 function updateShrink(fromScroll) {
   const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return;
   if (fromScroll !== true || shrinkY == null) shrinkMeasure();
-  const was = pin.classList.contains("shrunk"), can = innerWidth < 760 && pin.classList.contains("hasp") && localStorage.getItem("ztmy_stk_min") === "1";
+  const was = pin.classList.contains("shrunk");
+  const mobile = innerWidth < 760;
+  const can = pin.classList.contains("hasp") && innerHeight > 510 && (splitLook() || mobile);
   const on = can && shrinkY != null && scrollY > shrinkY + (was ? 0 : 40);
-  if (was !== on) {
-    if (on) { const h0 = pin.offsetHeight; pin.classList.add("shrunk"); pin.dataset.h0 = h0; }
-    else { pin.classList.remove("shrunk"); delete pin.dataset.h0; }
-  } else if (fromScroll === true) return;
-  pin.style.marginBottom = on ? Math.max(0, (+pin.dataset.h0 || 0) - pin.offsetHeight) + "px" : "";
+  if (was === on && fromScroll === true) return;
+  const atBottom = mobile && on && !was && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+  const before = pin.offsetHeight;
+  if (on && !was) pin.dataset.h0 = before;
+  pin.classList.toggle("shrunk", on);
+  if (!on) delete pin.dataset.h0;
+  const lost = on ? Math.max(0, Number(pin.dataset.h0) - pin.offsetHeight) : 0;
+  // On phones, leave only the space already scrolled past at the threshold.
+  // Correct a long jump (e.g. focusing search) without pushing the list down.
+  const spacer = mobile ? Math.min(40, lost) : lost;
+  $("program").style.paddingTop = on && innerWidth < 960 ? spacer + "px" : "";
+  if (mobile && on && !was && lost > spacer) {
+    window.scrollTo(0, atBottom ? document.documentElement.scrollHeight : Math.max(shrinkY + 40, scrollY - lost + spacer));
+  }
 }
 function renderWatch() {
   const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
   if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
-  if (!w.querySelector(".wpriv")) w.querySelector(".wbar").insertAdjacentHTML("afterend", '<div class="wmenu" hidden></div><p class="mute wpriv"></p><div class="mute wnote" hidden></div>');
   if (!$("wchat")) { const c = document.createElement("div"); c.id = "wchat"; c.className = "wchat"; c.hidden = true; w.appendChild(c); }   // lives in #watch so it can sit next to the player (CSS grid) without being reloaded
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
-  // The player is full size in the normal flow by default. It is pinned (smaller) under the "Now playing" card only when the visitor asks for it, or presses "Jump to now playing" in the "Edit data" tab. Moving it between the two places reloads the video.
+  // Preserve an active iframe when the browser supports state-preserving DOM moves.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
-  const moved = $("wplayer").parentNode !== dest; if (moved) dest.appendChild($("wplayer"));
+  const moved = $("wplayer").parentNode !== dest;
+  const needsReload = moved && !dest.moveBefore;
+  if (needsReload) dest.appendChild($("wplayer"));
+  else if (moved) dest.moveBefore($("wplayer"), null);
   // (v61) a pinned player takes the viewer count with it: the bar above stays at the top of the page and scrolls away
   let pv = $("pinv"); if (!pv) { pv = document.createElement("div"); pv.id = "pinv"; pv.className = "wviewers mute"; } if (pinned) $("wplayer").after(pv); else if (pv.parentNode) pv.remove();
-  // When the player is pinned, the chat goes below the pinned card (otherwise it would open above it); moving it reloads the chat once
-  const cdest = pinned ? x : w, ch = $("wchat"); if (ch.parentNode !== cdest) { if (pinned) x.insertBefore(ch, x.firstChild); else w.appendChild(ch); }
+  const cdest = pinned ? x : w, ch = $("wchat");
+  if (ch.parentNode !== cdest) {
+    const before = pinned ? x.firstChild : null;
+    if (cdest.moveBefore) cdest.moveBefore(ch, before);
+    else cdest.insertBefore(ch, before);
+  }
   pin.classList.toggle("hasp", pinned); updateMini(); updateShrink();
   w.classList.toggle("side", chatOpen && chatSide); document.body.classList.toggle("wide", chatOpen && chatSide && watchOpen && !pinned);   // the page is only widened while the chat sits to the right of the player
-   w.classList.toggle("noplayer", !(watchOpen && !pinned));
-  const link = `<a class="wl" href="${STATION_URL}" target="_blank" rel="noopener noreferrer">${esc(T("到 YouTube 收看電台"))} ↗</a> <a class="wc" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${esc(T("開啟聊天室（新視窗）"))} ↗</a>`;
-  // Closed: a single "Watch" button that opens a small menu (privacy mode, account mode, chat, links). Open: the player / chat controls.
-  const chatBtns = chatOpen ? `<button data-w="chat-close">✕ ${esc(T("關閉聊天室"))}</button><button data-w="chatpos">${chatSide ? "↓ " + esc(T("聊天室放到下方")) : "→ " + esc(T("聊天室放到右邊"))}</button>` : "";
-  // (v72, design review F5) the open player's buttons keep their names for screen readers and tooltips; on phones only the icons show, in one row
-  const wb = (k, icon, label) => `<button data-w="${k}" aria-label="${esc(label)}" title="${esc(label)}">${icon} <span class="wlab">${esc(label)}</span></button>`;
-  w.querySelector(".wbar").innerHTML = (watchOpen ? wb("close", "✕", T("關閉播放器")) + (playerPinned ? wb("unpin", "📍", T("取消固定")) : wb("pin", "📌", T("固定在上方"))) + (chatOpen ? "" : wb("chat-open", "💬", T("在這裡顯示聊天室")))
-    : `<button data-w="menu" class="wmain" aria-expanded="${watchMenu}">▶ ${esc(T("收看電台"))} ${watchMenu ? "▴" : "▾"}</button>`) + chatBtns + (watchOpen ? '<span class="wviewers mute"></span>' : "");
+  w.classList.toggle("noplayer", !(watchOpen && !pinned));
+  const wb = (key, symbol, label, caption = label) =>
+    `<button data-w="${key}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol)}<span class="wlab">${esc(caption)}</span></button>`;
+  const link = `<a href="${STATION_URL}" target="_blank" rel="noopener noreferrer" aria-label="${esc(T("到 YouTube 收看電台"))}">${icon("out")}YouTube</a>`;
+  const play = watchOpen ? wb("close","close",T("關閉播放器"),T("關閉")) : splitLook() ? "" : wb("open","play",T("收看電台"));
+  const chat = chatOpen ? wb("chat-close","chat",T("關閉聊天室")) + wb("chatpos","position",T(chatSide ? "聊天室放到下方" : "聊天室放到右邊")) :
+    wb("chat-open","chat",T("在這裡顯示聊天室"),T("聊天室"));
+  w.classList.toggle("cover-only", !watchOpen && splitLook() && !chatOpen);
+  w.querySelector(".wbar").innerHTML = play + chat + link + (watchOpen ? '<span class="wviewers mute"></span>' : "");
   if (watchOpen) { if (Date.now() - VIEW.fetched > 60000) loadViewers(); else showViewers(); }
-  w.classList.toggle("closed", !watchOpen);   // closed: the button and the privacy line sit side by side
-  const menu = w.querySelector(".wmenu"); menu.hidden = watchOpen || !watchMenu;
-  if (!menu.hidden) menu.innerHTML = `<button data-w="open-nc">▶ ${esc(T("隱私模式觀看（可能有廣告）"))}</button><button data-w="open-acc">▶ ${esc(T("用我的 YouTube 帳號觀看（Premium 免廣告）"))}</button>` + (chatOpen ? "" : `<button data-w="chat-open">💬 ${esc(T("在這裡顯示聊天室"))}</button>`) + `<div class="wlinks">${link}</div>`;
+  StationUI.cover(watchOpen);
+  if (pinned && D && !isLive) StationUI.refresh();
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
-  if (watchOpen && (moved || pb.dataset.mode !== watchMode || !pb.querySelector("iframe, #ytp"))) { pb.dataset.mode = watchMode; createPlayer(pb, watchMode); }
+  if (watchOpen && (needsReload || pb.dataset.mode !== watchMode || !pb.querySelector("iframe, #ytp"))) { pb.dataset.mode = watchMode; createPlayer(pb, watchMode); }
   if (!watchOpen && pb.innerHTML) { closePlayer(); pb.innerHTML = ""; delete pb.dataset.mode; }
   if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   if (!chatOpen) cb.innerHTML = "";
-  // One line about privacy is always shown; ⓘ opens the details (what each mode means), so visitors can read them before choosing
-  w.classList.toggle("menuopen", !watchOpen && watchMenu);   // (v72) phones show the privacy line with the open menu (ⓘ always)
-  w.querySelector(".wpriv").innerHTML = `<span class="wptxt">${esc(T("按下按鈕才會載入 YouTube；本站看不到你的帳號或觀看資料。"))}</span> <button class="ib" data-w="info" aria-expanded="${watchInfo}" aria-label="${esc(T("隱私說明"))}" title="${esc(T("隱私說明"))}">ⓘ</button>`;
-  const lines = [T("隱私模式：不會帶入你的 YouTube 帳號，所以可能會有廣告。"), T("帳號模式：用你登入的 YouTube 帳號觀看，會記入觀看紀錄；Premium 不會有廣告。"), T("本站看不到你的帳號或觀看資料。"), T("聊天室要用你的 YouTube 帳號才能發言；無法登入時，請改用「開啟聊天室（新視窗）」。")];
-  const nt = w.querySelector(".wnote"); nt.hidden = !watchInfo; nt.innerHTML = lines.map(l => `<p>${esc(l)}</p>`).join("") + (watchOpen || watchMenu ? "" : `<p class="wlinks">${link}</p>`);
+  updateShrink();
 }
 function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
   $("foot").innerHTML = `<p>${T("粉絲自製的非官方網站，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")} <span id="ver">${VERSION}</span></p>
@@ -1357,7 +1480,7 @@ function renderFoot() {   // the first line stays visible; the other notes fold 
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
-  <p>${T("觀看和聊天室要按下按鈕才會載入 YouTube。")}</p></details>
+  <p>${T("一般模式會載入 YouTube 縮圖，隱私模式使用本站圖片。播放器和聊天室按下後才載入。")}</p></details>
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")} <button id="exitEdit">${T("離開編輯模式")}</button></p>` : ""}`;
 }
 
@@ -1396,8 +1519,8 @@ function applyLang() {
   const hs = $("hfmt"); if (hs) { hs.setAttribute("aria-label", T("時間格式")); hs.innerHTML = [["24", "24 小時制"], ["12", "12 小時制（上午／下午）"]].map(([v, k]) => `<option value="${v}" ${(HOUR12 ? "12" : "24") === v ? "selected" : ""}>${T(k)}</option>`).join(""); }
   const ns = $("navpos"); if (ns) { const np = navPos(); ns.setAttribute("aria-label", T("分頁列位置")); ns.innerHTML = [["bottom", "底部"], ["top", "頂部"]].map(([v, k]) => `<option value="${v}" ${v === np ? "selected" : ""}>${T(k)}</option>`).join(""); }
   tzMenu(); if ($("tzq")) $("tzq").placeholder = T("輸入國家或城市，例如：日本、Paris");
-  const ks = $("look"); if (ks) { const lp = lookPref(); ks.setAttribute("aria-label", T("風格")); ks.innerHTML = [["classic", "經典"], ["obs", "觀測站"]].map(([v, k]) => `<option value="${v}" ${v === lp ? "selected" : ""}>${T(k)}</option>`).join(""); }
-  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || "auto"; ts.setAttribute("aria-label", T("深色／淺色"));
+  for (const b of $("looks").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.look === lookPref());
+  const ts = $("theme"); if (ts) { const tp = localStorage.getItem("ztmy_theme") || (splitLook() ? (lookPref() === "player" ? "light" : "dark") : "auto"); ts.setAttribute("aria-label", T("深色／淺色"));
     ts.innerHTML = lookPref() === "obs" ? `<option selected>${esc(T("深色（這個風格只有深色）"))}</option>`   // (v72, F16)
       : [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
@@ -1410,9 +1533,12 @@ function applyLang() {
   // Not data-k: that is the track index on the buttons of "Edit data" and the rows of "All tracks", which this used to overwrite.
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
-  // (v73) look settings on a button of their own; the bot guide on every tab (screen readers hear its full name)
-  hb("qbtn", "🕒", T("查指定時間")); hb("sbtn", "🌐", T("時區・語言"), T("時區、語言、時間格式")); hb("abtn", "🎨", T("外觀"), T("風格、深色／淺色、分頁列位置")); hb("bbtn", "🤖", "Bot", T("Discord Bot 說明"));
-  $("bbtn").setAttribute("aria-label", T("Discord Bot 說明"));
+  hb("qbtn", icon("time"), T("查指定時間"));
+  hb("sbtn", icon("settings"), T("設定"));
+  $("dismiss").innerHTML = icon("close");
+  $("dismiss").setAttribute("aria-label", T("關閉"));
+  $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
+  $("tzq").setAttribute("aria-label", T("時區"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
   showClk();
@@ -1421,7 +1547,7 @@ async function main() {
   const dt0 = $("dt"); if (dt0) { dt0.outerHTML = dtHtml("dt"); dtUi("dt"); }   // replace the native datetime-local box (see dtHtml)
   // The "Up next" tab and the pinned "Now playing" row: created by the script, no need to edit index.html
   NUDGE_S = +localStorage.getItem("ztmy_nudge") || 0;
-  const nb = document.createElement("button"); nb.dataset.t = "next"; nb.textContent = T("接下來"); const oldNow = document.querySelector('nav button[data-t="now"]'); if (oldNow) oldNow.remove(); const oldSec = $("now"); if (oldSec) oldSec.remove();
+  const nb = document.createElement("button"); nb.dataset.t = "next"; nb.setAttribute("aria-current", "page"); nb.textContent = T("接下來"); const oldNow = document.querySelector('nav button[data-t="now"]'); if (oldNow) oldNow.remove(); const oldSec = $("now"); if (oldSec) oldSec.remove();
   document.querySelector('nav button[data-t="list"]').before(nb); nb.classList.add("on");
   const ns = document.createElement("section"); ns.id = "next"; ns.hidden = false; $("list").before(ns);
   const setNextN = n => { localStorage.setItem("ztmy_nextN", n); const bx = $("nextlist"); if (bx) delete bx.dataset.key; renderNext(); };
@@ -1432,11 +1558,23 @@ async function main() {
   const pin = document.createElement("div"); pin.id = "pin"; pin.append(st); document.querySelector("nav").before(pin);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
   const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
+  StationUI.mount(pin, wx);
   const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);
   const ps = document.createElement("div"); ps.id = "pinsent"; pin.before(ps); addEventListener("scroll", onShrinkScroll, { passive: true }); addEventListener("resize", () => updateShrink());
   if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
-  wt.onclick = e => { const b = e.target.closest("button[data-w]"); if (!b) return; const k = b.dataset.w; if (k === "menu") watchMenu = !watchMenu; else if (k === "info") watchInfo = !watchInfo; else if (k.startsWith("open-")) { watchOpen = true; watchMenu = false; watchMode = k.slice(5); } else if (k === "close") { watchOpen = false; playerPinned = false; } else if (k === "pin" || k === "unpin") { playerPinned = k === "pin"; autoPinned = false; } else if (k === "chatpos") { chatSide = !chatSide; try { localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below"); } catch (e) {} } else { chatOpen = k === "chat-open"; if (chatOpen) watchMenu = false; } renderWatch(); };
+  wt.onclick = e => {
+    const b = e.target.closest("button[data-w]");
+    if (!b) return;
+    const k = b.dataset.w;
+    if (k === "open") return openStation();
+    if (k === "close") watchOpen = playerPinned = autoPinned = false;
+    else if (k === "chatpos") {
+      chatSide = !chatSide;
+      localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below");
+    } else chatOpen = k === "chat-open";
+    renderWatch();
+  };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
   st.innerHTML = '<div id="stk-card"></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div id="stk-hint" class="hint"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
   st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]");
@@ -1468,34 +1606,57 @@ async function main() {
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.resolve()).catch(() => {}); window.open("https://github.com/CozmoxJC/ZTMY-Station_SongTracker/actions/workflows/place-new-video.yml", "_blank", "noopener"); alert(T("已複製時間 {t}。接著在開啟的 GitHub 頁面按「Run workflow」，填入 YouTube ID「{id}」和這個時間（若不是剛開始播，也要填已播秒數）。", { t, id: b.dataset.newv })); });
   $("foot").addEventListener("click", e => { if (e.target.id === "exitEdit") { setEdit(false); return; }
     if (e.target.id === "ver") { const t = Date.now(); verTaps = verTaps.filter(x => t - x < 3000).concat(t); if (verTaps.length >= 5) { verTaps = []; setEdit(!EDIT); } } });
+  // Place the scroll actions beside the tab strip on small screens.
+  const nav = document.querySelector("nav");
+  const rail = document.createElement("div");
+  rail.id = "navRail";
+  nav.before(rail);
+  rail.append(nav);
+  const jumps = document.createElement("div");
+  jumps.id = "jumps";
+  rail.append(jumps);
   // Floating "back to top" button, shown after scrolling down
-  const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); document.body.appendChild(tp);
+  const tp = document.createElement("button"); tp.id = "totop"; tp.hidden = true; tp.textContent = "↑"; tp.title = T("回到頂端"); tp.setAttribute("aria-label", T("回到頂端")); jumps.appendChild(tp);
   tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const mb = document.createElement("div"); mb.id = "minibar"; mb.hidden = true; mb.setAttribute("role", "button"); document.body.appendChild(mb);
   mb.onclick = () => $("pin").scrollIntoView({ behavior: "smooth", block: "start" });
   if (window.IntersectionObserver) new IntersectionObserver(es => { cardSeen = es[0].isIntersecting; updateMini(); }).observe(st);
   addEventListener("resize", updateMini);
   // and "to the bottom" (above it), shown while more than a screen is left below
-  const bt = document.createElement("button"); bt.id = "tobottom"; bt.hidden = true; bt.textContent = "↓"; document.body.appendChild(bt);
-  bt.onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+  const bt = document.createElement("button"); bt.id = "tobottom"; bt.hidden = true; bt.textContent = "↓"; jumps.appendChild(bt);
+  // A mobile collapse changes the scroll range and can interrupt a smooth jump.
+  bt.onclick = () => window.scrollTo({ top: document.documentElement.scrollHeight,
+    behavior: innerWidth < 760 && watchOpen && playerPinned ? "instant" : "smooth" });
   // (v72, F19) ↑ after one screen of scrolling
   const floatBtns = () => { tp.hidden = window.scrollY < innerHeight; tp.title = T("回到頂端"); tp.setAttribute("aria-label", tp.title);
     // ↓ on every tab (the maintainer's choice, 12-10)
     bt.hidden = window.scrollY + innerHeight > document.documentElement.scrollHeight - 400; bt.title = T("到最底部"); bt.setAttribute("aria-label", bt.title); };
   addEventListener("scroll", floatBtns, { passive: true }); addEventListener("resize", floatBtns); setTimeout(floatBtns, 1000);
+  if (window.ResizeObserver) new ResizeObserver(floatBtns).observe(document.querySelector("main"));
   // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
   addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if (e.key === "Escape") { for (const [b, x] of [["sbtn", "sbox"], ["abtn", "abox"], ["qbtn", "qbox"]]) if ($(x) && !$(x).hidden) $(b).click(); if (typing) t.blur(); return; }
+    if ($("settings").open) return;
+    if (e.key === "Escape") { if (!$("qbox").hidden) $("qbtn").click(); if (typing) t.blur(); return; }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); const nb = document.querySelector('nav button[data-t="songs"]'); if (nb && tab !== "songs") nb.click(); setTimeout(() => { const q = $("q"); if (q) q.focus(); }, 0); return; }
     const k = "1234".indexOf(e.key); if (k >= 0) { const nb = document.querySelector(`nav button[data-t="${["next", "list", "songs", "owner"][k]}"]`); if (nb) nb.click(); } });
   tzSearchUi();
-  // Settings panels: each select on its own labelled row. 🌐 time zone, language, time format (the clock-sync status stays at
-  // the bottom); (v73) 🎨 the look: style, dark / light, tab bar position
   const srow = (key, sel, look) => { const l = document.createElement("label"); l.className = "srow"; l.innerHTML = `<span data-i18n="${key}"></span>`; l.append(sel); if (look) $("abox").append(l); else $("clk").before(l); return sel; };
   const lsel = srow("語言 / Language", document.createElement("select")); lsel.id = "lang"; lsel.setAttribute("aria-label", "Language");
-  const ksel = srow("風格", document.createElement("select"), true); ksel.id = "look"; // (v69) open to every visitor; (v72) "obs" is no longer marked "in development"
-  ksel.onchange = e => { try { localStorage.setItem("ztmy_look", e.target.value); } catch (x) {} applyLook(); applyNavPos(); applyLang(); const nl = $("nextlist"); if (nl) delete nl.dataset.key; render(); };
+  for (const [key, label] of [["fusion","星夜"],["player","晨光"],["obs","琥珀"],["classic","簡約"]]) {
+    const b = document.createElement("button");
+    b.dataset.look = key;
+    b.innerHTML = `<span class="look-shot" aria-hidden="true"><i></i><i></i><i></i></span><span data-i18n="${label}"></span>`;
+    if (key === "fusion") b.insertAdjacentHTML("beforeend", '<small data-i18n="預設"></small>');
+    b.onclick = () => {
+      localStorage.setItem("ztmy_look", key);
+      applyLook(); applyTheme(); applyNavPos(); applyLang(); updateShrink();
+      const nl = $("nextlist");
+      if (nl) delete nl.dataset.key;
+      render();
+    };
+    $("looks").append(b);
+  }
   const tsel = srow("深色／淺色", document.createElement("select"), true); tsel.id = "theme";
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
@@ -1505,7 +1666,36 @@ async function main() {
   applyNavPos(); if (window.ResizeObserver) new ResizeObserver(applyNavPos).observe(document.querySelector("nav"));
   // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings
   const panel = (btn, box) => { $(btn).onclick = () => { const open = $(box).hidden; $(box).hidden = !open; $(btn).setAttribute("aria-expanded", open); $(btn).classList.toggle("on", open); }; };
-  panel("qbtn", "qbox"); panel("sbtn", "sbox"); panel("abtn", "abox");
+  panel("qbtn", "qbox");
+  const sheet = $("settings");
+  $("sbtn").onclick = () => {
+    $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
+    sheet.showModal();
+    sheet.scrollTop = 0;
+  };
+  $("dismiss").onclick = () => sheet.close();
+  sheet.addEventListener("click", e => {
+    if (e.target !== sheet) return;
+    const r = sheet.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) sheet.close();
+  });
+  $("chatLink").href = CHAT_URL;
+  $("openChat").onclick = () => { sheet.close(); chatOpen = !chatOpen; renderWatch(); };
+  $("keepPlayer").checked = localStorage.getItem("ztmy_pin") !== "0";
+  $("keepPlayer").onchange = e => {
+    localStorage.setItem("ztmy_pin", e.target.checked ? "1" : "0");
+    autoPinned = false;
+    if (watchOpen) { playerPinned = e.target.checked; renderWatch(); }
+  };
+  $("privatePlayer").checked = watchMode === "nc";
+  $("privatePlayer").onchange = e => {
+    localStorage.setItem("ztmy_private", e.target.checked ? "1" : "0");
+    watchMode = e.target.checked ? "nc" : "acc";
+    StationUI.resetImages();
+    if ($("nextlist")) delete $("nextlist").dataset.key;
+    renderWatch();
+    if (D) render();
+  };
   $("qbtn").addEventListener("click", () => { if (!$("qbox").hidden && isLive) dtSet("dt", toInput(now(), tz), true); });   // opening it starts from the current time
   hsel.onchange = e => { setHour12(e.target.value === "12"); applyLang(); if (RAW) { init(); tick(); } };
   tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };
@@ -1517,11 +1707,16 @@ async function main() {
   $("qgo").onclick = lookUp; $("dt").addEventListener("keydown", e => { if (e.key === "Enter") lookUp(); });
   $("live").onclick = () => { isLive = true; $("live").classList.add("on"); dtSet("dt", toInput(now(), tz), true); tick(); render(); };
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-    tab = b.dataset.t; if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }   // leaving "Edit data": unpin only what "Edit data" pinned by itself; a pin chosen with 📌 stays
+    if (b.offsetLeft < nav.scrollLeft || b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth)
+      nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
+    tab = b.dataset.t; if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }
     document.querySelectorAll("nav button").forEach(x => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });   // (v72, F29)
     ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); if (tab === "owner") ownerJump = true; render();
     // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
-    const cs = getComputedStyle(document.documentElement), sec = $(tab); if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });
+    const cs = getComputedStyle(document.documentElement), sec = tab === "next" && !$("schedule-tools").hidden ? $("schedule-tools") : $(tab);
+    if (innerWidth < 760 && playerPinned) sec.scrollIntoView({block:"start"});
+    else if (splitLook() && innerWidth < 960 && tab !== "next") sec.scrollIntoView({block:"start"});
+    else if (sec.getBoundingClientRect().top < (parseFloat(cs.getPropertyValue("--stick-h")) || 0) + (parseFloat(cs.getPropertyValue("--navt")) || 0)) sec.scrollIntoView({ block: "start" }); });
   RAW0 = RAW = await (await fetch("data.json?t=" + Date.now(), { cache: "no-store" })).json();
   migrateIds(RAW0);
   await loadLang(wantLang());
