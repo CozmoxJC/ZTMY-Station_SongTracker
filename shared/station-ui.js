@@ -88,7 +88,7 @@ function skyline(seed, miniature = false) {
     document.querySelectorAll("img.station-thumb, img.station-cover").forEach(fallback);
   }
 
-  function mount(pin, chat) {
+  function mount(pin) {
     document.addEventListener("error", e => {
       if (e.target instanceof HTMLImageElement) fallback(e.target);
     }, true);
@@ -99,7 +99,7 @@ function skyline(seed, miniature = false) {
     const program = document.createElement("div");
     program.id = "program";
     stage.append(pin, program);
-    program.append(chat, ...document.querySelectorAll("main > section"));
+    program.append(...document.querySelectorAll("main > section"));
     pin.insertAdjacentHTML("afterbegin", '<button id="artwork" hidden><span></span></button><button id="compactSong" hidden></button>');
     $("artwork").onclick = openStation;
     $("compactSong").onclick = () => window.scrollTo(0, 0);
@@ -141,7 +141,7 @@ function skyline(seed, miniature = false) {
   function cover(open) {
     const art = $("artwork");
     if (!art) return;
-    art.hidden = open || !splitLook();
+    art.hidden = open || (!splitLook() && !$("stage").classList.contains("conversation"));
     if (!art.hidden && !art.querySelector("svg")) art.insertAdjacentHTML("afterbegin", skyline(21));
     if (!art.hidden && !art.querySelector("img")) {
       const url = thumbnailUrl(STATION_ID, true);
@@ -198,7 +198,7 @@ function skyline(seed, miniature = false) {
     const tools = $("schedule-tools"), compact = $("compactSong");
     if (!tools) return;
     const valid = ready() && !PAUSE;
-    if (compact && watchOpen && playerPinned) {
+    if (compact && ((watchOpen && playerPinned) || $("stage").classList.contains("conversation"))) {
       let label = T("時刻表暫停");
       let remaining = "";
       if (valid) {

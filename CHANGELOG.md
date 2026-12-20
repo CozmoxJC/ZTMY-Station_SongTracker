@@ -4,6 +4,9 @@
 > Format: what changed / why.
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
+## v76 (unreleased)
+- Prototype a live chat below the player on desktop and a Chat tab on smaller screens. Preview the space for MC captions without loading any transcripts.
+
 ## v75
 - Group consecutive playlist videos under a localized sticky heading in Up next and All tracks. Wrap full video titles below the badges in Up next.
 - Move the video count and Show all controls above the Up next list.

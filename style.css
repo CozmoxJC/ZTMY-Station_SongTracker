@@ -50,13 +50,10 @@ ul.sub li{border:0;padding:2px 0;font-size:.92rem}
 #pin #stick{position:static;margin:0 0 10px}
 #pin #wplayer{margin:0 auto 10px;width:min(100%,calc(30vh*16/9))}
 @media(min-width:760px){#pin.hasp{display:flex;gap:10px;align-items:flex-start}#pin.hasp #stick{flex:1;min-width:0}#pin.hasp #wplayer{flex:none;width:min(520px,55%);margin:0 0 10px}}
-#watchx{margin:0 0 10px}
 .dtf{display:inline-flex;gap:6px;align-items:center}.dtf .tt{width:8.2em;text-align:center;font-variant-numeric:tabular-nums}
 #watch{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 12px}
-#watch>.wbar{grid-column:1/-1;order:0;margin-bottom:0}#watch>#wplayer{order:1;align-self:start;width:min(100%,max(560px,calc((100vh - 400px) * 16 / 9)))}#watch>#wchat{order:2;margin-top:0}
-@media(min-width:900px){#watch.side{grid-template-columns:minmax(0,1fr) 400px}#watch.side>#wchat{height:auto;min-height:420px}#watch.side.noplayer>#wchat{grid-column:1/-1}}
+#watch>.wbar{grid-column:1/-1;order:0;margin-bottom:0}#watch>#wplayer{order:1;align-self:start;width:min(100%,max(560px,calc((100vh - 400px) * 16 / 9)))}
 .dtf .ap[hidden]{display:none}
-@media(min-width:900px){body.wide main,body.wide footer{max-width:1280px}}
 li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px solid var(--acc);border-bottom:1px solid var(--line);color:var(--acc);font-weight:700;font-size:.9rem}li.nowitem b{color:var(--acc)}
 
 #stick .syncrow{margin-bottom:6px}#stick .syncrow{display:flex;flex-wrap:wrap;gap:6px}#stick .nudge .syncrow button{margin-left:0;padding:6px 12px;background:var(--acc);color:var(--on-acc);border-color:var(--acc);font-weight:700}#stick .syncrow #stk-hint{flex-basis:100%;margin-top:0}#stk-hint{display:block;margin-top:6px;color:var(--text);font-size:.85rem}#stk-hint:empty{display:none}
@@ -517,7 +514,49 @@ body:has(#owner[hidden]) #trfab{display:none}
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   min-width:44px;min-height:44px;margin:0;border-radius:12px
 }
-#watch.cover-only{display:none}
+/* The chat stays inside the same player column at every breakpoint. */
+#pinsent,#wplayer{scroll-margin-top:var(--navt,0px)}
+#chatTools:not([hidden]){display:flex;align-items:center;gap:4px;order:3;border-top:1px solid var(--line);padding:4px 0}
+#chatTools :is(button,a){display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:40px;border:0;background:none;padding:4px 7px;color:var(--mute);font-size:.88rem;line-height:1.2}
+#chatTools :is([aria-pressed=true],button:hover,a:hover){background:var(--hl);color:var(--acc)}
+#chatTools #chatMC{margin-left:auto;font-size:.8rem;font-weight:700;letter-spacing:.04em}
+#stage.conversation #mcSpace:not([hidden]){order:2;border-radius:10px;border:1px dashed var(--acc);background:var(--hl);color:var(--acc);text-align:center;padding:12px 4px;font-size:.88rem;margin-bottom:6px}
+#stage:not(.conversation) #mcSpace{display:none}
+:root #stage.conversation #pin{display:flex;flex-flow:column nowrap;align-items:stretch;gap:0;min-width:0;max-height:none;padding:0;margin:0;background:var(--panel);border:none;border-radius:14px;overflow:visible}
+:root #stage.conversation #pin :is(#stick,#pinv){display:none}
+:root #stage.conversation #pin :is(#wplayer,#artwork){order:-1;width:100%;margin:0;flex:none}
+:root #stage.conversation #pin #compactSong{display:flex;order:1;align-items:center;text-align:left;min-width:0;gap:8px;font-size:.94rem;font-weight:600;padding:8px 10px;min-height:40px;background:none;color:var(--text);border:0;opacity:1;cursor:default}
+.conversation #compactSong strong{min-width:0;flex:1}
+.conversation #compactSong .num{margin:0}
+.conversation #compactSong small{display:none}
+#stage.chatLive #pin{height:calc(100dvh - 68px);overflow:auto;scrollbar-width:thin}
+#stage.chatLive #wchat{order:4;flex:1 0 210px;margin:0;min-height:210px;height:auto}
+#wchat iframe{display:block}
+#wchat:has(.sampleFeed){display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line)}
+.sampleNote,.sampleReactions{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 12px}
+.sampleNote{font-size:.8rem;color:var(--mute);border-bottom:1px solid var(--line)}
+.sampleNote a{color:var(--acc)}
+.sampleFeed{overflow:auto;overscroll-behavior:contain;flex:1;padding:4px 12px;font-size:.94rem}
+.sampleFeed div{padding:6px 0}
+.sampleFeed b{display:inline-block;min-width:4em;color:var(--acc);font-size:.85rem}
+.sampleFeed div:nth-child(even) b{color:var(--mute)}
+.sampleReactions{border-top:1px solid var(--line)}
+.sampleReactions button{flex:1;min-height:40px;padding:2px;background:var(--panel);border-radius:20px}
+@media(min-width:960px){
+  :root #stage.chatLive{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:start;gap:28px}
+  #stage.chatLive #pinsent{position:absolute;width:1px;height:0}
+  :root #stage.chatLive #program{display:block;--stick-h:0px;--playlist-top:var(--navt,0px);min-width:0}
+  :root #stage.chatLive #pin{position:sticky;top:var(--navt,0px);padding:10px;height:calc(100dvh - 72px);overflow:auto}
+  #chatTools #chatArchive{display:none}
+  #chatTools #chatLive{background:none;pointer-events:none;font-weight:700}
+}
+@media(max-width:959px){
+  :root #stage.chatLive #program,body:has(.chatLive) #jumps,body:has(.chatLive) #trfab{display:none}
+  :root #stage.chatLive #pin{position:static;height:calc(100dvh - 64px - env(safe-area-inset-bottom) - env(safe-area-inset-top));overflow:auto}
+  #stage.conversation #pin :is(#wplayer,#artwork){max-height:max(200px,40dvh)}
+  #stage.conversation:not(.chatLive) #pin{position:sticky;top:var(--navt,0px)}
+  #chatTools :is(button,a){font-size:clamp(.75rem,3.6vw,.9rem);padding-inline:4px;min-width:34px}
+}
 #watch .wbar a{font-size:.9rem;text-decoration:none;margin-left:auto}
 #watch .wbar [data-w=open]{background:var(--acc);color:var(--on-acc);font-weight:700}
 #watch .wbar .wviewers:empty{display:none}
@@ -566,7 +605,6 @@ html:has(#settings[open]){overflow:hidden}
   #settings{inset:auto 0 0;width:100%;height:auto;max-height:92dvh;border:1px solid var(--line);border-radius:22px 22px 0 0;padding-inline:16px}
   #watch .wbar{gap:6px}
   #watch .wbar button{font-size:.87rem;padding:5px 8px}
-  #watch .wbar [data-w=chatpos] .wlab{display:none}
 }
 @media(max-width:374px){
   #looks{grid-template-columns:repeat(2,minmax(0,1fr))}

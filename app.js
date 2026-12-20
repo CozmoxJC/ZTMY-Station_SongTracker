@@ -256,8 +256,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v75";
-const BUILD = "75";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v76";
+const BUILD = "76";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -617,7 +617,7 @@ function renderStick() {
 let cardSeen = true;
 function updateMini() {
   const mb = $("minibar"), pin = $("pin"); if (!mb || !pin) return;
-  mb.hidden = !!PAUSE || cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
+  mb.hidden = $("stage").classList.contains("conversation") || !!PAUSE || cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
   document.documentElement.style.setProperty("--mb-h", mb.hidden ? "0px" : mb.offsetHeight + "px");   // (v65) the "Edit data" bar sits below it on phones
 }
 const openV = new Set();
@@ -1311,7 +1311,7 @@ async function renderOwner() {
   // (v73) the same switch twice: a text button above the messages and a round 🌐 on the right, above ↓ (it was a wide
   // floating button on the left, over the start of every message)
   for (const id of ["trall", "trfab"]) { const ta = $(id); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); }; }
-  if (ownerJump && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
+  if (ownerJump && !(narrowChat() && chatOpen) && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
 // "Playing then" under each message: shown to visitors only when data.json has "show_playing": true; edit mode always shows it, to check it before turning it on
 const showPlaying = () => !PAUSE && (EDIT || (RAW && RAW.show_playing === true));
@@ -1386,7 +1386,106 @@ function applyTheme() {
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
 let autoPinned = false;   // true when "Edit data" pinned the player itself (undone when leaving that tab)
-let watchOpen = false, chatOpen = false, playerPinned = false, chatSide = localStorage.getItem("ztmy_chatpos") !== "below";
+let watchOpen = false, chatOpen = false, playerPinned = false;
+let chatReturn = "next";
+const narrowChat = () => innerWidth < 960;
+function chatMode(open, narrow, current) {
+  if (open) return "live";
+  return narrow && current === "owner" ? "archive" : "off";
+}
+function chatNav(id) {
+  document.querySelector('nav button[data-t="' + id + '"]').click();
+}
+function setChat(open) {
+  if (narrowChat() && open && tab !== "owner") return chatNav("owner");
+  if (narrowChat() && !open && tab === "owner") return chatNav(chatReturn);
+  chatOpen = open;
+  renderWatch();
+  if (open) alignChat();
+}
+function alignChat() {
+  requestAnimationFrame(() => {
+    if (!chatOpen) return;
+    const target = watchOpen && !playerPinned ? $("wplayer") : $("pinsent");
+    target.scrollIntoView({block:"start"});
+  });
+}
+function mountChat(pin) {
+  pin.insertAdjacentHTML("beforeend", `
+    <div id="mcSpace" hidden></div>
+    <div id="chatTools" hidden>
+      <button id="chatLive"></button><button id="chatArchive"></button>
+      <button id="chatMC" aria-controls="mcSpace" aria-pressed="false">MC</button>
+      <a id="chatOut" href="${CHAT_URL}" target="_blank" rel="noopener noreferrer">${icon("out")}</a>
+      <button id="chatExit">${icon("close")}</button>
+    </div>
+    <div id="wchat" class="wchat" hidden></div>`);
+  $("chatExit").onclick = () => setChat(false);
+  $("chatLive").onclick = () => setChat(true);
+  $("chatArchive").onclick = () => {
+    chatOpen = false;
+    renderWatch();
+    ownerJump = true;
+    renderOwner();
+  };
+  $("chatMC").onclick = e => {
+    $("mcSpace").hidden = !$("mcSpace").hidden;
+    e.currentTarget.setAttribute("aria-pressed", String(!$("mcSpace").hidden));
+  };
+}
+// Mobile web cannot embed YouTube Live Chat. The demo never sends messages.
+function renderChatBody(box) {
+  if (!chatOpen) return box.replaceChildren();
+  if (!narrowChat()) {
+    if (!box.querySelector("iframe")) box.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
+    return;
+  }
+  if (box.querySelector(".sampleFeed") && box.lang === LANG) return;
+  box.lang = LANG;
+  box.innerHTML = `<div class="sampleNote">${esc(T("示範訊息・僅此裝置"))}<a href="${STATION_URL}" target="_blank" rel="noopener noreferrer">YouTube ↗</a></div>
+    <div class="sampleFeed" tabindex="0" role="log"></div>
+    <div class="sampleReactions">${["👏","💜","🌙","🔥"].map(r => `<button>${r}</button>`).join("")}</div>`;
+  const feed = box.querySelector(".sampleFeed");
+  const add = (name, message) => {
+    const row = document.createElement("div");
+    const author = document.createElement("b");
+    author.textContent = name;
+    row.append(author, message);
+    feed.append(row);
+    if (feed.childElementCount > 40) feed.firstChild.remove();
+    feed.scrollTop = feed.scrollHeight;
+  };
+  add("Sora", "🌙 ✨");
+  add("Aoi", T("這首好適合晚上聽"));
+  add("Nico", "👏👏👏");
+  add("Haru", T("耳機戴好了！"));
+  add("Mika", "💜 💜 💜");
+  box.querySelector(".sampleReactions").onclick = e => {
+    if (e.target.matches("button")) add(T("我"), e.target.textContent);
+  };
+}
+function layoutChat() {
+  const mode = chatMode(chatOpen, narrowChat(), tab);
+  const stage = $("stage");
+  stage.classList.toggle("conversation", mode !== "off");
+  stage.classList.toggle("chatLive", mode === "live");
+  $("chatTools").hidden = mode === "off";
+  $("chatLive").textContent = narrowChat() ? T("聊天示範") : T("即時聊天");
+  $("chatLive").disabled = !narrowChat() || chatOpen;
+  $("chatArchive").textContent = T("ACAね 發言");
+  $("chatLive").setAttribute("aria-pressed", String(chatOpen));
+  $("chatArchive").setAttribute("aria-pressed", String(!chatOpen));
+  $("mcSpace").textContent = T("MC 字幕預留區");
+  for (const [id, label] of [["chatMC","預覽 MC 字幕位置"],["chatExit","關閉聊天室"],["chatOut",narrowChat() ? "到 YouTube 收看電台" : "開啟聊天室（新視窗）"]]) {
+    $(id).title = T(label);
+    $(id).setAttribute("aria-label", T(label));
+  }
+  const item = document.querySelector('nav button[data-t="owner"]');
+  if (narrowChat()) item.textContent = T("聊天");
+  else item.textContent = T("ACAね in chat");
+  $("chatOut").href = narrowChat() ? STATION_URL : CHAT_URL;
+  $("compactSong").disabled = mode !== "off";
+}
 let watchMode = localStorage.getItem("ztmy_private") === "1" ? "nc" : "acc";
 function openStation() {
   watchOpen = true;
@@ -1415,7 +1514,7 @@ function updateShrink(fromScroll) {
   if (fromScroll !== true || shrinkY == null) shrinkMeasure();
   const was = pin.classList.contains("shrunk");
   const mobile = innerWidth < 760;
-  const can = pin.classList.contains("hasp") && innerHeight > 510 && (splitLook() || mobile);
+  const can = !$("stage").classList.contains("conversation") && pin.classList.contains("hasp") && innerHeight > 510 && (splitLook() || mobile);
   const on = can && shrinkY != null && scrollY > shrinkY + (was ? 0 : 40);
   if (was === on && fromScroll === true) return;
   const atBottom = mobile && on && !was && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
@@ -1433,10 +1532,11 @@ function updateShrink(fromScroll) {
   }
 }
 function renderWatch() {
-  const w = $("watch"), x = $("watchx"), pin = $("pin"); if (!w || !x || !pin) return;
+  const w = $("watch"), pin = $("pin"); if (!w || !pin) return;
   // Build the skeleton once; the player and chat iframes live in their own boxes so toggling one never reloads the other
   if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
-  if (!$("wchat")) { const c = document.createElement("div"); c.id = "wchat"; c.className = "wchat"; c.hidden = true; w.appendChild(c); }   // lives in #watch so it can sit next to the player (CSS grid) without being reloaded
+  if (!$("wchat")) mountChat(pin);
+  layoutChat();
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
   // Preserve an active iframe when the browser supports state-preserving DOM moves.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
@@ -1446,32 +1546,23 @@ function renderWatch() {
   else if (moved) dest.moveBefore($("wplayer"), null);
   // (v61) a pinned player takes the viewer count with it: the bar above stays at the top of the page and scrolls away
   let pv = $("pinv"); if (!pv) { pv = document.createElement("div"); pv.id = "pinv"; pv.className = "wviewers mute"; } if (pinned) $("wplayer").after(pv); else if (pv.parentNode) pv.remove();
-  const cdest = pinned ? x : w, ch = $("wchat");
-  if (ch.parentNode !== cdest) {
-    const before = pinned ? x.firstChild : null;
-    if (cdest.moveBefore) cdest.moveBefore(ch, before);
-    else cdest.insertBefore(ch, before);
-  }
   pin.classList.toggle("hasp", pinned); updateMini(); updateShrink();
-  w.classList.toggle("side", chatOpen && chatSide); document.body.classList.toggle("wide", chatOpen && chatSide && watchOpen && !pinned);   // the page is only widened while the chat sits to the right of the player
-  w.classList.toggle("noplayer", !(watchOpen && !pinned));
   const wb = (key, symbol, label, caption = label) =>
     `<button data-w="${key}" aria-label="${esc(label)}" title="${esc(label)}">${icon(symbol)}<span class="wlab">${esc(caption)}</span></button>`;
   const link = `<a href="${STATION_URL}" target="_blank" rel="noopener noreferrer" aria-label="${esc(T("到 YouTube 收看電台"))}">${icon("out")}YouTube</a>`;
   const play = watchOpen ? wb("close","close",T("關閉播放器"),T("關閉")) : splitLook() ? "" : wb("open","play",T("收看電台"));
-  const chat = chatOpen ? wb("chat-close","chat",T("關閉聊天室")) + wb("chatpos","position",T(chatSide ? "聊天室放到下方" : "聊天室放到右邊")) :
+  const chat = chatOpen ? wb("chat-close","chat",T("關閉聊天室")) :
     wb("chat-open","chat",T("在這裡顯示聊天室"),T("聊天室"));
-  w.classList.toggle("cover-only", !watchOpen && splitLook() && !chatOpen);
   w.querySelector(".wbar").innerHTML = play + chat + link + (watchOpen ? '<span class="wviewers mute"></span>' : "");
   if (watchOpen) { if (Date.now() - VIEW.fetched > 60000) loadViewers(); else showViewers(); }
   StationUI.cover(watchOpen);
-  if (pinned && D && !isLive) StationUI.refresh();
+  if ($("stage").classList.contains("conversation")) $("compactSong").hidden = false;
+  if (D && (pinned || chatOpen || tab === "owner")) StationUI.refresh();
   const pb = $("wplayer"), cb = $("wchat");
   pb.hidden = !watchOpen; cb.hidden = !chatOpen;
   if (watchOpen && (needsReload || pb.dataset.mode !== watchMode || !pb.querySelector("iframe, #ytp"))) { pb.dataset.mode = watchMode; createPlayer(pb, watchMode); }
   if (!watchOpen && pb.innerHTML) { closePlayer(); pb.innerHTML = ""; delete pb.dataset.mode; }
-  if (chatOpen && !cb.querySelector("iframe")) cb.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
-  if (!chatOpen) cb.innerHTML = "";
+  renderChatBody(cb);
   updateShrink();
 }
 function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
@@ -1557,22 +1648,23 @@ async function main() {
   // #pin stays at the top while scrolling: the "Now playing" card and (when open and pinned) the player, so you can watch while recording times
   const pin = document.createElement("div"); pin.id = "pin"; pin.append(st); document.querySelector("nav").before(pin);
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
-  const wx = document.createElement("div"); wx.id = "watchx"; wx.className = "watch"; pin.after(wx);
-  StationUI.mount(pin, wx);
+  StationUI.mount(pin);
   const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);
   const ps = document.createElement("div"); ps.id = "pinsent"; pin.before(ps); addEventListener("scroll", onShrinkScroll, { passive: true }); addEventListener("resize", () => updateShrink());
   if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
+  window.matchMedia("(min-width:960px)").addEventListener("change", () => {
+    if (narrowChat() && chatOpen && tab !== "owner") return chatNav("owner");
+    renderWatch();
+    if (chatOpen) alignChat();
+  });
   wt.onclick = e => {
     const b = e.target.closest("button[data-w]");
     if (!b) return;
     const k = b.dataset.w;
     if (k === "open") return openStation();
     if (k === "close") watchOpen = playerPinned = autoPinned = false;
-    else if (k === "chatpos") {
-      chatSide = !chatSide;
-      localStorage.setItem("ztmy_chatpos", chatSide ? "side" : "below");
-    } else chatOpen = k === "chat-open";
+    else return setChat(k === "chat-open");
     renderWatch();
   };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
@@ -1680,7 +1772,7 @@ async function main() {
     if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) sheet.close();
   });
   $("chatLink").href = CHAT_URL;
-  $("openChat").onclick = () => { sheet.close(); chatOpen = !chatOpen; renderWatch(); };
+  $("openChat").onclick = () => { sheet.close(); setChat(!chatOpen); };
   $("keepPlayer").checked = localStorage.getItem("ztmy_pin") !== "0";
   $("keepPlayer").onchange = e => {
     localStorage.setItem("ztmy_pin", e.target.checked ? "1" : "0");
@@ -1709,9 +1801,17 @@ async function main() {
   document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
     if (b.offsetLeft < nav.scrollLeft || b.offsetLeft + b.offsetWidth > nav.scrollLeft + nav.clientWidth)
       nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2;
-    tab = b.dataset.t; if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }
+    const previous = tab;
+    if (b.dataset.t === "owner" && previous !== "owner") chatReturn = previous;
+    tab = b.dataset.t;
+    if (narrowChat() && (tab === "owner" || previous === "owner")) {
+      chatOpen = tab === "owner";
+      renderWatch();
+    }
+    if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }
     document.querySelectorAll("nav button").forEach(x => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });   // (v72, F29)
-    ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); if (tab === "owner") ownerJump = true; render();
+    ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); ownerJump = tab === "owner" && !(narrowChat() && chatOpen); render();
+    if (narrowChat() && chatOpen) return alignChat();
     // Phones: the tabs sit at the bottom of the screen, so after switching, bring the top of the new tab into view if the page was scrolled past it
     const cs = getComputedStyle(document.documentElement), sec = tab === "next" && !$("schedule-tools").hidden ? $("schedule-tools") : $(tab);
     if (innerWidth < 760 && playerPinned) sec.scrollIntoView({block:"start"});
