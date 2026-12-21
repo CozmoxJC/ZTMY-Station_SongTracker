@@ -14,6 +14,7 @@
 - Show a short line with a YouTube link above the embedded live chat, for when the chat cannot load here. It opens the chat in a new window on wide screens and the radio's YouTube page on phones, and hides while typing in the chat.
 - Phones: when the chat is restored while typing on a very short screen, keep the bottom of the chat (where you type) on screen and trim the top of the player instead.
 - Phones: remember the full screen height for each orientation, so rotating while typing in the chat still recognises the keyboard in browsers that shrink the page for it.
+- Phones: Back no longer leaves the site from the live chat. While typing it only closes the keyboard; the next Back returns to the previous tab; only then does Back leave the site.
 
 ## v76
 - Move the time picker to Up next, with a preview of the selected schedule and a shortcut back to now. Rename the search tab to Find a track.

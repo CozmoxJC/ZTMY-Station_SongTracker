@@ -1538,10 +1538,34 @@ function chatViewport(width, height, viewport, baseline, frameFocused) {
     top: zoomed || !viewport ? 0 : Math.round(viewport.offsetTop)
   };
 }
+// (v77) Phones: an open live chat keeps one history entry, so Back stays on the site.
+// Back while typing in the chat only closes the keyboard; the next Back leaves the live chat; only then the site.
+let chatHist = false, chatHistSkip = false;
+function chatHistSync(active) {
+  if (active && !chatHist) { history.pushState({ztmyChat: 1}, ""); chatHist = true; }
+  else if (!active && chatHist) { chatHist = false; chatHistSkip = true; history.back(); }
+}
+function chatBack() {
+  if (chatHistSkip) { chatHistSkip = false; return; }
+  if (!chatHist) return;
+  chatHist = false;
+  if (!chatOpen || !narrowChat()) return;
+  const frame = $("wchat").querySelector("iframe");
+  if (document.activeElement === frame || $("stage").classList.contains("chatFocus")) {
+    // Moving focus out of the frame closes the keyboard; stay in the chat for one more Back.
+    $("chatLive").focus({ preventScroll: true });
+    chatHistSync(true);
+    syncChatViewport();
+    return;
+  }
+  setChat(false);
+  document.querySelector('nav button[aria-current="page"]')?.focus({ preventScroll: true });
+}
 function syncChatViewport() {
   const stage = $("stage"), pin = $("pin"), button = $("chatMax");
   if (!button) return;
   const active = chatOpen && narrowChat();
+  chatHistSync(active);
   const was = stage.classList.contains("chatFocus");
   if (!active) chatHeight = 0;
   else if (!chatHeight || chatWidth !== innerWidth) chatHeight = chatBase.get(innerWidth) || 0;
@@ -1835,6 +1859,7 @@ async function main() {
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
   StationUI.mount(pin);
   window.visualViewport?.addEventListener("resize", queueChatViewport);
+  addEventListener("popstate", chatBack);
   window.visualViewport?.addEventListener("scroll", queueChatViewport);
   addEventListener("resize", queueChatViewport);
   const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);

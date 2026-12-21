@@ -5,7 +5,8 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(require.resolve("../app.js"), "utf8");
 function fixture(width) {
-  const c = {innerWidth: width, tab: "songs", chatOpen: false, renderWatch() {}, alignChat() {}};
+  const c = {innerWidth: width, tab: "songs", chatOpen: false, renderWatch() {}, alignChat() {}, pushes: 0, backs: 0};
+  c.history = {pushState() { c.pushes++; }, back() { c.backs++; }};
   vm.runInNewContext(source.slice(source.indexOf("let chatReturn"), source.indexOf("function alignChat")), c);
   c.chatNav = id => { c.tab = id; };
   return c;
@@ -175,6 +176,45 @@ test("Rotating with the keyboard open keeps each orientation's height baseline",
   view(375,812);
   assert.ok(!classes.has("chatFocus"));
   assert.equal(writes(),1);
+});
+
+test("Back on a phone closes the chat keyboard first, then the live chat, before leaving the site", () => {
+  const {c,$,owner,frame}=navigation(375);
+  const classes=new Set(), vp={height:812,scale:1,offsetTop:0};
+  Object.assign(c,{window:{visualViewport:vp},innerHeight:812,T:s=>s,clearTimeout(){},setTimeout(){return 1;}});
+  $("stage").classList={contains:k=>classes.has(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k)};
+  $("stage").style={setProperty(){},removeProperty(){}};
+  $("chatMax").setAttribute=function(k,v){this[k]=v;};
+  $("wchat").querySelector=frame;
+  let liveFocus=0;
+  $("chatLive").focus=()=>{ liveFocus++; c.document.activeElement=$("chatLive"); };
+  vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
+  c.renderWatch=()=>{ c.renderChatBody({querySelector:()=>frame(),set innerHTML(v){},replaceChildren(){}}); c.syncChatViewport(); };
+  owner.click();
+  $("chatLive").onclick();
+  c.syncChatViewport();
+  assert.equal(c.pushes,1);
+  // Typing in the chat: Back only moves focus out of the frame (closing the keyboard) and keeps the chat.
+  c.document.activeElement=frame();
+  c.chatBack();
+  assert.equal(c.chatOpen,true);
+  assert.equal(liveFocus,1);
+  assert.equal(c.pushes,2);
+  assert.equal(c.backs,0);
+  // Keyboard closed: Back leaves the live chat for the previous tab.
+  c.chatBack();
+  assert.equal(c.chatOpen,false);
+  assert.equal(c.tab,"songs");
+  assert.equal(c.backs,0);
+  // Closing with the ✕ removes the entry; the popstate that follows changes nothing.
+  c.setChat(true);
+  assert.equal(c.pushes,3);
+  $("chatExit").onclick();
+  assert.equal(c.chatOpen,false);
+  assert.equal(c.backs,1);
+  c.chatBack();
+  assert.equal(c.chatOpen,false);
+  assert.equal(c.pushes,3);
 });
 
 test("Narrow fourth tab opens the archive without an iframe until Live chat is pressed", () => {
