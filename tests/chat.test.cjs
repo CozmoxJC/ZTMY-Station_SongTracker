@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const source = fs.readFileSync(require.resolve("../app.js"), "utf8");
 function fixture(width) {
   const c = {innerWidth: width, tab: "songs", chatOpen: false, renderWatch() {}, alignChat() {}, pushes: 0, backs: 0};
-  c.history = {pushState() { c.pushes++; }, back() { c.backs++; }};
+  c.history = {state:null, pushState(state) { this.state=state; c.pushes++; }, back() { c.backs++; }};
+  c.matchMedia = () => ({matches:true});
   vm.runInNewContext(source.slice(source.indexOf("let chatReturn"), source.indexOf("function alignChat")), c);
   c.chatNav = id => { c.tab = id; };
   return c;
@@ -178,31 +179,61 @@ test("Rotating with the keyboard open keeps each orientation's height baseline",
   assert.equal(writes(),1);
 });
 
-test("Back on a phone closes the chat keyboard first, then the live chat, before leaving the site", () => {
-  const {c,$,owner,frame}=navigation(375);
+function historyChat() {
+  const nav=navigation(375);
+  const {c,$,owner,frame}=nav;
   const classes=new Set(), vp={height:812,scale:1,offsetTop:0};
   Object.assign(c,{window:{visualViewport:vp},innerHeight:812,T:s=>s,clearTimeout(){},setTimeout(){return 1;}});
   $("stage").classList={contains:k=>classes.has(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k)};
   $("stage").style={setProperty(){},removeProperty(){}};
   $("chatMax").setAttribute=function(k,v){this[k]=v;};
   $("wchat").querySelector=frame;
-  let liveFocus=0;
-  $("chatLive").focus=()=>{ liveFocus++; c.document.activeElement=$("chatLive"); };
+  $("chatLive").focus=()=>{ c.document.activeElement=$("chatLive"); };
   vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
-  c.renderWatch=()=>{ c.renderChatBody({querySelector:()=>frame(),set innerHTML(v){},replaceChildren(){}}); c.syncChatViewport(); };
+  const render=c.renderWatch;
+  c.renderWatch=()=>{ render(); c.syncChatViewport(); };
+  const entries=[null];
+  let index=0,pending=false;
+  const move=step=>{
+    index+=step;
+    assert.ok(index>=0 && index<entries.length,"navigation left the site");
+    c.history.state=entries[index];
+    c.chatBack();
+  };
+  c.history.pushState=state=>{
+    entries.splice(index+1,Infinity,state);
+    c.history.state=entries[++index];
+    c.pushes++;
+  };
+  c.history.back=()=>{
+    assert.ok(index>0 && !pending,"only one owned entry can be removed");
+    pending=true;
+    c.backs++;
+  };
   owner.click();
   $("chatLive").onclick();
   c.syncChatViewport();
+  return {...nav,vp,move,index:()=>index,finish(){
+    assert.ok(pending);
+    pending=false;
+    move(-1);
+  }};
+}
+
+test("Back on a phone closes the chat keyboard first, then the live chat, before leaving the site", () => {
+  const {c,$,frame,move,finish,vp}=historyChat();
   assert.equal(c.pushes,1);
   // Typing in the chat: Back only moves focus out of the frame (closing the keyboard) and keeps the chat.
   c.document.activeElement=frame();
-  c.chatBack();
+  vp.height=390;
+  c.syncChatViewport();
+  move(-1);
   assert.equal(c.chatOpen,true);
-  assert.equal(liveFocus,1);
+  assert.equal(c.document.activeElement,$("chatLive"));
   assert.equal(c.pushes,2);
   assert.equal(c.backs,0);
-  // Keyboard closed: Back leaves the live chat for the previous tab.
-  c.chatBack();
+  // The keyboard animation can still be in progress.
+  move(-1);
   assert.equal(c.chatOpen,false);
   assert.equal(c.tab,"songs");
   assert.equal(c.backs,0);
@@ -212,9 +243,126 @@ test("Back on a phone closes the chat keyboard first, then the live chat, before
   $("chatExit").onclick();
   assert.equal(c.chatOpen,false);
   assert.equal(c.backs,1);
-  c.chatBack();
+  finish();
   assert.equal(c.chatOpen,false);
   assert.equal(c.pushes,3);
+});
+
+for (const mode of ["manual", "auto"]) {
+  test(`Changing the ${mode} theme leaves chat history intact until reopen`, () => {
+    const {c,$,frame,writes,index,finish}=historyChat();
+    $("chatExit").onclick();
+    finish();
+    let preference=mode==="auto" ? "auto" : "light";
+    c.document.documentElement={dataset:{}};
+    const query=c.document.querySelector;
+    c.document.querySelector=q=>q==="#wchat iframe" ? frame() : query(q);
+    Object.assign(c,{
+      THEME:"light", STATION_ID:"test", location:{hostname:"example.test"},
+      mqDark:{matches:false}, localStorage:{getItem:()=>preference}
+    });
+    vm.runInNewContext(source.match(/function resolveTheme\(\).*$/m)[0]+"\n"+
+      source.slice(source.indexOf("const chatSrc ="),source.indexOf("let autoPinned")),c);
+    c.setChat(true);
+    const original=frame(), initialWrites=writes(), initialPushes=c.pushes;
+    const src=original.html.match(/src="([^"]+)"/)[1];
+    assert.doesNotMatch(src,/dark_theme/);
+    original.getAttribute=()=>src;
+    Object.defineProperty(original,"src",{set(){assert.fail("iframe navigation adds a history entry");}});
+    if(mode==="auto") c.mqDark.matches=true;
+    else preference="dark";
+    c.applyTheme();
+    if(mode==="manual") c.renderWatch();
+    assert.equal(c.document.documentElement.dataset.theme,"dark");
+    assert.equal(frame(),original);
+    assert.equal(writes(),initialWrites);
+    assert.equal(c.pushes,initialPushes);
+    assert.equal(index(),1);
+    $("chatExit").onclick();
+    finish();
+    assert.equal(index(),0);
+    c.setChat(true);
+    assert.match(frame().html,/dark_theme=1/);
+  });
+}
+
+test("Manual maximize without typing cannot trap Back", () => {
+  const {c,$,move,index}=historyChat();
+  $("chatMax").onclick();
+  move(-1);
+  assert.equal(c.tab,"songs");
+  assert.equal(index(),0);
+});
+
+test("Close and reopen waits for the previous traversal, including breakpoint changes", () => {
+  for(const resize of [false,true]){
+    const {c,$,finish,index,frame}=historyChat();
+    const original=frame();
+    if(resize){
+      c.innerWidth=960; c.syncChatViewport();
+      c.innerWidth=959; c.syncChatViewport();
+      assert.equal(frame(),original);
+    }else{
+      $("chatArchive").onclick();
+      $("chatLive").onclick();
+    }
+    assert.equal(c.pushes,1);
+    finish();
+    assert.equal(index(),1);
+    assert.equal(c.chatOpen,true);
+    $("chatExit").onclick();
+    finish();
+    assert.equal(index(),0);
+    assert.equal(c.tab,"songs");
+  }
+});
+
+test("Forward opens only the archive and reuses its entry for live chat", () => {
+  const {c,$,move,index,frame,finish,writes}=historyChat();
+  move(-1); move(1);
+  assert.equal(c.tab,"owner");
+  assert.equal(frame(),null);
+  assert.equal(writes(),1);
+  move(-1);
+  assert.equal(c.tab,"songs");
+  move(1);
+  $("chatLive").onclick();
+  assert.equal(index(),1);
+  $("chatExit").onclick(); finish();
+  assert.equal(index(),0);
+});
+
+test("The last close wins when a reopen is cancelled before popstate", () => {
+  const {c,$,finish,index}=historyChat();
+  $("chatArchive").onclick();
+  $("chatLive").onclick();
+  $("chatExit").onclick();
+  finish();
+  assert.equal(c.backs,1);
+  assert.equal(c.pushes,1);
+  assert.equal(index(),0);
+  assert.equal(c.chatOpen,false);
+  assert.equal(c.tab,"songs");
+});
+
+test("Exit does not traverse a history entry that no longer belongs to the chat", () => {
+  const {c,$}=historyChat();
+  c.history.state={other:true};
+  $("chatExit").onclick();
+  assert.equal(c.backs,0);
+  assert.equal(c.tab,"songs");
+});
+
+test("A desktop window getting shorter with chat focused is not a keyboard", () => {
+  const {c,$,frame,vp}=historyChat();
+  // A laptop can have a touchscreen in addition to its primary mouse.
+  c.matchMedia=query=>({matches:query==="(any-pointer: coarse)"});
+  c.document.activeElement=frame();
+  c.innerWidth=800;
+  c.syncChatViewport();
+  vp.height=c.innerHeight=620;
+  c.syncChatViewport();
+  assert.equal($("chatMax")["aria-pressed"],"false");
 });
 
 test("Narrow fourth tab opens the archive without an iframe until Live chat is pressed", () => {

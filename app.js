@@ -1470,9 +1470,9 @@ const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v
 const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;
 const chatSrc = () => `https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}${THEME === "dark" ? "&dark_theme=1" : ""}`;   // YouTube decides the final chat colours; this is only a hint
 function applyTheme() {
+  // Apply the chat theme only on the next open to preserve drafts and navigation history.
   THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
-  const f = document.querySelector("#wchat iframe"); if (f && f.getAttribute("src") !== chatSrc()) f.src = chatSrc();   // reload an open chat so it matches
-}   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
+}
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
 let autoPinned = false;   // true when "Edit data" pinned the player itself (undone when leaving that tab)
@@ -1496,6 +1496,7 @@ function navigateTab(b, live = false) {
     chatOpen = tab === "owner" && live;
     renderWatch();
   }
+  else if (chatEntry === "archive" && tab !== "owner") chatHistSync(false);
   if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }
   document.querySelectorAll("nav button").forEach(x => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });   // (v72, F29)
   ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); ownerJump = tab === "owner" && !(narrowChat() && chatOpen); render();
@@ -1538,21 +1539,50 @@ function chatViewport(width, height, viewport, baseline, frameFocused) {
     top: zoomed || !viewport ? 0 : Math.round(viewport.offsetTop)
   };
 }
-// (v77) Phones: an open live chat keeps one history entry, so Back stays on the site.
-// Back while typing in the chat only closes the keyboard; the next Back leaves the live chat; only then the site.
-let chatHist = false, chatHistSkip = false;
+// One entry per mobile chat. Never push while an earlier back() is still in flight.
+let chatHistPending = false, chatEntry = null, chatKeyboard = false;
+const atChatEntry = () => history.state?.ztmyChat === "station-live";
 function chatHistSync(active) {
-  if (active && !chatHist) { history.pushState({ztmyChat: 1}, ""); chatHist = true; }
-  else if (!active && chatHist) { chatHist = false; chatHistSkip = true; history.back(); }
+  if (chatHistPending) return;
+  if (active) {
+    if (!atChatEntry()) history.pushState({ztmyChat: "station-live"}, "");
+    chatEntry = "live";
+    return;
+  }
+  if (!chatEntry || (chatEntry === "archive" && tab === "owner")) return;
+  chatEntry = null;
+  if (atChatEntry()) {
+    chatHistPending = true;
+    history.back();
+  }
+}
+// Forward and reload restore a meaningful page without loading a third-party frame.
+function restoreChatArchive() {
+  chatEntry = "archive";
+  navigateTab(document.querySelector('nav button[data-t="owner"]'));
 }
 function chatBack() {
-  if (chatHistSkip) { chatHistSkip = false; return; }
-  if (!chatHist) return;
-  chatHist = false;
-  if (!chatOpen || !narrowChat()) return;
+  if (chatHistPending) {
+    chatHistPending = false;
+    chatHistSync(chatOpen && narrowChat());
+    return;
+  }
+  if (atChatEntry()) {
+    restoreChatArchive();
+    return;
+  }
+  const previous = chatEntry;
+  chatEntry = null;
+  if (previous === "archive") {
+    chatNav(chatReturn);
+    document.querySelector('nav button[aria-current="page"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (previous !== "live" || !chatOpen || !narrowChat()) return;
   const frame = $("wchat").querySelector("iframe");
-  if (document.activeElement === frame || $("stage").classList.contains("chatFocus")) {
-    // Moving focus out of the frame closes the keyboard; stay in the chat for one more Back.
+  // Manual maximize is independent of typing. Moving focus consumes the keyboard step
+  // even if the visual viewport is still animating on the next Back.
+  if (chatKeyboard && frame && document.activeElement === frame) {
     $("chatLive").focus({ preventScroll: true });
     chatHistSync(true);
     syncChatViewport();
@@ -1571,8 +1601,10 @@ function syncChatViewport() {
   else if (!chatHeight || chatWidth !== innerWidth) chatHeight = chatBase.get(innerWidth) || 0;
   chatWidth = innerWidth;
   if (!active) chatManual = false;
+  // Only touch layouts need a saved height for keyboards that resize the whole page.
   const vp = chatViewport(innerWidth, innerHeight, window.visualViewport, chatHeight,
-    document.activeElement === $("wchat").querySelector("iframe"));
+    matchMedia("(pointer: coarse)").matches && document.activeElement === $("wchat").querySelector("iframe"));
+  chatKeyboard = active && vp.keyboard;
   if (active && !vp.keyboard) chatBase.set(innerWidth, chatHeight = innerHeight);
   if (!active || !vp.keyboard) chatRestored = false;
   chatMax = active && (chatManual || (vp.keyboard && !chatRestored));
@@ -1859,7 +1891,6 @@ async function main() {
   const wt = document.createElement("div"); wt.id = "watch"; wt.className = "watch"; pin.before(wt);
   StationUI.mount(pin);
   window.visualViewport?.addEventListener("resize", queueChatViewport);
-  addEventListener("popstate", chatBack);
   window.visualViewport?.addEventListener("scroll", queueChatViewport);
   addEventListener("resize", queueChatViewport);
   const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);
@@ -2109,7 +2140,10 @@ async function main() {
       else { const vv = D.videos.find(x => String(x.id) === i.dataset.v); if (vv && !vv.est) P.d[i.dataset.v] = -1; else delete P.d[i.dataset.v]; }
     }
     setP(P); init(); };
-  init(); tick(); setInterval(tick, 1000);
+  init();
+  addEventListener("popstate", chatBack);
+  if (atChatEntry() && !chatHistPending) restoreChatArchive();
+  tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);
 }
 main().catch(e => {   // (v65) visitors get a plain message and a retry; the local-server hint is only for the maintainer's own copy

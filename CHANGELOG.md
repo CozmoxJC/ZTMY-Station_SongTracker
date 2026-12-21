@@ -5,6 +5,7 @@
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
 ## v77 (unreleased)
+- Changing the site theme or following a system theme change keeps live chat open without reloading it or adding a browser history entry. The new theme is requested the next time you open chat.
 - Move the time settings (time zone, zone search, 12/24-hour clock and clock sync) into their own panel, opened from a new clock button at the left of the header (clock, language, settings) or from the clock on the Now Playing card. The general settings keep the player, appearance and the bot guide; the two chat links there are gone, as the chat button and the chat's own toolbar already open it.
 - Show keyboard shortcuts as hints: hovering a tab shows its number key (1–4), and the search box in Find a track shows "/" on devices with a mouse and keyboard. Screen readers announce both.
 - Clock sync is one short line: "Checking the clock…" until the first check ends, then "Clock corrected" (tap it for the measured offset) or that it failed.
@@ -13,8 +14,8 @@
 - Keep keyboard focus on the card clock or the current tab after returning to now from the card, and on the search box after clearing a selection in Find a track.
 - Show a short line with a YouTube link above the embedded live chat, for when the chat cannot load here. It opens the chat in a new window on wide screens and the radio's YouTube page on phones, and hides while typing in the chat.
 - Phones: when the chat is restored while typing on a very short screen, keep the bottom of the chat (where you type) on screen and trim the top of the player instead.
-- Phones: remember the full screen height for each orientation, so rotating while typing in the chat still recognises the keyboard in browsers that shrink the page for it.
-- Phones: Back no longer leaves the site from the live chat. While typing it only closes the keyboard; the next Back returns to the previous tab; only then does Back leave the site.
+- On touch devices, remember the full height at previously seen widths to help detect the keyboard after rotation. Resizing a narrow desktop window with a mouse no longer automatically enlarges the chat.
+- On phones, Back dismisses the detected chat keyboard or returns to the previous tab, even when chat was enlarged manually. Quickly reopening and closing chat no longer sends you off the site. Forward and reload show the ACAね archive without automatically loading YouTube chat.
 
 ## v76
 - Move the time picker to Up next, with a preview of the selected schedule and a shortcut back to now. Rename the search tab to Find a track.
