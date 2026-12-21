@@ -256,8 +256,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v76";
-const BUILD = "76";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v77";
+const BUILD = "77";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -728,7 +728,7 @@ function renderSongs() {
 
     $("songs").addEventListener("click", e => {
       const b = e.target.closest("[data-s]"), v = e.target.closest("[data-v]"), c = e.target.closest("[data-clear]");
-      if (c) { selSong = null; selVid = null; updateSongs(); return; }
+      if (c) { selSong = null; selVid = null; updateSongs(); $("q").focus({ preventScroll: true }); return; }
       if (!b && !v) return;
       if (b) { selVid = null; selSong = selSong === b.dataset.s ? null : b.dataset.s; }   // the same song again = cancel
       else { selSong = null; selVid = selVid === +v.dataset.v ? null : +v.dataset.v; }
@@ -781,8 +781,19 @@ function airingTimes(items, from, hours, loopMs) {
   }
   return rows.sort((a, b) => a.ms - b.ms);
 }
+// The first airing still outside the window; the list is rebuilt once it comes in.
+function airingNext(items, from, hours, loopMs) {
+  const end = from + hours * 3600000;
+  let next = Infinity;
+  for (const x of items) {
+    const first = x.now ? (x.nx > from ? x.nx - loopMs : x.nx) + loopMs : x.nx;
+    next = Math.min(next, first >= end ? first : first + Math.ceil((end - first) / loopMs) * loopMs);
+  }
+  return next;
+}
 function airingsHtml(items) {
   const hours = getAirHours(), rows = airingTimes(items, qms, hours, TOTAL * 1000);
+  const next = airingNext(items, qms, hours, TOTAL * 1000);
   const many = new Set(items.map(x => x.o.v.id + "|" + x.o.k)).size > 1;
   const label = h => h < 72 ? T("{n} 小時", { n: h }) : T("{n} 天", { n: h / 24 });
   const pick = `<label class="airpick">${esc(T("顯示未來"))} <select id="airh">${AIR_HOURS.map(h => `<option value="${h}"${h === hours ? " selected" : ""}>${esc(label(h))}</option>`).join("")}</select></label>`;
@@ -795,7 +806,7 @@ function airingsHtml(items) {
       : `<span class="airn">${++n}</span> <span class="num">${fmt(r.ms)}</span> <span class="mute" data-air-at="${r.ms}">${esc(songCountdown(r.ms))}</span>${unk ? ` <span class="unk">${esc(T("（影片開頭起算，曲目起點未知）"))}</span>` : ""}`;
     return `<li${r.now ? ' class="nowitem"' : ""}>${when}${which}</li>`;
   };
-  return `<section class="airings" aria-label="${esc(T("接下來的播放時間"))}"><div class="airhead"><h4>${esc(T("接下來的播放時間"))}</h4>${pick}</div>`
+  return `<section class="airings" data-next="${next}" aria-label="${esc(T("接下來的播放時間"))}"><div class="airhead"><h4>${esc(T("接下來的播放時間"))}</h4>${pick}</div>`
     + `<ol>${rows.map(row).join("")}</ol><p class="mute airnote">${esc(T("電台改了播放清單的話，越後面的時間越可能不準。"))}</p></section>`;
 }
 // Match the thumbnail to the occurrence whose time is shown.
@@ -817,7 +828,9 @@ function songKey(current) {
 function tickSongs() {
   if (PAUSE || !ready()) return;
   const key = songKey(locate(qms));
-  if (songBoardKey === key) {
+  const air = (selSong || selVid) && $("songres").querySelector(".airings");
+  const grown = air && qms + getAirHours() * 3600000 >= +air.dataset.next;
+  if (songBoardKey === key && !grown) {
     if (selSong || selVid) {
       for (const node of document.querySelectorAll("#songres [data-air-at]")) {
         const text = songCountdown(+node.dataset.airAt, node.hasAttribute("data-loop-end"));
@@ -827,9 +840,9 @@ function tickSongs() {
     return;
   }
   // (v76) picked results now list airings, so refresh them when the track changes
-  const focused = (selSong || selVid) && document.activeElement?.id === "airh";
+  const a = document.activeElement, focused = (selSong || selVid) && $("songres").contains(a) ? (a.id === "airh" ? "#airh" : a.matches("[data-clear]") ? "[data-clear]" : "") : "";
   updateSongs();
-  if (focused) $("airh")?.focus();
+  if (focused) $("songres").querySelector(focused)?.focus({ preventScroll: true });
 }
 function updateSongs() {
   $("q").placeholder = T("搜尋曲名／影片名");
@@ -1508,6 +1521,8 @@ function alignChat() {
 // The input is inside a cross-origin frame. Measure the available viewport instead.
 let chatMax = false, chatManual = false, chatRestored = false;
 let chatHeight = 0, chatWidth = 0, chatRaf = 0, chatAlignTimer;
+// Keyboard-free height per width, so rotating with the keyboard open still finds the full height of the new orientation.
+const chatBase = new Map();
 function chatViewport(width, height, viewport, baseline, frameFocused) {
   const zoomed = viewport && Math.abs(viewport.scale - 1) > 0.02;
   const available = !zoomed && viewport ? Math.round(viewport.height) : height;
@@ -1523,12 +1538,13 @@ function syncChatViewport() {
   if (!button) return;
   const active = chatOpen && narrowChat();
   const was = stage.classList.contains("chatFocus");
-  if (!active || chatWidth !== innerWidth) chatHeight = 0;
+  if (!active) chatHeight = 0;
+  else if (!chatHeight || chatWidth !== innerWidth) chatHeight = chatBase.get(innerWidth) || 0;
   chatWidth = innerWidth;
   if (!active) chatManual = false;
   const vp = chatViewport(innerWidth, innerHeight, window.visualViewport, chatHeight,
     document.activeElement === $("wchat").querySelector("iframe"));
-  if (active && !vp.keyboard) chatHeight = innerHeight;
+  if (active && !vp.keyboard) chatBase.set(innerWidth, chatHeight = innerHeight);
   if (!active || !vp.keyboard) chatRestored = false;
   chatMax = active && (chatManual || (vp.keyboard && !chatRestored));
   const focus = active && (chatMax || vp.keyboard);
@@ -1543,8 +1559,9 @@ function syncChatViewport() {
     stage.style.setProperty("--chat-height", vp.height + "px");
     stage.style.setProperty("--chat-top", vp.top + "px");
     if (chatMax) stage.style.setProperty("--chat-tools", $("chatTools").offsetHeight + "px");
-    // Scroll the existing player out of the way without replacing either iframe.
-    pin.scrollTop = chatMax ? pin.scrollHeight : 0;
+    // Keep the bottom of the chat, where its input is, on screen without replacing either iframe:
+    // maximized hides the player; restored shows it whole when it fits and trims its top on very short screens.
+    pin.scrollTop = pin.scrollHeight;
   } else if (was) {
     stage.style.removeProperty("--chat-height");
     stage.style.removeProperty("--chat-top");
@@ -1605,7 +1622,16 @@ function mountChat(pin) {
 }
 function renderChatBody(box) {
   if (!chatOpen) return box.replaceChildren();
-  if (!box.querySelector("iframe")) box.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
+  // The link stays visible because a blocked frame cannot be detected from here.
+  if (!box.querySelector("iframe")) box.innerHTML = `<p class="chatfb"><span></span> <a target="_blank" rel="noopener noreferrer"></a></p><iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
+  chatFallback(box);
+}
+function chatFallback(box) {
+  const p = box.querySelector(".chatfb"); if (!p) return;
+  p.firstChild.textContent = T("聊天室沒有顯示？");
+  p.lastChild.textContent = T("到 YouTube 看聊天室");
+  // Phones open the watch page, where the YouTube app shows the chat.
+  p.lastChild.href = narrowChat() ? STATION_URL : CHAT_URL;
 }
 function layoutChat() {
   const mode = chatMode(chatOpen, narrowChat(), tab);
@@ -1627,6 +1653,7 @@ function layoutChat() {
   if (narrowChat()) item.textContent = T("聊天");
   else item.textContent = T("ACAね in chat");
   $("chatOut").href = narrowChat() ? STATION_URL : CHAT_URL;
+  chatFallback($("wchat"));
   $("compactSong").disabled = mode !== "off";
 }
 let watchMode = localStorage.getItem("ztmy_private") === "1" ? "nc" : "acc";
@@ -1827,7 +1854,11 @@ async function main() {
       $("stk-sync").scrollIntoView({block:"nearest"});
     }
   };
-  st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]");
+  st.onclick = e => { if (e.target.closest("button[data-live]")) {
+      $("live").click();
+      // The card is redrawn without this button: keep focus on the card's clock or the current tab.
+      ($("cardHead").hidden ? document.querySelector('nav button[aria-current="page"]') : $("cardClock"))?.focus({ preventScroll: true });
+      return; } const b = e.target.closest("button[data-n]");
     if (!b && innerWidth < 760 && st.classList.contains("min") && !e.target.closest("a,details")) { localStorage.setItem("ztmy_stk_min", "0"); applyLang(); renderStick(); updateShrink(); return; }   // (v71) phones: tap the collapsed card to open it
     if (!b) return;
     if (b.dataset.n === "untrack") { selSong = null; if ($("q")) updateSongs(); renderStick(); return; }   // (v72, F21)

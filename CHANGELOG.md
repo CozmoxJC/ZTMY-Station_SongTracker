@@ -4,6 +4,14 @@
 > Format: what changed / why.
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
+## v77 (unreleased)
+- Use the current stylesheet version on the Discord bot guide page.
+- Add a newly reached airing to a selected track's list as soon as it enters the chosen range, instead of waiting for the next track.
+- Keep keyboard focus on the card clock or the current tab after returning to now from the card, and on the search box after clearing a selection in Find a track.
+- Show a short line with a YouTube link above the embedded live chat, for when the chat cannot load here. It opens the chat in a new window on wide screens and the radio's YouTube page on phones, and hides while typing in the chat.
+- Phones: when the chat is restored while typing on a very short screen, keep the bottom of the chat (where you type) on screen and trim the top of the player instead.
+- Phones: remember the full screen height for each orientation, so rotating while typing in the chat still recognises the keyboard in browsers that shrink the page for it.
+
 ## v76
 - Move the time picker to Up next, with a preview of the selected schedule and a shortcut back to now. Rename the search tab to Find a track.
 - Show the selected zone's clock and GMT offset on the expanded Now Playing card. The clock follows the selected time in preview mode and opens time zone settings on tap.

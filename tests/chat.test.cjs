@@ -63,7 +63,7 @@ function navigation(width) {
   }));
   let frame = null, writes = 0;
   const box = {
-    querySelector: () => frame,
+    querySelector: sel => sel === ".chatfb" ? null : frame,
     set innerHTML(html) { frame = {html}; writes++; },
     replaceChildren() { frame = null; }
   };
@@ -103,6 +103,7 @@ test("Keyboard expansion restores automatically, manual expansion persists until
   $("stage").style={setProperty(){},removeProperty(){}};
   $("chatMax").setAttribute=function(k,v){this[k]=v;};
   $("wchat").querySelector=frame;
+  $("pin").scrollHeight=500;
   vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
   owner.click();
   $("chatLive").onclick();
@@ -118,8 +119,11 @@ test("Keyboard expansion restores automatically, manual expansion persists until
   assert.ok(!classes.has("chatFocus") && !classes.has("chatMax"));
   vp.height=370;
   c.syncChatViewport();
+  $("pin").scrollTop=0;
   $("chatMax").onclick();
   assert.ok(classes.has("chatFocus") && !classes.has("chatMax"));
+  // Restored with the keyboard open: the chat input stays on screen even when player + chat are taller than the view.
+  assert.equal($("pin").scrollTop,500);
   c.syncChatViewport();
   assert.ok(!classes.has("chatMax"));
   $("chatMax").onclick();
@@ -134,6 +138,43 @@ test("Keyboard expansion restores automatically, manual expansion persists until
   $("chatArchive").onclick();
   c.syncChatViewport();
   assert.ok(!classes.has("chatMax") && !classes.has("chatFocus"));
+});
+
+test("Rotating with the keyboard open keeps each orientation's height baseline", () => {
+  const {c,$,owner,writes,frame}=navigation(375);
+  const classes=new Set(), vp={height:812,scale:1,offsetTop:0};
+  Object.assign(c,{window:{visualViewport:vp},innerHeight:812,T:s=>s,clearTimeout(){},setTimeout(){return 1;}});
+  $("stage").classList={contains:k=>classes.has(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k)};
+  $("stage").style={setProperty(){},removeProperty(){}};
+  $("chatMax").setAttribute=function(k,v){this[k]=v;};
+  $("wchat").querySelector=frame;
+  vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
+  owner.click();
+  $("chatLive").onclick();
+  c.document.activeElement=frame();
+  // A browser that resizes the page for the keyboard: innerHeight shrinks with the visible height.
+  const view=(w,h)=>{ c.innerWidth=w; c.innerHeight=h; vp.height=h; c.syncChatViewport(); };
+  view(375,812);
+  view(812,375);
+  assert.ok(!classes.has("chatFocus"));
+  // Back to portrait with the keyboard already open: the portrait baseline is still known.
+  view(375,450);
+  assert.ok(classes.has("chatFocus") && classes.has("chatMax"));
+  view(375,812);
+  assert.ok(!classes.has("chatFocus") && !classes.has("chatMax"));
+  // Landscape again with the keyboard open, then closed: back to normal, baseline restored.
+  view(812,215);
+  assert.ok(classes.has("chatFocus"));
+  view(812,375);
+  assert.ok(!classes.has("chatFocus"));
+  // Past 959 px the phone layout is off, and back below it works again.
+  view(1024,600);
+  assert.ok(!classes.has("chatFocus"));
+  view(375,450);
+  assert.ok(classes.has("chatFocus"));
+  view(375,812);
+  assert.ok(!classes.has("chatFocus"));
+  assert.equal(writes(),1);
 });
 
 test("Narrow fourth tab opens the archive without an iframe until Live chat is pressed", () => {
@@ -168,6 +209,7 @@ test("Live chat keeps a focusable pressed button and Exit focuses the return tab
     ? {focus(){ focused=c.tab==="songs"; }} : query(q);
   Object.assign(c,{T:s=>s,STATION_URL:""});
   $("stage").classList={toggle(){}};
+  $("wchat").querySelector=()=>null;
   for(const id of ["chatLive","chatArchive","chatMC","chatExit","chatOut"])
     $(id).setAttribute=function(k,v){this[k]=v;};
   vm.runInNewContext(source.match(/function layoutChat\(\) \{[\s\S]*?\n\}/)[0],c);
@@ -180,6 +222,28 @@ test("Live chat keeps a focusable pressed button and Exit focuses the return tab
   assert.equal(writes(),1);
   $("chatExit").onclick();
   assert.equal(focused,true);
+});
+
+test("Chat always shows a YouTube link above the frame, opening the watch page on phones", () => {
+  for (const [width, url] of [[375, "watch"], [959, "watch"], [960, "popout"]]) {
+    const c = fixture(width);
+    const p = {firstChild: {}, lastChild: {}};
+    let html = "";
+    const box = {
+      querySelector: sel => sel === ".chatfb" ? (html && p) : sel === "iframe" && html,
+      set innerHTML(value) { html = value; },
+      replaceChildren() { html = ""; }
+    };
+    Object.assign(c, {T: s => "T:" + s, STATION_URL: "watch", CHAT_URL: "popout", chatSrc: () => "https://www.youtube.com/live_chat?v=test"});
+    vm.runInNewContext(source.slice(source.indexOf("function renderChatBody"), source.indexOf("function layoutChat")), c);
+    c.chatOpen = true;
+    c.renderChatBody(box);
+    assert.ok(html.indexOf('class="chatfb"') < html.indexOf("<iframe"));
+    assert.match(html, /<a target="_blank" rel="noopener noreferrer">/);
+    assert.equal(p.firstChild.textContent, "T:聊天室沒有顯示？");
+    assert.equal(p.lastChild.textContent, "T:到 YouTube 看聊天室");
+    assert.equal(p.lastChild.href, url);
+  }
 });
 
 test("Shrinking an open desktop chat keeps its iframe", () => {
