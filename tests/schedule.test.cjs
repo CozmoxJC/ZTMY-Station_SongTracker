@@ -12,10 +12,10 @@ function section(start, end) {
   return source.slice(i, j);
 }
 
-function fixture() {
+function fixture(TOTAL = 120.125) {
   // The first track is active both at epoch zero and at the simulated page load.
-  const TOTAL = 120.125, ANCH = {ms: 0, off: 0};
-  const start = 15000000 * TOTAL * 1000;
+  const ANCH = {ms: 0, off: 0};
+  const start = Math.floor(1801875000 / TOTAL) * TOTAL * 1000;
   const D = {anchor: {start: new Date(0).toISOString()}, videos: [0, 60.125].map((off, i) => ({
     id: i + 1, off, title: "Example", tracks: [{name: "Track", start: 0}]
   }))};
@@ -185,3 +185,68 @@ test("unscheduled songs and unknown concert starts have no invented time", () =>
   assert.equal(c.songPreview(occ, current, c.time).video, occ[1].v);
   assert.equal(c.songPreview(occ, null, c.time).ms, undefined);
 });
+
+test("song airings list every play in the window, merged across versions", () => {
+  const src = require("node:fs").readFileSync(require.resolve("../app.js"), "utf8");
+  const i = src.indexOf("function airingTimes("), j = src.indexOf("function airingsHtml(");
+  const c = {};
+  require("node:vm").runInNewContext(src.slice(i, j) + "\nthis.airingTimes = airingTimes;", c);
+  const L = 1000, a = {id: "a"}, b = {id: "b"};
+  // a: playing now (started at 900, next at 1900); b: next at 1300
+  const rows = c.airingTimes([{o: a, nx: 1900, now: true}, {o: b, nx: 1300, now: false}], 1000, 3500 / 3600000, L);
+  assert.deepEqual(JSON.parse(JSON.stringify(rows.map(r => [r.o.id, r.ms, r.now]))),
+    [["a", 900, true], ["b", 1300, false], ["a", 1900, false], ["b", 2300, false], ["a", 2900, false], ["b", 3300, false], ["a", 3900, false], ["b", 4300, false]]);
+  // exactly at the start millisecond nextAt returns now, which is the playing airing
+  const edge = c.airingTimes([{o: a, nx: 1000, now: true}], 1000, 2500 / 3600000, L);
+  assert.deepEqual(JSON.parse(JSON.stringify(edge.map(r => [r.ms, r.now]))), [[1000, true], [2000, false], [3000, false]]);
+  // the real 48 h window lists about four plays of a single-version song
+  const four = c.airingTimes([{o: a, nx: 5000, now: false}], 0, 48, 43355010);
+  assert.equal(four.length, 4);
+  assert.ok(four.every(r => r.ms < 48 * 3600000));
+});
+
+for (const selection of ["song", "video"]) {
+  test("live " + selection + " countdowns tick in place, freeze in preview and rebuild at a transition", () => {
+    const c = fixture(43200);
+    const nodes = {q: {}, airh: {id: "airh", focus() { focused++; }}};
+    let rows, renders = 0, focused = 0;
+    nodes.songres = {set innerHTML(html) {
+      renders++;
+      rows = [...html.matchAll(/data-air-at="([\d.]+)"( data-loop-end)?>([^<]+)/g)].map(m => ({
+        dataset: {airAt: m[1]}, hasAttribute: k => k === "data-loop-end" && !!m[2], textContent: m[3]
+      }));
+    }};
+    Object.assign(c, {
+      tab: "songs", qms: c.time, selSong: selection === "song" ? "Track" : null,
+      selVid: selection === "video" ? 2 : null, songQ: "", showOther: false, NON_SONG: /^$/,
+      $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "",
+      T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String
+    });
+    c.document.querySelectorAll = s => s === "#songres [data-air-at]" ? rows : [];
+    c.document.activeElement = nodes.airh;
+    vm.runInNewContext(section("function occHtml(", "// \"Calibrate\" tab"), c);
+    c.updateSongs();
+    const before = rows.map(r => r.textContent);
+    assert.ok(before.includes("本輪接下來（本輪還剩 43190）"));
+    assert.equal(before.filter(t => t === "50 後").length, 2);
+    c.time += 30000;
+    c.tick();
+    assert.equal(renders, 1);
+    assert.equal(focused, 0);
+    const after = rows.map(r => r.textContent);
+    assert.deepEqual(after, before.map(t => t.replace(/\d+/, n => Number(n) - 30)));
+    c.isLive = false;
+    c.time += 30000;
+    c.tick();
+    assert.deepEqual(rows.map(r => r.textContent), after);
+    c.isLive = true;
+    c.PAUSE = {};
+    c.tick();
+    assert.equal(renders, 1);
+    c.PAUSE = null;
+    c.tick();
+    assert.equal(renders, 2);
+    assert.equal(focused, 1);
+    assert.ok(!rows.some(r => r.textContent === "20 後"));
+  });
+}
