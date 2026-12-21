@@ -4,8 +4,17 @@
 > Format: what changed / why.
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
-## v76 (unreleased)
-- Prototype a live chat below the player on desktop and a Chat tab on smaller screens. Preview the space for MC captions without loading any transcripts.
+## v76
+- Move the time picker to Up next, with a preview of the selected schedule and a shortcut back to now. Rename the search tab to Find a track.
+- Show the selected zone's clock and GMT offset on the expanded Now Playing card. The clock follows the selected time in preview mode and opens time zone settings on tap.
+- Move language selection to the header and put time settings first in Settings. Keep sync controls accessible while scrolling on phones and move instructions below the controls.
+- Expand live chat automatically while the phone keyboard is open and restore the player when it closes. Manual expansion stays on until restored or chat is closed.
+- Show YouTube live chat below the player on desktop. On smaller screens, the Chat tab opens ACAね's messages first and loads YouTube chat only on explicit request. Keep an external link for browsers that cannot display the chat.
+- Preview the space for MC captions without loading any transcripts.
+- Keep the full player card visible while scrolling in the two-column Starlight and Dawn layouts at widths of 960px and above.
+- List upcoming airings across all versions of a selected song or video in chronological order. Show 48 hours by default and remember the selected range of 24 hours, 48 hours, 3 days or 7 days.
+- Update the remaining time for each airing and the current loop every second in live search results without replacing the range selector. Keep previews fixed at the selected time.
+- Simplify song filters and live sync instructions. Hide the unknown-track notice when every track has a name.
 
 ## v75
 - Group consecutive playlist videos under a localized sticky heading in Up next and All tracks. Wrap full video titles below the badges in Up next.

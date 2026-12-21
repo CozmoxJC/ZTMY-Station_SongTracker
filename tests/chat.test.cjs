@@ -31,25 +31,166 @@ test("Narrow chat uses the fourth tab and returns to the previous tab", () => {
   assert.equal(c.chatMode(false, true, c.tab), "off");
 });
 
-test("Demo reactions work locally and closing the panel clears them", () => {
+test("Mobile chat loads YouTube only on request and keeps the frame across redraws", () => {
   const c = fixture(375);
-  const rows = [], controls = {};
-  const feed = {append: row => rows.push(row)};
+  let html = "", writes = 0;
   const box = {
-    querySelector: sel => sel === ".sampleFeed" ? feed : controls,
-    replaceChildren: () => { rows.length = 0; }
+    querySelector: sel => sel === "iframe" && html,
+    set innerHTML(value) { html = value; writes++; },
+    replaceChildren() { html = ""; }
   };
-  Object.assign(c, {
-    chatOpen: true, LANG: "en", STATION_URL: "about:blank",
-    T: x => x, esc: x => x,
-    document: {createElement: () => ({append(author, text) { this.message = text; }})}
-  });
+  c.chatSrc = () => "https://www.youtube.com/live_chat?v=test&embed_domain=example.test";
   vm.runInNewContext(source.slice(source.indexOf("function renderChatBody"), source.indexOf("function layoutChat")), c);
   c.renderChatBody(box);
-  assert.doesNotMatch(box.innerHTML, /iframe/);
-  controls.onclick({target: {matches: () => true, textContent: "🌙"}});
-  assert.equal(rows.at(-1).message, "🌙");
+  assert.equal(writes, 0);
+  c.chatOpen = true;
+  c.renderChatBody(box);
+  assert.ok(html.includes('src="' + c.chatSrc() + '"'));
+  c.renderChatBody(box);
+  assert.equal(writes, 1);
   c.chatOpen = false;
   c.renderChatBody(box);
-  assert.equal(rows.length, 0);
+  assert.equal(html, "");
+});
+
+function navigation(width) {
+  const c = fixture(width);
+  const nodes = {};
+  const $ = id => nodes[id] ??= { getBoundingClientRect: () => ({top: 10}) };
+  const buttons = ["songs","owner"].map(t => ({
+    dataset: {t}, classList: {toggle() {}}, setAttribute() {}, removeAttribute() {},
+    click() { this.onclick(); }
+  }));
+  let frame = null, writes = 0;
+  const box = {
+    querySelector: () => frame,
+    set innerHTML(html) { frame = {html}; writes++; },
+    replaceChildren() { frame = null; }
+  };
+  Object.assign(c, {
+    $, autoPinned:false, playerPinned:false, splitLook:()=>false, render() {}, renderOwner() {},
+    getComputedStyle:()=>({getPropertyValue:()=>""}), CHAT_URL:"", icon:()=>"",
+    document: {querySelectorAll:()=>buttons, querySelector:q=>q==="nav"?{}:buttons.find(b=>q.includes(b.dataset.t))},
+    renderWatch:()=>c.renderChatBody(box), chatSrc:()=>"https://www.youtube.com/live_chat?v=test"
+  });
+  vm.runInNewContext(source.slice(source.indexOf("function chatNav"),source.indexOf("function setChat")),c);
+  vm.runInNewContext(source.slice(source.indexOf("function mountChat"),source.indexOf("function layoutChat")),c);
+  vm.runInNewContext(source.match(/document\.querySelectorAll\("nav button"\)\.forEach\(b => b\.onclick = .*$/m)[0],c);
+  c.mountChat({insertAdjacentHTML() {}});
+  return {c, $, owner:buttons[1], frame:()=>frame, writes:()=>writes};
+}
+
+test("Chat viewport detects keyboard shrink but ignores browser chrome, zoom and desktop", () => {
+  const c = fixture(375);
+  vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
+  const vp = {height:390,offsetTop:93,scale:1};
+  const result = c.chatViewport(375,760,vp,760,false);
+  assert.equal(result.keyboard,true);
+  assert.equal(result.top,93);
+  assert.equal(result.height,390);
+  assert.equal(c.chatViewport(375,390,vp,760,true).keyboard,true);
+  assert.equal(c.chatViewport(375,760,{...vp,height:680},760,true).keyboard,false);
+  assert.equal(c.chatViewport(375,760,{...vp,scale:2},760,true).keyboard,false);
+  assert.equal(c.chatViewport(960,760,vp,760,true).keyboard,false);
+  assert.equal(c.chatViewport(375,760,null,760,false).keyboard,false);
+});
+
+test("Keyboard expansion restores automatically, manual expansion persists until restored or closed", () => {
+  const {c,$,owner,writes,frame}=navigation(375);
+  const classes=new Set(), vp={height:812,scale:1,offsetTop:0};
+  Object.assign(c,{window:{visualViewport:vp},innerHeight:812,T:s=>s,clearTimeout(){},setTimeout(){return 1;}});
+  $("stage").classList={contains:k=>classes.has(k),toggle:(k,on)=>on?classes.add(k):classes.delete(k)};
+  $("stage").style={setProperty(){},removeProperty(){}};
+  $("chatMax").setAttribute=function(k,v){this[k]=v;};
+  $("wchat").querySelector=frame;
+  vm.runInNewContext(source.slice(source.indexOf("let chatMax"),source.indexOf("function mountChat")),c);
+  owner.click();
+  $("chatLive").onclick();
+  c.syncChatViewport();
+  const original=frame();
+  vp.height=370;
+  c.syncChatViewport();
+  assert.ok(classes.has("chatFocus"));
+  assert.ok(classes.has("chatMax"));
+  assert.equal($("chatMax")["aria-pressed"],"true");
+  vp.height=812;
+  c.syncChatViewport();
+  assert.ok(!classes.has("chatFocus") && !classes.has("chatMax"));
+  vp.height=370;
+  c.syncChatViewport();
+  $("chatMax").onclick();
+  assert.ok(classes.has("chatFocus") && !classes.has("chatMax"));
+  c.syncChatViewport();
+  assert.ok(!classes.has("chatMax"));
+  $("chatMax").onclick();
+  vp.height=812;
+  c.syncChatViewport();
+  assert.ok(classes.has("chatMax"));
+  $("chatMax").onclick();
+  assert.ok(!classes.has("chatFocus"));
+  assert.equal(frame(),original);
+  assert.equal(writes(),1);
+  $("chatMax").onclick();
+  $("chatArchive").onclick();
+  c.syncChatViewport();
+  assert.ok(!classes.has("chatMax") && !classes.has("chatFocus"));
+});
+
+test("Narrow fourth tab opens the archive without an iframe until Live chat is pressed", () => {
+  for (const width of [375,959]) {
+    const {c,$,owner,writes,frame}=navigation(width);
+    owner.click();
+    assert.equal(c.chatMode(c.chatOpen,true,c.tab),"archive");
+    assert.equal(writes(),0);
+    $("chatLive").onclick();
+    assert.match(frame().html,/youtube\.com\/live_chat/);
+    assert.equal(writes(),1);
+    const shortcut = source.match(/const k = "1234".*?nb\.click\(\); }/)[0];
+    vm.runInNewContext('((e)=>{'+shortcut+'})({key:"4"})',c);
+    assert.equal(frame(),null);
+    assert.equal(writes(),1);
+    assert.equal(c.tab,"owner");
+    c.setChat(false);
+    assert.equal(c.tab,"songs");
+    c.setChat(true);
+    assert.equal(c.tab,"owner");
+    assert.equal(writes(),2);
+    $("chatArchive").onclick();
+    assert.equal(frame(),null);
+  }
+});
+
+test("Live chat keeps a focusable pressed button and Exit focuses the return tab", () => {
+  const {c,$,owner,writes}=navigation(375);
+  const query=c.document.querySelector;
+  let focused=false;
+  c.document.querySelector=q=>q==='nav button[aria-current="page"]'
+    ? {focus(){ focused=c.tab==="songs"; }} : query(q);
+  Object.assign(c,{T:s=>s,STATION_URL:""});
+  $("stage").classList={toggle(){}};
+  for(const id of ["chatLive","chatArchive","chatMC","chatExit","chatOut"])
+    $(id).setAttribute=function(k,v){this[k]=v;};
+  vm.runInNewContext(source.match(/function layoutChat\(\) \{[\s\S]*?\n\}/)[0],c);
+  owner.click();
+  $("chatLive").onclick();
+  c.layoutChat();
+  assert.equal($("chatLive").disabled,false);
+  assert.equal($("chatLive")["aria-pressed"],"true");
+  $("chatLive").onclick();
+  assert.equal(writes(),1);
+  $("chatExit").onclick();
+  assert.equal(focused,true);
+});
+
+test("Shrinking an open desktop chat keeps its iframe", () => {
+  const {c,frame,writes}=navigation(960);
+  c.setChat(true);
+  const original=frame();
+  assert.ok(original);
+  c.innerWidth=959;
+  const resize=source.split('matchMedia("(min-width:960px)").addEventListener("change", () => {')[1].split("});")[0];
+  vm.runInNewContext("(()=>{"+resize+"})()",c);
+  assert.equal(c.tab,"owner");
+  assert.equal(frame(),original);
+  assert.equal(writes(),1);
 });

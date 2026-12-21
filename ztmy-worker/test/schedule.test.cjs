@@ -84,10 +84,12 @@ test("search, Discord and API match all three segments of a split performance", 
   const index = z.songIndex(R.D, { skipOther: true });
   const identity = x => x;
   const page = vm.createContext({ RADIO: z, ready: () => true, EDIT: false, TOTAL: R.TOTAL,
-    StationUI: { thumb: video => `<img data-video="${video.id}">` },
+    StationUI: { thumb: video => `<img data-video="${video.id}">`, edition: () => "" },
+    tfmt: identity, localStorage: { getItem: () => null },
     locate: ms => z.locate(R, ms), nextAt: (ms, p) => z.nextAt(R, ms, p),
     T: identity, hms: identity, fmt: identity, esc: identity, onlyTag: () => "", ytLink: () => "" });
   vm.runInContext(app.match(/function occHtml\(occ\)[\s\S]*?\n}/)[0], page);
+  vm.runInContext(app.slice(app.indexOf("const AIR_HOURS"), app.indexOf("// Match the thumbnail")), page);
   let checked = 0;
   for (const v of R.D.videos) for (const [k, track] of v.tracks.entries()) {
     if (track.part !== "band") continue;
@@ -95,7 +97,9 @@ test("search, Discord and API match all three segments of a split performance", 
     const at = j => R.ANCH.ms + (v.off + v.tracks[j].start - R.ANCH.off) * 1000;
     for (const j of [k - 1, k, k + 1]) {
       ctx.now = page.qms = at(j) + 1000;
-      assert.ok(page.occHtml(occ).includes(`class="nowitem"><img data-video="${v.id}">`));
+      const html = page.occHtml(occ);
+      assert.ok(html.includes(`class="nowitem"><img data-video="${v.id}">`));
+      assert.ok(html.includes(`class="nowitem"><b>▶ 正在播放（{t} 開始）</b>`));
       const playing = (await api.apiNext(env, name, 1)).playing_now;
       assert.equal(playing.length, 1);
       assert.equal(playing[0].at, new Date(Math.round(at(k - 1))).toISOString());

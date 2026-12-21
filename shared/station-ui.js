@@ -106,7 +106,14 @@ function skyline(seed, miniature = false) {
     const tools = document.createElement("div");
     $("next").before(tools);
     tools.id = "schedule-tools";
-    tools.innerHTML = '<h2 id="upcoming"></h2><details id="daily"><summary></summary><div class="day-controls"><button data-shift="-1">‹</button><input type="date"><button data-shift="1">›</button><button data-shift="0"></button></div><div id="dayRows"></div></details>';
+    tools.innerHTML = `<div class="schedule-head">
+      <h2 id="upcoming"></h2>
+      <button id="qbtn" aria-expanded="false" aria-controls="qbox"></button>
+    </div>
+    <div id="qbox" class="bar panel" hidden>${dtHtml("dt")}<button id="qgo"></button></div>
+    <div id="previewBar" hidden><span id="previewAt" class="num"></span><button id="live"></button></div>
+    <details id="daily"><summary></summary><div class="day-controls"><button data-shift="-1">‹</button><input type="date"><button data-shift="1">›</button><button data-shift="0"></button></div><div id="dayRows"></div></details>`;
+    dtUi("dt");
     const day = $("daily"), input = day.querySelector("input");
     day.ontoggle = () => { if (day.open) refresh(); };
     input.onchange = () => { dateChoice = input.value; refresh(); };
@@ -129,7 +136,7 @@ function skyline(seed, miniature = false) {
     const at = Number(button.dataset.at);
     if (PAUSE || !ready() || !Number.isFinite(at)) return;
     isLive = false;
-    $("live").classList.remove("on");
+    if (!$("qbox").hidden) $("qbtn").click();
     // Sample inside the requested segment to avoid fractional boundary drift.
     qms = Math.round(at) + 1;
     dtSet("dt", toInput(qms, tz), true);
@@ -214,6 +221,9 @@ function skyline(seed, miniature = false) {
       dayKey = "";
     }
     if (tools.hidden) return;
+    const bar = $("previewBar");
+    bar.hidden = isLive;
+    if (!isLive) $("previewAt").textContent = T("查詢中：{t}", { t: fmt(qms) });
     const day = $("daily");
     const title = $("upcoming");
     if (title.textContent !== T("接下來")) title.textContent = T("接下來");
