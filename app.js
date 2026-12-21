@@ -244,9 +244,12 @@ async function syncClock() {
 let SYNC = null, syncDone = false;
 function showClk() {
   const r = SYNC, el = $("clk"); if (!el) return;
-  if (!syncDone) { el.textContent = ""; return; }
+  // (v77) One short line; the measured offset opens on request. Nothing claims success before the first check ends.
+  if (!syncDone) { el.textContent = T("正在校時…"); return; }
   const ck = $("stk-ck"); if (ck) ck.textContent = r ? "" : " · " + T("校時失敗");   // (v72, F24)
-  el.textContent = r ? T(r.off <= 0 ? "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）" : "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）", { n: (Math.abs(r.off) / 1000).toFixed(1), e: Math.round(r.rtt / 2) }) : T("校時失敗，使用電腦時鐘");
+  if (!r) { el.textContent = T("校時失敗，使用電腦時鐘"); return; }
+  const open = !!el.querySelector("details[open]");
+  el.innerHTML = `<details${open ? " open" : ""}><summary>${esc(T("時間已校正"))}</summary>${esc(T(r.off <= 0 ? "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）" : "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）", { n: (Math.abs(r.off) / 1000).toFixed(1), e: Math.round(r.rtt / 2) }))}</details>`;
 }
 async function doSync() {
   const r = await syncClock();
@@ -256,8 +259,8 @@ async function doSync() {
 }
 /* ===== Edit mode: always on locally (localhost); on the public site "Calibrate" and "Edit data" are hidden. It is switched on and off with
    Ctrl+Shift+E followed by typing "ztmy", or by tapping the version number at the foot of the page 5 times (v59; the #edit address is gone) ===== */
-const VERSION = "v76";
-const BUILD = "76";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
+const VERSION = "v77";
+const BUILD = "77";   // cache key for i18n/*.json; keep it equal to the ?v= in index.html and raise both whenever a file changes, or browsers keep the old copy
 // ===== Multi-language: keys are the original Traditional Chinese text; untranslated strings fall back to the original. Song and video titles are not translated. To add a language, add another block in the same format as en / ja =====
 // Translations live in i18n/<language>.json (keys are the original Traditional Chinese text; a missing key falls back to it).
 // Only the language in use is downloaded (loadLang). Song and video titles are not translated.
@@ -728,7 +731,7 @@ function renderSongs() {
 
     $("songs").addEventListener("click", e => {
       const b = e.target.closest("[data-s]"), v = e.target.closest("[data-v]"), c = e.target.closest("[data-clear]");
-      if (c) { selSong = null; selVid = null; updateSongs(); return; }
+      if (c) { selSong = null; selVid = null; updateSongs(); $("q").focus({ preventScroll: true }); return; }
       if (!b && !v) return;
       if (b) { selVid = null; selSong = selSong === b.dataset.s ? null : b.dataset.s; }   // the same song again = cancel
       else { selSong = null; selVid = selVid === +v.dataset.v ? null : +v.dataset.v; }
@@ -781,8 +784,19 @@ function airingTimes(items, from, hours, loopMs) {
   }
   return rows.sort((a, b) => a.ms - b.ms);
 }
+// The first airing still outside the window; the list is rebuilt once it comes in.
+function airingNext(items, from, hours, loopMs) {
+  const end = from + hours * 3600000;
+  let next = Infinity;
+  for (const x of items) {
+    const first = x.now ? (x.nx > from ? x.nx - loopMs : x.nx) + loopMs : x.nx;
+    next = Math.min(next, first >= end ? first : first + Math.ceil((end - first) / loopMs) * loopMs);
+  }
+  return next;
+}
 function airingsHtml(items) {
   const hours = getAirHours(), rows = airingTimes(items, qms, hours, TOTAL * 1000);
+  const next = airingNext(items, qms, hours, TOTAL * 1000);
   const many = new Set(items.map(x => x.o.v.id + "|" + x.o.k)).size > 1;
   const label = h => h < 72 ? T("{n} 小時", { n: h }) : T("{n} 天", { n: h / 24 });
   const pick = `<label class="airpick">${esc(T("顯示未來"))} <select id="airh">${AIR_HOURS.map(h => `<option value="${h}"${h === hours ? " selected" : ""}>${esc(label(h))}</option>`).join("")}</select></label>`;
@@ -795,7 +809,7 @@ function airingsHtml(items) {
       : `<span class="airn">${++n}</span> <span class="num">${fmt(r.ms)}</span> <span class="mute" data-air-at="${r.ms}">${esc(songCountdown(r.ms))}</span>${unk ? ` <span class="unk">${esc(T("（影片開頭起算，曲目起點未知）"))}</span>` : ""}`;
     return `<li${r.now ? ' class="nowitem"' : ""}>${when}${which}</li>`;
   };
-  return `<section class="airings" aria-label="${esc(T("接下來的播放時間"))}"><div class="airhead"><h4>${esc(T("接下來的播放時間"))}</h4>${pick}</div>`
+  return `<section class="airings" data-next="${next}" aria-label="${esc(T("接下來的播放時間"))}"><div class="airhead"><h4>${esc(T("接下來的播放時間"))}</h4>${pick}</div>`
     + `<ol>${rows.map(row).join("")}</ol><p class="mute airnote">${esc(T("電台改了播放清單的話，越後面的時間越可能不準。"))}</p></section>`;
 }
 // Match the thumbnail to the occurrence whose time is shown.
@@ -817,7 +831,9 @@ function songKey(current) {
 function tickSongs() {
   if (PAUSE || !ready()) return;
   const key = songKey(locate(qms));
-  if (songBoardKey === key) {
+  const air = (selSong || selVid) && $("songres").querySelector(".airings");
+  const grown = air && qms + getAirHours() * 3600000 >= +air.dataset.next;
+  if (songBoardKey === key && !grown) {
     if (selSong || selVid) {
       for (const node of document.querySelectorAll("#songres [data-air-at]")) {
         const text = songCountdown(+node.dataset.airAt, node.hasAttribute("data-loop-end"));
@@ -827,12 +843,14 @@ function tickSongs() {
     return;
   }
   // (v76) picked results now list airings, so refresh them when the track changes
-  const focused = (selSong || selVid) && document.activeElement?.id === "airh";
+  const a = document.activeElement, focused = (selSong || selVid) && $("songres").contains(a) ? (a.id === "airh" ? "#airh" : a.matches("[data-clear]") ? "[data-clear]" : "") : "";
   updateSongs();
-  if (focused) $("airh")?.focus();
+  if (focused) $("songres").querySelector(focused)?.focus({ preventScroll: true });
 }
 function updateSongs() {
-  $("q").placeholder = T("搜尋曲名／影片名");
+  // (v77) "/" jumps here; the hint shows only where there is a mouse and keyboard.
+  $("q").placeholder = T("搜尋曲名／影片名") + (matchMedia("(hover: hover) and (pointer: fine)").matches ? " (/)" : "");
+  $("q").setAttribute("aria-keyshortcuts", "/");
   const current = ready() ? locate(qms) : null;
   songBoardKey = songKey(current);
   const idx = songIndex(), known = new Set(D.known_songs), qn = nS(songQ);
@@ -1452,9 +1470,9 @@ const STATION_ID = "2zKW4oyYVZM", STATION_URL = "https://www.youtube.com/watch?v
 const CHAT_URL = "https://www.youtube.com/live_chat?is_popout=1&v=" + STATION_ID;
 const chatSrc = () => `https://www.youtube.com/live_chat?v=${STATION_ID}&embed_domain=${encodeURIComponent(location.hostname)}${THEME === "dark" ? "&dark_theme=1" : ""}`;   // YouTube decides the final chat colours; this is only a hint
 function applyTheme() {
+  // Apply the chat theme only on the next open to preserve drafts and navigation history.
   THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
-  const f = document.querySelector("#wchat iframe"); if (f && f.getAttribute("src") !== chatSrc()) f.src = chatSrc();   // reload an open chat so it matches
-}   // live chat in YouTube's own window (sign-in and posting are handled by YouTube)
+}
 // "Watch the radio" row above the pinned card: a link to YouTube plus an optional embedded player.
 // The player is only created after the visitor presses the button, so nothing is loaded from YouTube/Google before that.
 let autoPinned = false;   // true when "Edit data" pinned the player itself (undone when leaving that tab)
@@ -1478,6 +1496,7 @@ function navigateTab(b, live = false) {
     chatOpen = tab === "owner" && live;
     renderWatch();
   }
+  else if (chatEntry === "archive" && tab !== "owner") chatHistSync(false);
   if (tab !== "fix" && autoPinned) { autoPinned = false; playerPinned = false; renderWatch(); }
   document.querySelectorAll("nav button").forEach(x => { x.classList.toggle("on", x === b); if (x === b) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });   // (v72, F29)
   ["next", "list", "songs", "owner", "cal", "fix"].forEach(s => $(s).hidden = s !== tab); ownerJump = tab === "owner" && !(narrowChat() && chatOpen); render();
@@ -1508,6 +1527,8 @@ function alignChat() {
 // The input is inside a cross-origin frame. Measure the available viewport instead.
 let chatMax = false, chatManual = false, chatRestored = false;
 let chatHeight = 0, chatWidth = 0, chatRaf = 0, chatAlignTimer;
+// Keyboard-free height per width, so rotating with the keyboard open still finds the full height of the new orientation.
+const chatBase = new Map();
 function chatViewport(width, height, viewport, baseline, frameFocused) {
   const zoomed = viewport && Math.abs(viewport.scale - 1) > 0.02;
   const available = !zoomed && viewport ? Math.round(viewport.height) : height;
@@ -1518,17 +1539,73 @@ function chatViewport(width, height, viewport, baseline, frameFocused) {
     top: zoomed || !viewport ? 0 : Math.round(viewport.offsetTop)
   };
 }
+// One entry per mobile chat. Never push while an earlier back() is still in flight.
+let chatHistPending = false, chatEntry = null, chatKeyboard = false;
+const atChatEntry = () => history.state?.ztmyChat === "station-live";
+function chatHistSync(active) {
+  if (chatHistPending) return;
+  if (active) {
+    if (!atChatEntry()) history.pushState({ztmyChat: "station-live"}, "");
+    chatEntry = "live";
+    return;
+  }
+  if (!chatEntry || (chatEntry === "archive" && tab === "owner")) return;
+  chatEntry = null;
+  if (atChatEntry()) {
+    chatHistPending = true;
+    history.back();
+  }
+}
+// Forward and reload restore a meaningful page without loading a third-party frame.
+function restoreChatArchive() {
+  chatEntry = "archive";
+  navigateTab(document.querySelector('nav button[data-t="owner"]'));
+}
+function chatBack() {
+  if (chatHistPending) {
+    chatHistPending = false;
+    chatHistSync(chatOpen && narrowChat());
+    return;
+  }
+  if (atChatEntry()) {
+    restoreChatArchive();
+    return;
+  }
+  const previous = chatEntry;
+  chatEntry = null;
+  if (previous === "archive") {
+    chatNav(chatReturn);
+    document.querySelector('nav button[aria-current="page"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (previous !== "live" || !chatOpen || !narrowChat()) return;
+  const frame = $("wchat").querySelector("iframe");
+  // Manual maximize is independent of typing. Moving focus consumes the keyboard step
+  // even if the visual viewport is still animating on the next Back.
+  if (chatKeyboard && frame && document.activeElement === frame) {
+    $("chatLive").focus({ preventScroll: true });
+    chatHistSync(true);
+    syncChatViewport();
+    return;
+  }
+  setChat(false);
+  document.querySelector('nav button[aria-current="page"]')?.focus({ preventScroll: true });
+}
 function syncChatViewport() {
   const stage = $("stage"), pin = $("pin"), button = $("chatMax");
   if (!button) return;
   const active = chatOpen && narrowChat();
+  chatHistSync(active);
   const was = stage.classList.contains("chatFocus");
-  if (!active || chatWidth !== innerWidth) chatHeight = 0;
+  if (!active) chatHeight = 0;
+  else if (!chatHeight || chatWidth !== innerWidth) chatHeight = chatBase.get(innerWidth) || 0;
   chatWidth = innerWidth;
   if (!active) chatManual = false;
+  // Only touch layouts need a saved height for keyboards that resize the whole page.
   const vp = chatViewport(innerWidth, innerHeight, window.visualViewport, chatHeight,
-    document.activeElement === $("wchat").querySelector("iframe"));
-  if (active && !vp.keyboard) chatHeight = innerHeight;
+    matchMedia("(pointer: coarse)").matches && document.activeElement === $("wchat").querySelector("iframe"));
+  chatKeyboard = active && vp.keyboard;
+  if (active && !vp.keyboard) chatBase.set(innerWidth, chatHeight = innerHeight);
   if (!active || !vp.keyboard) chatRestored = false;
   chatMax = active && (chatManual || (vp.keyboard && !chatRestored));
   const focus = active && (chatMax || vp.keyboard);
@@ -1543,8 +1620,9 @@ function syncChatViewport() {
     stage.style.setProperty("--chat-height", vp.height + "px");
     stage.style.setProperty("--chat-top", vp.top + "px");
     if (chatMax) stage.style.setProperty("--chat-tools", $("chatTools").offsetHeight + "px");
-    // Scroll the existing player out of the way without replacing either iframe.
-    pin.scrollTop = chatMax ? pin.scrollHeight : 0;
+    // Keep the bottom of the chat, where its input is, on screen without replacing either iframe:
+    // maximized hides the player; restored shows it whole when it fits and trims its top on very short screens.
+    pin.scrollTop = pin.scrollHeight;
   } else if (was) {
     stage.style.removeProperty("--chat-height");
     stage.style.removeProperty("--chat-top");
@@ -1605,7 +1683,16 @@ function mountChat(pin) {
 }
 function renderChatBody(box) {
   if (!chatOpen) return box.replaceChildren();
-  if (!box.querySelector("iframe")) box.innerHTML = `<iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
+  // The link stays visible because a blocked frame cannot be detected from here.
+  if (!box.querySelector("iframe")) box.innerHTML = `<p class="chatfb"><span></span> <a target="_blank" rel="noopener noreferrer"></a></p><iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
+  chatFallback(box);
+}
+function chatFallback(box) {
+  const p = box.querySelector(".chatfb"); if (!p) return;
+  p.firstChild.textContent = T("聊天室沒有顯示？");
+  p.lastChild.textContent = T("到 YouTube 看聊天室");
+  // Phones open the watch page, where the YouTube app shows the chat.
+  p.lastChild.href = narrowChat() ? STATION_URL : CHAT_URL;
 }
 function layoutChat() {
   const mode = chatMode(chatOpen, narrowChat(), tab);
@@ -1627,6 +1714,7 @@ function layoutChat() {
   if (narrowChat()) item.textContent = T("聊天");
   else item.textContent = T("ACAね in chat");
   $("chatOut").href = narrowChat() ? STATION_URL : CHAT_URL;
+  chatFallback($("wchat"));
   $("compactSong").disabled = mode !== "off";
 }
 let watchMode = localStorage.getItem("ztmy_private") === "1" ? "nc" : "acc";
@@ -1753,6 +1841,8 @@ function applyLang() {
   const h = document.querySelector("h1"), hr = h && h.querySelector(".hrest"), full = T("ZTMY TV 電台時刻表");
   if (h && h.firstChild) { const cut = full.startsWith("ZTMY TV ") && hr; h.firstChild.nodeValue = cut ? "ZTMY TV " : full + " "; if (hr) hr.textContent = cut ? full.slice(8) + " " : ""; }
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲目"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.innerHTML = esc(T(k)).replace(" in chat", '<span class="nl"> in chat</span>'); });   // (v65) " in chat" can drop on phones in edit mode (6 tabs)
+  // (v77) Shortcut hints: a tooltip on the first four tabs, also announced to screen readers.
+  ["next", "list", "songs", "owner"].forEach((t, i) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (!b) return; b.title = `${b.textContent} (${i + 1})`; b.setAttribute("aria-keyshortcuts", String(i + 1)); });
   $("live").textContent = T("回到現在"); $("qgo").textContent = T("預覽節目表"); dtLabel("dt");
   $("quickLang").innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
   $("langShort").textContent = {"zh-TW":"繁中","zh-CN":"简中",ja:"日本語",en:"EN",ko:"한국어"}[LANG];
@@ -1775,10 +1865,12 @@ function applyLang() {
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
   hb("qbtn", icon("time"), T("選擇時間"));
+  hb("timebtn", icon("time"), T("時間設定"));
   hb("sbtn", icon("settings"), T("設定"));
-  $("dismiss").innerHTML = icon("close");
-  $("dismiss").setAttribute("aria-label", T("關閉"));
-  $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
+  for (const id of ["dismiss", "tdismiss"]) {
+    $(id).innerHTML = icon("close");
+    $(id).setAttribute("aria-label", T("關閉"));
+  }
   $("tzq").setAttribute("aria-label", T("時區"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
@@ -1820,14 +1912,18 @@ async function main() {
     renderWatch();
   };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="settings"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="timeset"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
   $("stk-sync").ontoggle = () => {
     updateShrink();
     if ($("stk-sync").open && innerWidth < 960) {
       $("stk-sync").scrollIntoView({block:"nearest"});
     }
   };
-  st.onclick = e => { if (e.target.closest("button[data-live]")) { $("live").click(); return; } const b = e.target.closest("button[data-n]");
+  st.onclick = e => { if (e.target.closest("button[data-live]")) {
+      $("live").click();
+      // The card is redrawn without this button: keep focus on the card's clock or the current tab.
+      ($("cardHead").hidden ? document.querySelector('nav button[aria-current="page"]') : $("cardClock"))?.focus({ preventScroll: true });
+      return; } const b = e.target.closest("button[data-n]");
     if (!b && innerWidth < 760 && st.classList.contains("min") && !e.target.closest("a,details")) { localStorage.setItem("ztmy_stk_min", "0"); applyLang(); renderStick(); updateShrink(); return; }   // (v71) phones: tap the collapsed card to open it
     if (!b) return;
     if (b.dataset.n === "untrack") { selSong = null; if ($("q")) updateSongs(); renderStick(); return; }   // (v72, F21)
@@ -1885,7 +1981,7 @@ async function main() {
   if (window.ResizeObserver) new ResizeObserver(floatBtns).observe(document.querySelector("main"));
   // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
   addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if ($("settings").open) return;
+    if ($("settings").open || $("timeset").open) return;
     if (e.key === "Escape") { if (!$("qbox").hidden) $("qbtn").click(); if (typing) t.blur(); return; }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); const nb = document.querySelector('nav button[data-t="songs"]'); if (nb && tab !== "songs") nb.click(); setTimeout(() => { const q = $("q"); if (q) q.focus(); }, 0); return; }
@@ -1910,7 +2006,7 @@ async function main() {
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
   const nsel = srow("分頁列位置", document.createElement("select"), true); nsel.id = "navpos";
-  const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("clk").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
+  const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("settings").querySelector(".sheet-links").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
   nsel.onchange = e => { try { localStorage.setItem("ztmy_navpos", e.target.value); } catch (x) {} applyNavPos(); };
   applyNavPos(); if (window.ResizeObserver) new ResizeObserver(applyNavPos).observe(document.querySelector("nav"));
   // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings
@@ -1918,22 +2014,26 @@ async function main() {
   panel("qbtn", "qbox");
   const sheet = $("settings");
   $("sbtn").onclick = () => {
-    $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
     sheet.showModal();
     sheet.scrollTop = 0;
   };
+  // The header clock and the card's clock open the same time panel; the card goes straight to the zone.
+  const tsheet = $("timeset");
+  $("timebtn").onclick = () => {
+    tsheet.showModal();
+    tsheet.scrollTop = 0;
+  };
   $("cardClock").onclick = () => {
-    $("sbtn").click();
+    $("timebtn").click();
     $("tz").focus({preventScroll:true});
   };
   $("dismiss").onclick = () => sheet.close();
-  sheet.addEventListener("click", e => {
-    if (e.target !== sheet) return;
-    const r = sheet.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) sheet.close();
+  $("tdismiss").onclick = () => tsheet.close();
+  for (const d of [sheet, tsheet]) d.addEventListener("click", e => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) d.close();
   });
-  $("chatLink").href = CHAT_URL;
-  $("openChat").onclick = () => { sheet.close(); setChat(!chatOpen); };
   $("keepPlayer").checked = localStorage.getItem("ztmy_pin") !== "0";
   $("keepPlayer").onchange = e => {
     localStorage.setItem("ztmy_pin", e.target.checked ? "1" : "0");
@@ -2040,7 +2140,10 @@ async function main() {
       else { const vv = D.videos.find(x => String(x.id) === i.dataset.v); if (vv && !vv.est) P.d[i.dataset.v] = -1; else delete P.d[i.dataset.v]; }
     }
     setP(P); init(); };
-  init(); tick(); setInterval(tick, 1000);
+  init();
+  addEventListener("popstate", chatBack);
+  if (atChatEntry() && !chatHistPending) restoreChatArchive();
+  tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);
 }
 main().catch(e => {   // (v65) visitors get a plain message and a retry; the local-server hint is only for the maintainer's own copy

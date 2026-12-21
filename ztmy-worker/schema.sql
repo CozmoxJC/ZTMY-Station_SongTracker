@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   created_at INTEGER NOT NULL   -- when we stored it (ms)
 );
 CREATE INDEX IF NOT EXISTS idx_owner_published ON owner_messages (published_at);
+-- (v77, migrate-008.sql) Only messages still waiting for a translation, for the per-minute retry (no full scan).
+CREATE INDEX IF NOT EXISTS idx_owner_untranslated ON owner_messages (created_at) WHERE tr IS NULL;
 -- Added in v57 (an existing database needs it once): ALTER TABLE owner_messages ADD COLUMN avatar TEXT;
 
 -- Anonymous "sync" reports from the website: how far a visitor had to shift the schedule.
@@ -98,5 +100,12 @@ CREATE TABLE IF NOT EXISTS outbox (
   target TEXT NOT NULL,         -- a channel id, or "wh:" + webhook id
   lang TEXT NOT NULL,
   created_at INTEGER NOT NULL,  -- ms
+  -- (v77, migrate-008.sql) limited retry and queued translation edits
+  tries INTEGER NOT NULL DEFAULT 0,    -- failed attempts with an unknown result (a 429 does not count)
+  next_at INTEGER NOT NULL DEFAULT 0,  -- ms: not tried again before this
+  discord_msg TEXT,             -- NULL: still to post; otherwise the posted message, to be edited with its translation
+  tried_at INTEGER,             -- ms: a post that may have been delivered (channel: first unknown result; webhook: before sending)
   PRIMARY KEY (msg_id, target)
 );
+-- (v77) Only rows tried before (next_at > 0), so new rows cost no index write.
+CREATE INDEX IF NOT EXISTS idx_outbox_retry ON outbox (next_at) WHERE next_at > 0;

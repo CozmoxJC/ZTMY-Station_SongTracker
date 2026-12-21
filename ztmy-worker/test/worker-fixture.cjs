@@ -10,7 +10,7 @@ const data = JSON.parse(read("../data.json"));
 const bundle = buildSync({
   stdin: { resolveDir: resolve(root, "src"), contents: read("src/index.js") + `
     export { liveNow, queueReminders, sendReminders, apiNext, cmdNext, loadRadio, cmdRadio, cmdRemind,
-      broadcast, drainOutbox, queueOutbox, editPosts };
+      broadcast, drainOutbox, queueOutbox, retryTranslations, saveTranslation, cleanup };
     export function mock(dm) { userDm = dm; }
   ` },
   bundle: true, write: false, format: "cjs"

@@ -190,7 +190,7 @@ test("song airings list every play in the window, merged across versions", () =>
   const src = require("node:fs").readFileSync(require.resolve("../app.js"), "utf8");
   const i = src.indexOf("function airingTimes("), j = src.indexOf("function airingsHtml(");
   const c = {};
-  require("node:vm").runInNewContext(src.slice(i, j) + "\nthis.airingTimes = airingTimes;", c);
+  require("node:vm").runInNewContext(src.slice(i, j) + "\nthis.airingTimes = airingTimes; this.airingNext = airingNext;", c);
   const L = 1000, a = {id: "a"}, b = {id: "b"};
   // a: playing now (started at 900, next at 1900); b: next at 1300
   const rows = c.airingTimes([{o: a, nx: 1900, now: true}, {o: b, nx: 1300, now: false}], 1000, 3500 / 3600000, L);
@@ -203,15 +203,28 @@ test("song airings list every play in the window, merged across versions", () =>
   const four = c.airingTimes([{o: a, nx: 5000, now: false}], 0, 48, 43355010);
   assert.equal(four.length, 4);
   assert.ok(four.every(r => r.ms < 48 * 3600000));
+  // the first airing outside the window is the next one a longer window would add
+  const items = [{o: a, nx: 1900, now: true}, {o: b, nx: 1300, now: false}];
+  for (const span of [3500, 4300, 4301, 4900]) {
+    const next = c.airingNext(items, 1000, span / 3600000, L);
+    const longer = c.airingTimes(items, 1000, (span + 5000) / 3600000, L).filter(r => r.ms >= 1000 + span);
+    assert.equal(next, longer[0].ms);
+  }
+  assert.equal(c.airingNext([], 1000, 1, L), Infinity);
 });
 
 for (const selection of ["song", "video"]) {
   test("live " + selection + " countdowns tick in place, freeze in preview and rebuild at a transition", () => {
     const c = fixture(43200);
-    const nodes = {q: {}, airh: {id: "airh", focus() { focused++; }}};
+    const nodes = {q: {setAttribute(k, v) { this[k] = v; }}, airh: {id: "airh", focus() { focused++; }}};
     let rows, renders = 0, focused = 0;
-    nodes.songres = {set innerHTML(html) {
+    let next;
+    nodes.songres = {
+      querySelector: s => s === ".airings" ? {dataset: {next}} : s === "#airh" ? nodes.airh : null,
+      contains: n => n === nodes.airh,
+      set innerHTML(html) {
       renders++;
+      next = html.match(/data-next="([^"]+)"/)?.[1];
       rows = [...html.matchAll(/data-air-at="([\d.]+)"( data-loop-end)?>([^<]+)/g)].map(m => ({
         dataset: {airAt: m[1]}, hasAttribute: k => k === "data-loop-end" && !!m[2], textContent: m[3]
       }));
@@ -220,7 +233,8 @@ for (const selection of ["song", "video"]) {
       tab: "songs", qms: c.time, selSong: selection === "song" ? "Track" : null,
       selVid: selection === "video" ? 2 : null, songQ: "", showOther: false, NON_SONG: /^$/,
       $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "",
-      T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String
+      T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String,
+      matchMedia: () => ({matches: true})
     });
     c.document.querySelectorAll = s => s === "#songres [data-air-at]" ? rows : [];
     c.document.activeElement = nodes.airh;
@@ -248,5 +262,15 @@ for (const selection of ["song", "video"]) {
     assert.equal(renders, 2);
     assert.equal(focused, 1);
     assert.ok(!rows.some(r => r.textContent === "20 後"));
+    // a later airing entering the window rebuilds the list without waiting for the next track
+    assert.ok(Number(next) > c.time + 48 * 3600000);
+    c.time += 1000;
+    c.tick();
+    assert.equal(renders, 2);
+    next = String(c.time + 48 * 3600000 + 1000);
+    c.time += 1000;
+    c.tick();
+    assert.equal(renders, 3);
+    assert.equal(focused, 2);
   });
 }
