@@ -31,6 +31,8 @@
  "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）": "Clock sync: your clock is {n}s fast, corrected automatically (±{e}ms)",
  "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）": "Clock sync: your clock is {n}s slow, corrected automatically (±{e}ms)",
  "校時失敗，使用電腦時鐘": "Clock sync failed; using your device clock",
+ "正在校時…": "Checking the clock…",
+ "時間已校正": "Clock corrected",
  "第 {a}/{b} 支影片（#{id}）": "Video {a}/{b} (#{id})",
  "曲目起點未知": "Track start unknown",
  "（或其後起點未記錄的片段）": "(or a later segment with no recorded start)",

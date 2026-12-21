@@ -6,16 +6,19 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=77"></head><body><main>
 <header class="top"><h1>ZTMY TV <span class="hrest">電台時刻表 </span><small class="mute" hidden>v77</small></h1>
-<div class="tools"><label class="lang-tool" title="Language"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span class="lbl" id="langShort" aria-hidden="true"></span><select id="quickLang" aria-label="Language"></select></label><button id="sbtn" aria-haspopup="dialog" aria-controls="settings">設定</button></div></header>
+<div class="tools"><button id="timebtn" aria-haspopup="dialog" aria-controls="timeset">時間設定</button><label class="lang-tool" title="Language"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span class="lbl" id="langShort" aria-hidden="true"></span><select id="quickLang" aria-label="Language"></select></label><button id="sbtn" aria-haspopup="dialog" aria-controls="settings">設定</button></div></header>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <div class="sheet-head"><h2 id="settingsTitle" data-i18n="設定">設定</h2><button id="dismiss" autofocus>×</button></div>
-  <div id="sbox"><h3 data-i18n="時間設定"></h3><label class="srow"><span data-i18n="時區">時區</span><select id="tz"></select></label><span id="clk" class="mute"></span></div>
   <div class="play-options"><h3 data-i18n="播放器"></h3>
     <label><span data-i18n="固定播放器"></span><input id="keepPlayer" type="checkbox" role="switch" checked></label>
     <label><span data-i18n="隱私模式"></span><input id="privatePlayer" type="checkbox" role="switch"></label>
   </div>
   <div id="abox"><h3 data-i18n="外觀"></h3><div id="looks" role="group" aria-labelledby="lookTitle"><span class="sr-only" id="lookTitle" data-i18n="風格"></span></div></div>
-  <div class="sheet-links"><button id="openChat"></button><a id="chatLink" target="_blank" rel="noopener noreferrer" data-i18n="開啟聊天室（新視窗）"></a><a id="bbtn" href="bot.html" data-i18n="Discord Bot 說明"></a></div>
+  <div class="sheet-links"><a id="bbtn" href="bot.html" data-i18n="Discord Bot 說明"></a></div>
+</dialog>
+<dialog id="timeset" aria-labelledby="timeTitle">
+  <div class="sheet-head"><h2 id="timeTitle" data-i18n="時間設定">時間設定</h2><button id="tdismiss" autofocus>×</button></div>
+  <div id="sbox"><label class="srow"><span data-i18n="時區">時區</span><select id="tz"></select></label><div id="clk" class="mute" role="status"></div></div>
 </dialog>
 <div id="banner"></div>
 <nav><button data-t="now" class="on">現在播什麼</button><button data-t="list">全曲目</button><button data-t="songs">找曲目</button><button data-t="owner">ACAね in chat</button><button data-t="cal" class="edit-only" hidden>校準</button><button data-t="fix" class="edit-only" hidden>補資料</button></nav>

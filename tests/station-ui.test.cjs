@@ -141,3 +141,39 @@ test("thumbnail URLs are shared per video and released on invalidation", () => {
   assert.equal(active.size, 0);
   assert.notEqual(view.thumb({id:1}), html);
 });
+
+test("Header order is clock, language, settings, and both clocks open the time panel", () => {
+  const html = fs.readFileSync(path.join(__dirname, "../index.html"), "utf8");
+  const app = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+  const tools = html.match(/<div class="tools">([\s\S]*?)<\/header>/)[1];
+  assert.ok(tools.indexOf("id=\"timebtn\"") < tools.indexOf("lang-tool") && tools.indexOf("lang-tool") < tools.indexOf("id=\"sbtn\""));
+  const time = html.match(/<dialog id="timeset"[\s\S]*?<\/dialog>/)[0];
+  const settings = html.match(/<dialog id="settings"[\s\S]*?<\/dialog>/)[0];
+  assert.ok(time.includes("id=\"tz\"") && time.includes("id=\"clk\""));
+  assert.ok(!settings.includes("id=\"tz\"") && !settings.includes("id=\"clk\""));
+  assert.match(app, /id="cardClock"[^>]*aria-controls="timeset"/);
+  assert.match(app, /\$\("cardClock"\)\.onclick = \(\) => \{\s*\$\("timebtn"\)\.click\(\);/);
+});
+
+test("Clock sync shows one short line and opens the offset on request", () => {
+  const app = fs.readFileSync(path.join(__dirname, "../app.js"), "utf8");
+  const el = {textContent: "", html: "", querySelector: () => el.wasOpen ? {} : null,
+    set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; }};
+  const ck = {textContent: ""};
+  const c = {$: id => id === "clk" ? el : ck, T: (k, o) => o ? k.replace("{n}", o.n).replace("{e}", o.e) : k,
+    esc: s => s, SYNC: null, syncDone: false};
+  vm.runInNewContext(app.slice(app.indexOf("function showClk"), app.indexOf("async function doSync")), c);
+  c.showClk();
+  assert.equal(el.textContent, "正在校時…");
+  c.syncDone = true;
+  c.showClk();
+  assert.equal(el.textContent, "校時失敗，使用電腦時鐘");
+  assert.equal(ck.textContent, " · 校時失敗");
+  c.SYNC = {off: -1200, rtt: 140};
+  c.showClk();
+  assert.match(el.html, /^<details><summary>時間已校正<\/summary>校時：電腦時鐘快 1\.2 秒，已自動補正（±70ms）<\/details>$/);
+  assert.equal(ck.textContent, "");
+  el.wasOpen = true;
+  c.showClk();
+  assert.ok(el.html.startsWith("<details open>"));
+});

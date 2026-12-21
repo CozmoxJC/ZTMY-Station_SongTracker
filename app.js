@@ -244,9 +244,12 @@ async function syncClock() {
 let SYNC = null, syncDone = false;
 function showClk() {
   const r = SYNC, el = $("clk"); if (!el) return;
-  if (!syncDone) { el.textContent = ""; return; }
+  // (v77) One short line; the measured offset opens on request. Nothing claims success before the first check ends.
+  if (!syncDone) { el.textContent = T("正在校時…"); return; }
   const ck = $("stk-ck"); if (ck) ck.textContent = r ? "" : " · " + T("校時失敗");   // (v72, F24)
-  el.textContent = r ? T(r.off <= 0 ? "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）" : "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）", { n: (Math.abs(r.off) / 1000).toFixed(1), e: Math.round(r.rtt / 2) }) : T("校時失敗，使用電腦時鐘");
+  if (!r) { el.textContent = T("校時失敗，使用電腦時鐘"); return; }
+  const open = !!el.querySelector("details[open]");
+  el.innerHTML = `<details${open ? " open" : ""}><summary>${esc(T("時間已校正"))}</summary>${esc(T(r.off <= 0 ? "校時：電腦時鐘快 {n} 秒，已自動補正（±{e}ms）" : "校時：電腦時鐘慢 {n} 秒，已自動補正（±{e}ms）", { n: (Math.abs(r.off) / 1000).toFixed(1), e: Math.round(r.rtt / 2) }))}</details>`;
 }
 async function doSync() {
   const r = await syncClock();
@@ -1802,10 +1805,12 @@ function applyLang() {
   // Icon + label; on phones only the icon shows (the label stays as the button's name for screen readers and as a tooltip)
   const hb = (id, icon, label, tip) => { $(id).innerHTML = `${icon} <span class="lbl">${esc(label)}</span>`; $(id).title = tip || label; $(id).setAttribute("aria-label", label); };
   hb("qbtn", icon("time"), T("選擇時間"));
+  hb("timebtn", icon("time"), T("時間設定"));
   hb("sbtn", icon("settings"), T("設定"));
-  $("dismiss").innerHTML = icon("close");
-  $("dismiss").setAttribute("aria-label", T("關閉"));
-  $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
+  for (const id of ["dismiss", "tdismiss"]) {
+    $(id).innerHTML = icon("close");
+    $(id).setAttribute("aria-label", T("關閉"));
+  }
   $("tzq").setAttribute("aria-label", T("時區"));
   document.querySelectorAll("[data-i18n]").forEach(e => e.textContent = T(e.dataset.i18n));
   renderWatch();
@@ -1847,7 +1852,7 @@ async function main() {
     renderWatch();
   };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="settings"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="timeset"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
   $("stk-sync").ontoggle = () => {
     updateShrink();
     if ($("stk-sync").open && innerWidth < 960) {
@@ -1916,7 +1921,7 @@ async function main() {
   if (window.ResizeObserver) new ResizeObserver(floatBtns).observe(document.querySelector("main"));
   // (v72, F28) keys for a page kept open: "/" find a song, 1-4 the tabs, Esc closes the settings / look-up panels
   addEventListener("keydown", e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if ($("settings").open) return;
+    if ($("settings").open || $("timeset").open) return;
     if (e.key === "Escape") { if (!$("qbox").hidden) $("qbtn").click(); if (typing) t.blur(); return; }
     if (typing) return;
     if (e.key === "/") { e.preventDefault(); const nb = document.querySelector('nav button[data-t="songs"]'); if (nb && tab !== "songs") nb.click(); setTimeout(() => { const q = $("q"); if (q) q.focus(); }, 0); return; }
@@ -1941,7 +1946,7 @@ async function main() {
   applyLook();
   const hsel = srow("時間格式", document.createElement("select")); hsel.id = "hfmt";
   const nsel = srow("分頁列位置", document.createElement("select"), true); nsel.id = "navpos";
-  const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("clk").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
+  const se = document.createElement("div"); se.id = "sedit"; se.hidden = true; $("settings").querySelector(".sheet-links").before(se); se.onclick = chkClick;   // (v69) quota + data.json link (edit mode)
   nsel.onchange = e => { try { localStorage.setItem("ztmy_navpos", e.target.value); } catch (x) {} applyNavPos(); };
   applyNavPos(); if (window.ResizeObserver) new ResizeObserver(applyNavPos).observe(document.querySelector("nav"));
   // Header buttons: "Look up a time" opens the date/time field, ⚙ opens the settings
@@ -1949,22 +1954,26 @@ async function main() {
   panel("qbtn", "qbox");
   const sheet = $("settings");
   $("sbtn").onclick = () => {
-    $("openChat").textContent = T(chatOpen ? "關閉聊天室" : "在這裡顯示聊天室");
     sheet.showModal();
     sheet.scrollTop = 0;
   };
+  // The header clock and the card's clock open the same time panel; the card goes straight to the zone.
+  const tsheet = $("timeset");
+  $("timebtn").onclick = () => {
+    tsheet.showModal();
+    tsheet.scrollTop = 0;
+  };
   $("cardClock").onclick = () => {
-    $("sbtn").click();
+    $("timebtn").click();
     $("tz").focus({preventScroll:true});
   };
   $("dismiss").onclick = () => sheet.close();
-  sheet.addEventListener("click", e => {
-    if (e.target !== sheet) return;
-    const r = sheet.getBoundingClientRect();
-    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) sheet.close();
+  $("tdismiss").onclick = () => tsheet.close();
+  for (const d of [sheet, tsheet]) d.addEventListener("click", e => {
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientY < r.top || e.clientX > r.right || e.clientY > r.bottom) d.close();
   });
-  $("chatLink").href = CHAT_URL;
-  $("openChat").onclick = () => { sheet.close(); setChat(!chatOpen); };
   $("keepPlayer").checked = localStorage.getItem("ztmy_pin") !== "0";
   $("keepPlayer").onchange = e => {
     localStorage.setItem("ztmy_pin", e.target.checked ? "1" : "0");
