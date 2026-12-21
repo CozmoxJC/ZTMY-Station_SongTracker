@@ -376,12 +376,14 @@ async function retryTranslations(env) {
   const { results } = await env.DB.prepare("SELECT id, published_at, author, avatar, text, dm_msg, tr_tries, created_at FROM owner_messages WHERE tr IS NULL AND tr_tries < ? AND created_at > ? ORDER BY created_at LIMIT 10")
     .bind(RETRY_AFTER_MIN.length, Date.now() - 2 * DAY).all();
   for (const m of results.filter(m => Date.now() - m.created_at >= RETRY_AFTER_MIN[m.tr_tries] * 60000).slice(0, 3)) {
-    const tr = await translate(env, m.text);
-    if (!tr) { await env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run(); continue; }
-    await env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ?").bind(JSON.stringify(tr), m.id).run();
-    const av = m.avatar || await getState(env, "ownerAvatar") || "";
-    if (m.dm_msg) await editDm(env, m.dm_msg, ownerMessage(m.text, tr, m.published_at, m.author, av, "zh-TW", await playingThen(env, m.published_at)));
-    await run("editPosts", () => editPosts(env, m.id, m.text, tr, m.published_at, m.author, av));
+    // (v77) One message's failure does not hold back the next.
+    await run("late translation", async () => {
+      const tr = await translate(env, m.text);
+      if (!tr) return env.DB.prepare("UPDATE owner_messages SET tr_tries = tr_tries + 1 WHERE id = ?").bind(m.id).run();
+      if (!await saveTranslation(env, m.id, tr) || !m.dm_msg) return;
+      const av = m.avatar || await getState(env, "ownerAvatar") || "";
+      await editDm(env, m.dm_msg, ownerMessage(m.text, tr, m.published_at, m.author, av, "zh-TW", await playingThen(env, m.published_at)));
+    });
   }
 }
 
@@ -400,7 +402,7 @@ async function discord(env, path, body, method = "POST", signal) {
     try {
       const details = JSON.parse(txt);
       e.code = details.code;
-      if (r.status === 429) e.retryAfter = Number(details.retry_after);
+      if (r.status === 429) { e.retryAfter = Number(details.retry_after); e.global = details.global === true; }
     } catch (x) {}
     throw e;
   }
@@ -462,6 +464,31 @@ const GONE = e => e && (e.status === 403 || e.status === 404);
 // Type 1 wakes reminders. Type 2 drains older broadcasts with its own invocation budget.
 const OUTBOX_BATCH = 20, OUTBOX_WAKEUP = 2;
 const OUTBOX_BUDGET_MS = 25000, OUTBOX_POST_MS = 10000;
+// (v77) Limited retry (maintainer's decisions 2026-12-22). A 429 is not done: wait retry_after without using a try.
+// A 5xx, timeout or lost reply may have been delivered:
+// - A channel post is retried with its nonce, twice, about 1 and 2 minutes later (30 s, then the next Cron minute).
+//   Discord only says it checks a nonce for "the past few minutes", so nothing is repeated more than OUTBOX_NONCE_MS after
+//   the first post that may have landed, whatever delayed the retry (a pause, a 429, a backlog).
+// - A webhook post has no nonce. It is marked before it is sent and only a 429 or 5xx reply opens it again, so one that
+//   was interrupted (no reply, lost settlement, lost lease) is given up rather than sent twice.
+// - An edit repeats a PATCH of the same message, so it is safe to retry longer.
+// Other 4xx are given up at once. The hourly cleanup() removes rows older than a day.
+const OUTBOX_RETRY_S = [30, 30], OUTBOX_EDIT_RETRY_S = [60, 120, 300, 600], OUTBOX_NONCE_MS = 180000;
+// (v77) At most this many of a batch are rows tried before, so they and new rows cannot starve each other.
+const OUTBOX_RETRY_ROWS = 10;
+// (v77) OUTBOX_TRIP unknown results in a row from different destinations (1 right after a pause) pause every delivery,
+// longer while it continues. After a pause a harmless GET is tried first, so an outage does not use up waiting messages.
+const OUTBOX_PAUSE_S = [60, 120, 300, 600], OUTBOX_TRIP = 2;
+// (v77) limited: 429, not done. unknown: 5xx, timeout or no reply, may have been done. rejected: any other 4xx.
+const failure = e => e.status === 429 ? "limited" : !e.status || e.status >= 500 ? "unknown" : "rejected";
+const retryAt = (e, seconds) => Date.now() + Math.max(1000, Math.ceil((Number.isFinite(e.retryAfter) ? e.retryAfter : seconds) * 1000));
+// (v77) A channel post carries a nonce derived from its row. With enforce_nonce, Discord is expected to return the earlier
+// message for a repeated nonce from the same author for a short time instead of posting again, which lowers the chance
+// that a row resent after its settlement was lost is doubled. Webhooks have no such option.
+async function outboxNonce(msgId, target) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msgId + "\n" + target)));
+  return "o" + Array.from(hash.slice(0, 12), b => b.toString(16).padStart(2, "0")).join("");
+}
 async function broadcast(env, msgId) {
   // Snapshot all destinations in one statement. Cron covers overflow or a failed wakeup.
   const added = await env.DB.prepare(`INSERT OR IGNORE INTO outbox (msg_id, target, lang, created_at)
@@ -474,69 +501,121 @@ async function broadcast(env, msgId) {
 
 async function queueOutbox(env) {
   // A busy drain already owns the work. Avoid spending another Queue signal on it.
-  const pending = await env.DB.prepare(`SELECT 1 FROM outbox o JOIN owner_messages m ON m.id = o.msg_id
-    WHERE NOT EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND CAST(v AS INTEGER)>?) LIMIT 1`)
-    .bind(Date.now()).first();
-  if (pending) await env.REMINDER_QUEUE.send(OUTBOX_WAKEUP);
+  // (v77) Only rows that are due, and not while deliveries are paused. The state check comes first so that a lease or a
+  // pause answers without scanning the outbox.
+  // 'outboxHold' is set only by rollback-008.sql and removed only by resume-008.sql, which waits for the time written here:
+  // it shows that this version, and not an older one that would post queued edits as new messages, is the one running.
+  const now = Date.now();
+  const [, pending] = await env.DB.batch([
+    env.DB.prepare("UPDATE state SET v=? WHERE k='outboxHold'").bind(String(now)),
+    env.DB.prepare(`SELECT 1 AS due
+    WHERE NOT EXISTS (SELECT 1 FROM state WHERE k='outboxHold')
+      AND NOT EXISTS (SELECT 1 FROM state WHERE k IN ('outboxLease','outboxPause') AND CAST(v AS INTEGER)>?)
+      AND (EXISTS (SELECT 1 FROM outbox o JOIN owner_messages m ON m.id = o.msg_id WHERE o.next_at > 0 AND o.next_at <= ?)
+        OR EXISTS (SELECT 1 FROM outbox o JOIN owner_messages m ON m.id = o.msg_id WHERE o.next_at = 0))`)
+      .bind(now, now)
+  ]);
+  if (pending.results.length) await env.REMINDER_QUEUE.send(OUTBOX_WAKEUP);
 }
 
 async function drainOutbox(env) {
   const now = Date.now(), deadline = now + OUTBOX_BUDGET_MS;
   // A single expiring lease serializes drains without writing a lease per destination.
   const lease = (now + 45000) + ":" + crypto.randomUUID();
-  const lock = await env.DB.prepare(`INSERT INTO state (k,v) VALUES ('outboxLease',?)
-    ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE CAST(state.v AS INTEGER) <= ?`).bind(lease, now).run();
+  // (v77) Not while deliveries are paused or on hold.
+  const lock = await env.DB.prepare(`INSERT INTO state (k,v) SELECT 'outboxLease', ?
+      WHERE NOT EXISTS (SELECT 1 FROM state WHERE k='outboxHold' OR (k='outboxPause' AND CAST(v AS INTEGER) > ?))
+    ON CONFLICT(k) DO UPDATE SET v=excluded.v WHERE CAST(state.v AS INTEGER) <= ?`).bind(lease, now, now).run();
   if (!lock.meta.changes) return false;
+  // (v77) A pause, or its end, goes out with the release, in the same call.
+  const carry = [];
   try {
-    return await deliverOutbox(env, deadline, lease);
+    return await deliverOutbox(env, deadline, lease, carry);
   } finally {
-    await env.DB.prepare("UPDATE state SET v='0' WHERE k='outboxLease' AND v=?").bind(lease).run();
+    await env.DB.batch([...carry, env.DB.prepare("UPDATE state SET v='0' WHERE k='outboxLease' AND v=?").bind(lease)]);
   }
 }
 
-async function deliverOutbox(env, deadline, lease) {
-  const rows = (await env.DB.prepare(`SELECT o.msg_id, o.target, o.lang, m.text, m.published_at, m.author,
-      COALESCE(NULLIF(m.avatar,''), (SELECT v FROM state WHERE k = 'ownerAvatar'), '') AS avatar
-    FROM outbox o JOIN owner_messages m ON m.id = o.msg_id
-    ORDER BY o.created_at, o.rowid LIMIT ?`).bind(OUTBOX_BATCH).all()).results;
-  let edits = 0, pending;
+async function deliverOutbox(env, deadline, lease, carry) {
+  const now = Date.now();
+  // (v77) First the retries that are due, longest due first, through an index that holds only rows tried before; then new
+  // rows (next_at = 0) in rowid order, which is the order they were added: the table is read in its own order, with no
+  // sort and no index to write for them (an entry would cost a D1 row written per insert and per delete).
+  const claim = `SELECT o.msg_id, o.target, o.lang, o.tries, o.next_at, o.discord_msg, o.tried_at,
+      m.text, m.published_at, m.author,
+      COALESCE(NULLIF(m.avatar,''), (SELECT v FROM state WHERE k = 'ownerAvatar'), '') AS avatar,
+      (SELECT v FROM state WHERE k = 'outboxPause') AS pause
+    FROM outbox o JOIN owner_messages m ON m.id = o.msg_id`;
+  const claimed = (await env.DB.prepare(`SELECT * FROM (${claim} WHERE o.next_at > 0 AND o.next_at <= ? ORDER BY o.next_at LIMIT ?)
+    UNION ALL SELECT * FROM (${claim} WHERE o.next_at = 0 ORDER BY o.rowid LIMIT ?) LIMIT ?`)
+    .bind(now, OUTBOX_RETRY_ROWS, OUTBOX_BATCH, OUTBOX_BATCH).all()).results;
+  // (v77) Then in turn, a new row first: when answers are slow there is time for only two, and both kinds must move.
+  const fresh = claimed.filter(r => !r.next_at), due = claimed.filter(r => r.next_at), rows = [];
+  while (fresh.length || due.length) rows.push(...fresh.splice(0, 1), ...due.splice(0, 1));
+  // (v77) "until:level" of the last pause. Right after one, a single unknown result pauses again, for longer.
+  let level = Number(String(rows[0]?.pause || "").split(":")[1]) || 0;
+  const held = "EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND v=?)";
+  const pause = (ms, next) => carry.push(env.DB.prepare(`INSERT INTO state (k, v) SELECT 'outboxPause', ? WHERE ${held}
+    ON CONFLICT(k) DO UPDATE SET v = excluded.v`).bind((Date.now() + ms) + ":" + next, lease));
+  // (v77) Still paused for unknown results: ask Discord something harmless before risking a message on it.
+  if (level) {
+    try { await discord(env, "/users/@me", undefined, "GET", AbortSignal.timeout(OUTBOX_POST_MS)); }
+    catch (e) {
+      const kind = failure(e);
+      if (kind === "limited") { pause(retryAt(e, 1) - Date.now(), level); return false; }
+      if (kind === "unknown") { pause(OUTBOX_PAUSE_S[Math.min(level, OUTBOX_PAUSE_S.length - 1)] * 1000, level + 1); return false; }
+    }
+  }
+  let pending, unknown = 0, failing = null, resumed = false, more = false;
   // Flush one delivery together with the next destination lookup, including the last delivery on exit.
   async function flush(next) {
     const statements = [];
     if (pending) {
-      const { row, post, prune } = pending;
-      statements.push(env.DB.prepare(`DELETE FROM outbox WHERE msg_id=? AND target=?
-        AND EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND v=?)`).bind(row.msg_id, row.target, lease));
-      if (prune) statements.push(prune);
-      if (post) {
-        // The translation writer either sees this mapping or has already committed its translation.
+      const { row, post, prune, sent, retry, stale } = pending;
+      const toEdit = "UPDATE outbox SET discord_msg=?, tries=0, next_at=0, tried_at=NULL";
+      // (v77) A row is a POST (discord_msg NULL) or an edit of that message; the two never settle each other.
+      const key = "msg_id=? AND target=? AND discord_msg IS ?", keys = [row.msg_id, row.target, row.discord_msg];
+      // (v77) A confirmed delivery settles even after the lease was lost: leaving it would let the next holder send it again.
+      // Anything else (failed, unknown, destination gone, retry time) is still settled only by the lease holder, so a
+      // stale drain cannot overrule what the current holder decides for that row.
+      if (stale) {
+        statements.push(env.DB.prepare(`${toEdit} WHERE ${key}`).bind(stale, ...keys));
+      } else if (post) {
+        // Posted without a translation. In one transaction: remember the message for saveTranslation(), or, when the
+        // translation was saved meanwhile, (v77) keep the row as an edit of it, sent by the next wakeup like any other.
+        statements.push(env.DB.prepare(`${toEdit} WHERE ${key} AND EXISTS (SELECT 1 FROM owner_messages WHERE id=? AND tr IS NOT NULL)`)
+          .bind(post.id, ...keys, row.msg_id));
         statements.push(env.DB.prepare(`INSERT OR REPLACE INTO posts (msg_id, channel_id, discord_msg, lang, created_at)
           SELECT id, ?, ?, ?, ? FROM owner_messages WHERE id=? AND tr IS NULL`)
           .bind(row.target, post.id, row.lang, Date.now(), row.msg_id));
-        statements.push(env.DB.prepare("SELECT tr FROM owner_messages WHERE id=?").bind(row.msg_id));
+        statements.push(env.DB.prepare(`DELETE FROM outbox WHERE ${key}`).bind(...keys));
+      } else if (sent) {
+        statements.push(env.DB.prepare(`DELETE FROM outbox WHERE ${key}`).bind(...keys));
+      } else if (retry) {
+        statements.push(env.DB.prepare(`UPDATE outbox SET tries=?, next_at=?, tried_at=? WHERE ${key} AND ${held}`)
+          .bind(retry.tries, retry.at, retry.triedAt, ...keys, lease));
+      } else {
+        statements.push(env.DB.prepare(`DELETE FROM outbox WHERE ${key} AND ${held}`).bind(...keys, lease));
       }
+      if (prune) statements.push(prune);
     }
     if (next) {
       const hook = next.target.startsWith("wh:");
       const destination = hook ? "SELECT url FROM webhooks WHERE id=?" : "SELECT 1 FROM subscriptions WHERE channel_id=?";
-      statements.push(env.DB.prepare(`SELECT tr, (${destination}) AS active FROM owner_messages WHERE id=?`)
-        .bind(hook ? next.target.slice(3) : next.target, next.msg_id));
+      // (v77) Marked before it is sent; see OUTBOX_RETRY_S.
+      if (hook && !next.discord_msg && !next.tried_at) statements.push(env.DB.prepare(`UPDATE outbox SET tried_at=?
+        WHERE msg_id=? AND target=? AND discord_msg IS NULL AND ${held}`).bind(Date.now(), next.msg_id, next.target, lease));
+      // (v77) In the same statement: the row is still queued (no other drain settled it) and this drain still holds the lease.
+      statements.push(env.DB.prepare(`SELECT tr, (${destination}) AS active,
+          EXISTS (SELECT 1 FROM outbox WHERE msg_id=? AND target=? AND discord_msg IS ?) AS queued,
+          EXISTS (SELECT 1 FROM state WHERE k='outboxLease' AND v=?) AS leased
+        FROM owner_messages WHERE id=?`)
+        .bind(hook ? next.target.slice(3) : next.target, next.msg_id, next.target, next.discord_msg, lease, next.msg_id));
     }
     if (!statements.length) return;
     const result = await env.DB.batch(statements);
-    if (pending?.post) {
-      const { row, post, url } = pending;
-      const latest = result[2].results[0]?.tr;
-      if (latest) {
-        edits++;
-        const body = ownerMessage(row.text, JSON.parse(latest), row.published_at, row.author, row.avatar, row.lang);
-        const signal = AbortSignal.timeout(Math.max(1, Math.min(OUTBOX_POST_MS, deadline - Date.now())));
-        try {
-          if (url) await hookPost(url, body, "PATCH", post.id, signal);
-          else await discord(env, `/channels/${row.target}/messages/${post.id}`, body, "PATCH", signal);
-        } catch (e) { console.error("broadcast translation edit failed", e.status || "network"); }
-      }
-    }
+    // An edit row was made: this wakeup asks for another.
+    if ((pending?.post || pending?.stale) && result[0].meta.changes) more = true;
     pending = null;
     return next && result.at(-1).results[0];
   }
@@ -546,28 +625,87 @@ async function deliverOutbox(env, deadline, lease) {
       return true;
     }
     const current = await flush(row);
+    // (v77) Another drain took the lease (clock skew between machines): its holder continues; this one stops without posting.
+    if (current && !current.leased) return false;
     const remaining = deadline - Date.now();
-    // Bound additional PATCH requests alongside 24 D1 calls and up to 20 POSTs.
-    if (remaining <= 0 || edits >= 5) return true;
+    // (v77) An edit row is a PATCH of a message already posted, with the translation it was waiting for.
+    const edit = row.discord_msg, hook = row.target.startsWith("wh:");
+    if (remaining <= 0) {
+      // (v77) A webhook post that was marked but not sent is opened again.
+      if (hook && !edit && !row.tried_at) {
+        pending = { row, retry: { tries: row.tries, at: row.next_at, triedAt: null } };
+        await flush();
+      }
+      return true;
+    }
+    // (v77) Already settled by an earlier drain whose settlement arrived late.
+    if (current && !current.queued) continue;
     pending = { row };
     if (!current?.active) continue;
-    const url = row.target.startsWith("wh:") ? current.active : null;
+    if (edit && !current.tr) continue;
+    // (v77) It may have been delivered already, and repeating it is no longer safe.
+    if (!edit && row.tried_at && (hook || Date.now() > row.tried_at + OUTBOX_NONCE_MS)) {
+      console.error("broadcast delivery given up", hook ? "webhook" : "channel", row.tries);
+      continue;
+    }
+    const url = hook ? current.active : null, triedAt = row.tried_at || Date.now();
     const tr = current.tr ? JSON.parse(current.tr) : null;
-    const body = ownerMessage(row.text, tr, row.published_at, row.author, row.avatar, row.lang);
+    let body = ownerMessage(row.text, tr, row.published_at, row.author, row.avatar, row.lang);
+    if (!url && !edit) body = { ...body, nonce: await outboxNonce(row.msg_id, row.target), enforce_nonce: true };
     try {
       const signal = AbortSignal.timeout(Math.min(OUTBOX_POST_MS, remaining));
-      const post = url ? await hookPost(url, body, "POST", "", signal) : await send(env, row.target, body, signal);
-      if (current.tr === null) pending = { row, post, url };
+      let post;
+      if (edit && url) await hookPost(url, body, "PATCH", edit, signal);
+      else if (edit) await discord(env, `/channels/${row.target}/messages/${edit}`, body, "PATCH", signal);
+      else post = url ? await hookPost(url, body, "POST", "", signal) : await send(env, row.target, body, signal);
+      unknown = level = 0;
+      failing = null;
+      if (rows[0].pause && !resumed) {
+        resumed = true;
+        carry.push(env.DB.prepare(`DELETE FROM state WHERE k='outboxPause' AND ${held}`).bind(lease));
+      }
+      // (v77) The nonce brought back an earlier post of this row that has no translation (its settlement was lost before
+      // the translation arrived), or the reply does not show one: that message becomes an edit instead of a second message.
+      const stale = !url && !edit && body.embeds[0].fields && !post.embeds?.[0]?.fields?.length;
+      if (stale) pending = { row, stale: post.id };
+      else if (!edit && current.tr === null) pending = { row, post };
+      else pending = { row, sent: true };
     } catch (e) {
-      if (url && (e.status === 404 || e.status === 401)) {
+      const kind = failure(e);
+      // (v77) Any answer from Discord breaks a run of unknown results.
+      if (kind !== "unknown") { unknown = 0; failing = null; }
+      if (!edit && url && (e.status === 404 || e.status === 401)) {
         pending.prune = env.DB.prepare("DELETE FROM webhooks WHERE id = ? AND url = ?").bind(row.target.slice(3), url);
-      } else if (!url && GONE(e)) {
+      } else if (!edit && !url && GONE(e)) {
         pending.prune = env.DB.prepare("DELETE FROM subscriptions WHERE channel_id = ?").bind(row.target);
-      } else console.error("broadcast delivery failed", e.status || "network");
+      } else if (kind === "limited") {
+        // (v77) Not done: wait as long as Discord asks, without using a try. A global limit pauses every delivery.
+        pending.retry = { tries: row.tries, at: retryAt(e, 1), triedAt: url ? null : row.tried_at };
+        if (e.global) {
+          pause(pending.retry.at - Date.now(), level);
+          await flush();
+          return false;
+        }
+      } else if (kind === "unknown") {
+        console.error("broadcast delivery unknown", e.status || "network", row.tries);
+        const steps = edit ? OUTBOX_EDIT_RETRY_S : OUTBOX_RETRY_S;
+        // (v77) A webhook post without any reply may have been delivered and has no nonce, so it is not sent again.
+        if (row.tries < steps.length && (edit || !url || e.status)) {
+          pending.retry = { tries: row.tries + 1, at: Date.now() + steps[row.tries] * 1000, triedAt: edit || url ? null : triedAt };
+        }
+        // (v77) Unknown results in a row mean Discord is struggling: pause, longer each time it is still failing.
+        if (row.target !== failing) unknown++;
+        failing = row.target;
+        if (unknown >= (level ? 1 : OUTBOX_TRIP)) {
+          pause(OUTBOX_PAUSE_S[Math.min(level, OUTBOX_PAUSE_S.length - 1)] * 1000, level + 1);
+          await flush();
+          return false;
+        }
+      } else console.error("broadcast delivery rejected", e.status);
     }
   }
   await flush();
-  return false;
+  return more;
 }
 // Webhooks: a URL that lets anyone holding it post in one channel, so it is kept only in the database and never shown in full.
 // ?wait=true makes Discord return the message, whose id is needed to add a late translation.
@@ -577,20 +715,32 @@ async function hookPost(url, body, method = "POST", messageId = "", signal) {
     method, signal, headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...body, ...(method === "POST" ? { username: "ZTMY TV Tracker" } : {}) }),
   });
-  if (!r.ok) { const e = new Error(`webhook ${r.status}: ${(await r.text()).slice(0, 200)}`); e.status = r.status; throw e; }
+  if (!r.ok) {
+    const txt = await r.text(), e = new Error(`webhook ${r.status}: ${txt.slice(0, 200)}`);
+    e.status = r.status;
+    // (v77) Same rate-limit details as discord().
+    try {
+      const details = JSON.parse(txt);
+      e.code = details.code;
+      if (r.status === 429) { e.retryAfter = Number(details.retry_after); e.global = details.global === true; }
+    } catch (x) {}
+    throw e;
+  }
   return r.json();
 }
-// A translation that arrived late is added to the messages already posted in those channels.
-async function editPosts(env, msgId, text, tr, publishedAt, author, avatar) {
-  const { results } = await env.DB.prepare("SELECT p.channel_id, p.discord_msg, p.lang, w.url FROM posts p LEFT JOIN webhooks w ON p.channel_id = 'wh:' || w.id WHERE p.msg_id = ?").bind(msgId).all();
-  for (const p of results) {
-    if (p.channel_id.startsWith("wh:")) {   // posted through a webhook: edit it through the same webhook
-      if (p.url) try { await hookPost(p.url, ownerMessage(text, tr, publishedAt, author, avatar, p.lang), "PATCH", p.discord_msg); } catch (e) { console.error("webhook edit failed:", e.message); }
-      continue;
-    }
-    try { await discord(env, `/channels/${p.channel_id}/messages/${p.discord_msg}`, ownerMessage(text, tr, publishedAt, author, avatar, p.lang), "PATCH"); }
-    catch (e) { console.error("edit in", p.channel_id, "failed:", e.message); }
-  }
+// A translation that arrived late is saved and added to the messages already posted in those channels.
+// (v77) In one transaction with it, those messages become queued edits (a PATCH of each, retried by the outbox drain): the
+// translation is never saved without them, and one Cron run never sends one request per destination. queueOutbox() wakes
+// the drain in the same Cron run. A mapping is dropped only once its edit is queued. false: it was already translated.
+async function saveTranslation(env, msgId, tr) {
+  const [saved] = await env.DB.batch([
+    env.DB.prepare("UPDATE owner_messages SET tr = ? WHERE id = ? AND tr IS NULL").bind(JSON.stringify(tr), msgId),
+    env.DB.prepare(`INSERT OR IGNORE INTO outbox (msg_id, target, lang, created_at, discord_msg)
+      SELECT msg_id, channel_id, lang, ?, discord_msg FROM posts WHERE msg_id = ?`).bind(Date.now(), msgId),
+    env.DB.prepare(`DELETE FROM posts WHERE msg_id = ? AND EXISTS (SELECT 1 FROM outbox o
+      WHERE o.msg_id = posts.msg_id AND o.target = posts.channel_id AND o.discord_msg = posts.discord_msg)`).bind(msgId),
+  ]);
+  return saved.meta.changes > 0;
 }
 // /subscribe and /unsubscribe. Only members who can manage channels see them (set in register-commands.mjs); checked here too.
 // (v73) A server's first /subscribe is a request: the bot owner gets a DM with Approve / Reject buttons, and only an

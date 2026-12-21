@@ -72,7 +72,7 @@ for (const [recipients, offset, early, outbox] of [[45, 0], [1, 1500], [45, 1500
       seed.push(i % 2 ?
         db.prepare("INSERT INTO webhooks VALUES (?,?,'en','test',?)").bind(String(i), "https://test.invalid/hook/" + i, i) :
         db.prepare("INSERT INTO subscriptions (channel_id,lang,created_at) VALUES (?,'en',?)").bind(target, i));
-      seed.push(db.prepare("INSERT INTO outbox VALUES (?,?,'en',?)").bind(i < 10 ? "final" : "pending", target, Date.now()));
+      seed.push(db.prepare("INSERT INTO outbox (msg_id,target,lang,created_at) VALUES (?,?,'en',?)").bind(i < 10 ? "final" : "pending", target, Date.now()));
     }
     await db.batch(seed);
   }
