@@ -216,7 +216,7 @@ test("song airings list every play in the window, merged across versions", () =>
 for (const selection of ["song", "video"]) {
   test("live " + selection + " countdowns tick in place, freeze in preview and rebuild at a transition", () => {
     const c = fixture(43200);
-    const nodes = {q: {}, airh: {id: "airh", focus() { focused++; }}};
+    const nodes = {q: {setAttribute(k, v) { this[k] = v; }}, airh: {id: "airh", focus() { focused++; }}};
     let rows, renders = 0, focused = 0;
     let next;
     nodes.songres = {
@@ -233,7 +233,8 @@ for (const selection of ["song", "video"]) {
       tab: "songs", qms: c.time, selSong: selection === "song" ? "Track" : null,
       selVid: selection === "video" ? 2 : null, songQ: "", showOther: false, NON_SONG: /^$/,
       $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "",
-      T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String
+      T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String,
+      matchMedia: () => ({matches: true})
     });
     c.document.querySelectorAll = s => s === "#songres [data-air-at]" ? rows : [];
     c.document.activeElement = nodes.airh;

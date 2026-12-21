@@ -6,6 +6,7 @@
 
 ## v77 (unreleased)
 - Move the time settings (time zone, zone search, 12/24-hour clock and clock sync) into their own panel, opened from a new clock button at the left of the header (clock, language, settings) or from the clock on the Now Playing card. The general settings keep the player, appearance and the bot guide; the two chat links there are gone, as the chat button and the chat's own toolbar already open it.
+- Show keyboard shortcuts as hints: hovering a tab shows its number key (1–4), and the search box in Find a track shows "/" on devices with a mouse and keyboard. Screen readers announce both.
 - Clock sync is one short line: "Checking the clock…" until the first check ends, then "Clock corrected" (tap it for the measured offset) or that it failed.
 - Use the current stylesheet version on the Discord bot guide page.
 - Add a newly reached airing to a selected track's list as soon as it enters the chosen range, instead of waiting for the next track.

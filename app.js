@@ -848,7 +848,9 @@ function tickSongs() {
   if (focused) $("songres").querySelector(focused)?.focus({ preventScroll: true });
 }
 function updateSongs() {
-  $("q").placeholder = T("搜尋曲名／影片名");
+  // (v77) "/" jumps here; the hint shows only where there is a mouse and keyboard.
+  $("q").placeholder = T("搜尋曲名／影片名") + (matchMedia("(hover: hover) and (pointer: fine)").matches ? " (/)" : "");
+  $("q").setAttribute("aria-keyshortcuts", "/");
   const current = ready() ? locate(qms) : null;
   songBoardKey = songKey(current);
   const idx = songIndex(), known = new Set(D.known_songs), qn = nS(songQ);
@@ -1783,6 +1785,8 @@ function applyLang() {
   const h = document.querySelector("h1"), hr = h && h.querySelector(".hrest"), full = T("ZTMY TV 電台時刻表");
   if (h && h.firstChild) { const cut = full.startsWith("ZTMY TV ") && hr; h.firstChild.nodeValue = cut ? "ZTMY TV " : full + " "; if (hr) hr.textContent = cut ? full.slice(8) + " " : ""; }
   [["next", "接下來"], ["list", "全曲目"], ["songs", "找曲目"], ["owner", "ACAね in chat"], ["cal", "校準"], ["fix", "補資料"]].forEach(([t, k]) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (b) b.innerHTML = esc(T(k)).replace(" in chat", '<span class="nl"> in chat</span>'); });   // (v65) " in chat" can drop on phones in edit mode (6 tabs)
+  // (v77) Shortcut hints: a tooltip on the first four tabs, also announced to screen readers.
+  ["next", "list", "songs", "owner"].forEach((t, i) => { const b = document.querySelector(`nav button[data-t="${t}"]`); if (!b) return; b.title = `${b.textContent} (${i + 1})`; b.setAttribute("aria-keyshortcuts", String(i + 1)); });
   $("live").textContent = T("回到現在"); $("qgo").textContent = T("預覽節目表"); dtLabel("dt");
   $("quickLang").innerHTML = [["auto", T("自動（依時區）")], ["zh-TW", "繁體中文"], ["zh-CN", "简体中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"]].map(([v, l]) => `<option value="${v}" ${v === pref ? "selected" : ""}>${l}</option>`).join("");
   $("langShort").textContent = {"zh-TW":"繁中","zh-CN":"简中",ja:"日本語",en:"EN",ko:"한국어"}[LANG];
