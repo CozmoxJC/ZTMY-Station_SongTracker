@@ -5,6 +5,7 @@
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
 ## v77
+- Make the loop 0.024 s longer (`loop` 43355.01 → 43355.034; #64's `radio_duration` 1740.11 → 1740.134). 1,961 video starts measured on the radio from 12-06 to 12-24 fell behind the schedule by that much each loop, so the site, the bot and the API had come to run about 0.9 s early and would have been about 18 s early after a year.
 - Changing the site theme or following a system theme change keeps live chat open without reloading it or adding a browser history entry. The new theme is requested the next time you open chat.
 - Move the time settings (time zone, zone search, 12/24-hour clock and clock sync) into their own panel, opened from a new clock button at the left of the header (clock, language, settings) or from the clock on the Now Playing card. The general settings keep the player, appearance and the bot guide; the two chat links there are gone, as the chat button and the chat's own toolbar already open it.
 - Show keyboard shortcuts as hints: hovering a tab shows its number key (1–4), and the search box in Find a track shows "/" on devices with a mouse and keyboard. Screen readers announce both.
