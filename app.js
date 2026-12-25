@@ -324,7 +324,36 @@ const navPos = () => { let v = null; try { v = localStorage.getItem("ztmy_navpos
 function applyNavPos() {
   const top = navPos() === "top", n = document.querySelector("nav");
   document.body.classList.toggle("navtop", top);
-  document.documentElement.style.setProperty("--navt", top && n ? n.offsetHeight + "px" : "0px");
+  barH = top && n ? n.offsetHeight : 0;
+  document.documentElement.style.setProperty("--bar-h", barH + "px");
+  const ns = $("navpos"); if (ns) ns.value = top ? "top" : "bottom";   // turning a phone can move the bar
+  setHead();
+}
+// The header hides while scrolling down and returns after a few pixels up. --navt is what covers the top of the page:
+// the tab bar (when it is up there) and the header while it shows.
+let barH = 0, headOff = false, headY = 0, headTurn = 0;
+function setHead(off = headOff) {
+  const h = document.querySelector("header.top"); if (!h) return;
+  headOff = off;
+  const size = h.offsetHeight, css = document.documentElement.style;
+  h.classList.toggle("away", off);
+  css.setProperty("--hdr-h", size + "px");
+  css.setProperty("--hd-off", (off ? size : 0) + "px");
+  css.setProperty("--navt", barH + (off ? 0 : size) + "px");
+}
+function headScroll() {
+  const h = document.querySelector("header.top"); if (!h) return;
+  const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));   // iOS scrolls past both ends
+  const home = document.querySelector("main").offsetTop + 16 - barH;   // where it lies in the page
+  if ((y - headY) * (headY - headTurn) < 0) headTurn = headY;
+  headY = y;
+  h.classList.toggle("stuck", y > home);
+  let off = headOff;
+  if (y <= home + h.offsetHeight) off = false;
+  else if (narrowChat() && chatOpen) off = true;   // live chat on a phone needs the whole screen
+  else if (y - headTurn > 8) off = true;
+  else if (headTurn - y > 8) off = false;
+  if (off !== headOff) { setHead(off); updateShrink(); }
 }
 function resolveTheme() { const p = localStorage.getItem("ztmy_theme") || (document.documentElement.dataset.look === "player" ? "light" : document.documentElement.dataset.look === "fusion" ? "dark" : "auto"); return p === "auto" ? (mqDark && !mqDark.matches ? "light" : "dark") : p; }
 THEME = resolveTheme(); document.documentElement.dataset.theme = THEME;
@@ -529,7 +558,7 @@ function boardHtml(L, v, rest, curStart, N) {
       `<button class="bt num" data-at="${ms}" title="${esc(T("預覽這個時刻"))}" aria-label="${esc(T("預覽這個時刻") + " · " + tfmt(ms) + " · " + (t.name ? segName(t) : video.title))}">${tfmt(ms)}</button>`;
     const left = ms == null ? "" : `<span class="bl num" data-t="${ms}">${esc(boardCountdown(ms))}</span>`;
     const origin = single && t.start == null ? `<span class="mute">${esc(T("影片開始"))}</span>` : "";
-    rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song ? "" : T("（片段）")}${meta}</div></div></div>`);
+    rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song || single ? "" : T("（片段）")}${meta}</div></div></div>`);
   };
   const group = (video, tracks, start, current) => {
     if (!current) dayRow(start);
@@ -643,7 +672,7 @@ function renderStick() {
 let cardSeen = true;
 function updateMini() {
   const mb = $("minibar"), pin = $("pin"); if (!mb || !pin) return;
-  mb.hidden = $("stage").classList.contains("conversation") || !!PAUSE || cardSeen || innerWidth >= 760 || pin.classList.contains("hasp") || $("stick").hidden;
+  mb.hidden = $("stage").classList.contains("conversation") || !!PAUSE || cardSeen || (innerWidth >= 760 && innerHeight > 510) || pin.classList.contains("hasp") || $("stick").hidden;
   document.documentElement.style.setProperty("--mb-h", mb.hidden ? "0px" : mb.offsetHeight + "px");   // (v65) the "Edit data" bar sits below it on phones
 }
 const openV = new Set();
@@ -662,7 +691,7 @@ function renderList() {
   const R = EDIT ? myRecords() : [], top = [...R].sort((x, y) => (y.ms || 0) - (x.ms || 0)), cur = ready() ? locate(qms) : null;
   const vids = playlistHtml(D.videos, v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
     return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary>${StationUI.thumb(v)}<span class="video-info"><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></span></summary>
-  ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
+  ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual && EDIT ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
   <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }, true);
   $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
@@ -902,7 +931,7 @@ function updateSongs() {
   const rows = all.filter(cats[songFilter][1]);
   $("songres").innerHTML = `<details id="browse" ${browseOpen ? "open" : ""}><summary>${T("瀏覽全部曲名（{n}）", { n: all.length })}</summary>
   <div class="song-filters"><select id="category" aria-label="${esc(T("曲目"))}">${Object.entries(cats).map(([k, [lab, f]]) => `<option value="${k}" ${k === songFilter ? "selected" : ""}>${esc(lab)} (${all.filter(f).length})</option>`).join("")}</select>
-  <label class="mute"><input type="checkbox" id="so" ${showOther ? "checked" : ""}> ${T("含非曲目（MC、導覽、講座影片）")}</label></div>
+  <label class="mute"><input type="checkbox" id="so" ${showOther ? "checked" : ""}> ${T("含非曲目（MC、旁白、講座影片）")}</label></div>
   ${rows.length ? `<ul class="rows">${rows.map(songRow).join("")}</ul>` : `<p class="mute">${T("沒有符合的曲目")}</p>`}${note}</details>`;
   $("browse").ontoggle = e => { browseOpen = e.target.open; };
 }
@@ -1758,31 +1787,34 @@ function icon(name) {
 // Keep the iframe mounted. Compact after 40px and expand only at the original edge.
 // The sentinel is measured on layout changes, not on every scroll.
 let shrinkY = null, shrinkRaf = 0;
-function shrinkMeasure() { const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return; shrinkY = ps.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(pin).top) || 0); }
+function shrinkMeasure() { const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return; shrinkY = ps.getBoundingClientRect().top + scrollY - (parseFloat(document.documentElement.style.getPropertyValue("--navt")) || 0); }
 function onShrinkScroll() { if (!shrinkRaf) shrinkRaf = requestAnimationFrame(() => { shrinkRaf = 0; updateShrink(true); }); }
 function updateShrink(fromScroll) {
   const pin = $("pin"), ps = $("pinsent"); if (!pin || !ps) return;
   if (fromScroll !== true || shrinkY == null) shrinkMeasure();
   const was = pin.classList.contains("shrunk");
   const mobile = innerWidth < 760;
+  const free = !$("stage").classList.contains("conversation") && pin.classList.contains("hasp") && innerHeight > 510;
+  // Phones: only the video is pinned (style.css). The one-line card shows once the card has scrolled away under the video.
+  if (mobile) {
+    const on = free && $("compactSong").getBoundingClientRect().top <= $("wplayer").getBoundingClientRect().bottom + 1;
+    if (was !== on) pin.classList.toggle("shrunk", on);
+    $("program").style.paddingTop = "";
+    return;
+  }
   // Wide split looks put the list beside the card, so shrinking only hides information.
   const sync = $("stk-sync");
-  const can = !(sync?.open && !sync.hidden && !sync.closest("[hidden]")) && !$("stage").classList.contains("conversation") && pin.classList.contains("hasp") && innerHeight > 510 && ((splitLook() && innerWidth < 960) || mobile);
+  const can = free && !(sync?.open && !sync.hidden && !sync.closest("[hidden]")) && splitLook() && innerWidth < 960;
   const on = can && shrinkY != null && scrollY > shrinkY + (was ? 0 : 40);
   if (was === on && fromScroll === true) return;
-  const atBottom = mobile && on && !was && scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
-  const before = pin.offsetHeight;
-  if (on && !was) pin.dataset.h0 = before;
+  const y = scrollY;
+  if (on && !was) pin.dataset.h0 = pin.offsetHeight;
   pin.classList.toggle("shrunk", on);
   if (!on) delete pin.dataset.h0;
   const lost = on ? Math.max(0, Number(pin.dataset.h0) - pin.offsetHeight) : 0;
-  // On phones, leave only the space already scrolled past at the threshold.
-  // Correct a long jump (e.g. focusing search) without pushing the list down.
-  const spacer = mobile ? Math.min(40, lost) : lost;
-  $("program").style.paddingTop = on && innerWidth < 960 ? spacer + "px" : "";
-  if (mobile && on && !was && lost > spacer) {
-    window.scrollTo(0, atBottom ? document.documentElement.scrollHeight : Math.max(shrinkY + 40, scrollY - lost + spacer));
-  }
+  $("program").style.paddingTop = on ? lost + "px" : "";
+  // Near the end of the page the smaller card shortens it for a moment and the browser moves up: go back.
+  if (on && !was && scrollY < y) window.scrollTo(0, y);
 }
 function renderWatch() {
   const w = $("watch"), pin = $("pin"); if (!w || !pin) return;
@@ -1914,6 +1946,12 @@ async function main() {
   const srn = document.createElement("div"); srn.id = "srnow"; srn.className = "sr-only"; srn.setAttribute("aria-live", "polite"); document.body.appendChild(srn);
   const ps = document.createElement("div"); ps.id = "pinsent"; pin.before(ps); addEventListener("scroll", onShrinkScroll, { passive: true }); addEventListener("resize", () => updateShrink());
   if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
+  // The card's own height: on short windows the video beside the list leaves this much room
+  if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--card-h", st.offsetHeight + "px")).observe(st);
+  addEventListener("scroll", headScroll, { passive: true }); addEventListener("resize", headScroll);
+  const top = document.querySelector("header.top");
+  top.addEventListener("focusin", () => { setHead(false); });
+  if (window.ResizeObserver) new ResizeObserver(() => setHead()).observe(top);
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   window.matchMedia("(min-width:960px)").addEventListener("change", () => {
     if (narrowChat() && chatOpen && tab !== "owner") return chatNav("owner");
@@ -1985,7 +2023,7 @@ async function main() {
   tp.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const mb = document.createElement("div"); mb.id = "minibar"; mb.hidden = true; mb.setAttribute("role", "button"); document.body.appendChild(mb);
   mb.onclick = () => $("pin").scrollIntoView({ behavior: "smooth", block: "start" });
-  if (window.IntersectionObserver) new IntersectionObserver(es => { cardSeen = es[0].isIntersecting; updateMini(); }).observe(st);
+  if (window.IntersectionObserver) new IntersectionObserver(es => { const e = es.at(-1); cardSeen = e.isIntersecting || e.boundingClientRect.top > 0; updateMini(); }).observe(st);
   addEventListener("resize", updateMini);
   // and "to the bottom" (above it), shown while more than a screen is left below
   const bt = document.createElement("button"); bt.id = "tobottom"; bt.hidden = true; bt.textContent = "↓"; jumps.appendChild(bt);
@@ -2165,9 +2203,14 @@ async function main() {
   tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);
 }
-main().catch(e => {   // (v65) visitors get a plain message and a retry; the local-server hint is only for the maintainer's own copy
+main().catch(async e => {   // (v65) visitors get a plain message and a retry; the local-server hint is only for the maintainer's own copy
   const dev = location.protocol === "file:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+  console.error(e);
+  // The page may have stopped before its language was loaded; the empty card and player are of no use without a schedule.
+  await loadLang(wantLang());
+  try { applyLang(); } catch (x) { LANG = wantLang(); }
+  if (!RAW) document.querySelectorAll("#stage,#watch,#navRail,main>nav,.tools").forEach(x => { x.style.display = "none"; });
   $("banner").innerHTML = `<div class="banner">${dev ? T("讀取 data.json 失敗：{m}。請用本機伺服器開啟（python3 -m http.server），不要直接雙擊 index.html。", { m: esc(e.message) })
-    : `${T("時刻表暫時讀不到，請稍後再試。")} <button data-a="reload">${T("重新載入")}</button> <span class="mute">（${esc(e.message)}）</span>`}</div>`;
+    : `${T("時刻表暫時讀不到，請稍後再試。")} <button data-a="reload">${T("重新載入")}</button>`}</div>`;
   const b = $("banner").querySelector('[data-a="reload"]'); if (b) b.onclick = () => location.reload();
 });

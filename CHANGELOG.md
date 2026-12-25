@@ -5,6 +5,18 @@
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
 ## v77
+- The header (title, time settings, language, settings) hides while scrolling down and comes back as soon as the page is scrolled up a little. It returned only at the very top, thousands of pixels away in All tracks.
+- Phones with the player pinned: only the video stays on the screen and the card scrolls away under it, with the one-line version taking over at its end. The whole card used to collapse at once and made the list jump by about 250 px.
+- Short windows: the video gets smaller first, so the card beside the list no longer scrolls inside itself or comes back with its top cut off.
+- Phones on their side: the player, the card and the playlist names are no longer pinned, which had left almost no room for the chat posts and the list.
+- Windows 760 to 1199 px wide: the to-top, to-bottom and translation buttons sit at the end of the tab bar, as on phones, instead of over the page's own buttons.
+- When the schedule cannot be loaded, the message follows the page language, leaves out the browser's technical text, and the empty card, player and tabs are hidden.
+- 「ナビゲーター」 parts are now called narration in every language, like 「ナレーション」 (site and Discord bot). They were "Navigator" (導覽) beside "Narration" (旁白) in the same video.
+- All tracks no longer marks some lengths "(manual)"; that note is for edit mode. A radio video with a single part no longer says "(segment)" in Up next. English and Korean have a space before such notes.
+- The number of the playing track is readable again in All tracks, and the classic style's green and grey texts are stronger on its tinted rows.
+- Keyboard: an item reached with Tab is no longer left behind the pinned parts at the top or the tab bar.
+- Phones: song results keep the title beside the picture, "Playing then" under a chat post shows in full, and the viewer count no longer touches the edge.
+- The tab bar position in Settings shows the right value after turning a phone.
 - The card's title is smaller for parts that are not songs (talk, interludes, openings), so song names stand out. Both had the same size.
 - Names of parts (talk, interludes, cooking) follow the page language everywhere: "Next song" on the card and in the ring, the playing line in All tracks, and what screen readers say. Those showed the Japanese name. The screen reader line for the current track also changes right after switching the language, and the last untranslated texts of edit mode are translated.
 - With live chat open, the line below the player also names the video (number and title) under the track. It showed only the track, so an intro or a talk part did not say which video was playing.

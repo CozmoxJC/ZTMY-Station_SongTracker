@@ -68,7 +68,7 @@ li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px s
 .otime{font-size:.8rem;padding-top:5px;min-width:3.4em}
 .oja{font-size:1.02rem;white-space:pre-wrap}
 .otr summary{color:var(--mute);font-size:.8rem;cursor:pointer;margin-top:2px}.otr p{margin:2px 0 0;font-size:.88rem;color:var(--mute);white-space:pre-wrap}.otr .tag{font-size:.72rem;margin-left:4px}
-.oplay{font-size:.78rem;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oplay{font-size:.78rem;margin-top:3px;overflow-wrap:anywhere}
 
 /* v50 layout: header tools, settings / time panels, one "Watch" button, tip bar, card help and fine-tune, bottom tabs on phones */
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:.2rem 0 .6rem}.top h1{margin:0}
@@ -92,7 +92,7 @@ li.sep{list-style:none;margin:14px 0 6px -20px;padding:6px 10px;border-top:2px s
 .finerow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:6px}
 #stk-sync summary{font-size:.85rem;color:var(--acc);cursor:pointer}#stk-sync[open]{flex-basis:100%}#stk-sync[open] summary{margin-bottom:4px}#stk-sync .syncrow{margin:6px 0}#stk-sync .fine button{padding:2px 8px;margin:0 3px 0 0}#stk-sync #stk-hint{margin-top:0}
 #next .tn{color:var(--mute)}
-section{scroll-margin-top:calc(var(--navt,0px) + var(--stick-h,0px) + 8px)}
+section{scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + var(--stick-h,0px) + 8px)}
 /* the tabs stay at the bottom of the screen on every width, so they are always one tap away while scrolling */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:6px max(8px,calc((100vw - 860px) / 2 + 16px)) calc(6px + env(safe-area-inset-bottom));gap:6px;flex-wrap:nowrap;overflow-x:auto;background:var(--bg);border-top:1px solid var(--line)}
 body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
@@ -101,8 +101,9 @@ body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
   nav button{flex:1 0 auto;padding:6px 8px;font-size:.88rem}
   body{padding-bottom:64px}#totop{bottom:76px}#toast{bottom:76px}
 }
-/* tabs at the top instead (⚙ setting): --navt is the tab bar's height, set by app.js */
-body.navtop{padding-bottom:0;padding-top:var(--navt,52px)}
+/* tabs at the top instead (⚙ setting). app.js sets --bar-h (the tab bar's height when it is at the top), --navt (that plus the
+   header while the header shows: everything pinned sits below it) and --hd-off (the header's height while it is hidden) */
+body.navtop{padding-bottom:0;padding-top:var(--bar-h,52px)}
 body.navtop nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
 body.navtop #totop{bottom:16px}body.navtop #tobottom{bottom:68px}body.navtop #toast{bottom:16px}
 footer details summary{color:var(--acc);margin:4px 0}footer details[open] summary{margin-bottom:6px}
@@ -118,7 +119,7 @@ footer details summary{color:var(--acc);margin:4px 0}footer details[open] summar
   .tools{flex-wrap:nowrap}.tools .lbl{display:none}.tools button,.tools a.tbtn{padding:4px 9px;font-size:1rem}
   .tipbar{padding:6px 10px;font-size:.8rem}
   #pin:not(.hasp){position:static}   /* the card is not pinned on phones; #minibar takes over once it scrolls away */
-  section:not(#fix),#songres{scroll-margin-top:calc(var(--navt,0px) + 72px)}   /* clear of the one-line bar at the top */
+  section:not(#fix),#songres{scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + 72px)}   /* clear of the one-line bar at the top */
   #tobottom{bottom:128px}
 }
 
@@ -132,8 +133,9 @@ button.row.unlisted{border-style:dashed;color:var(--mute)}
 .song-filters{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:6px 0 12px;font-size:.85rem}
 .song-filters select{max-width:100%;min-height:40px}
 .song-filters label{display:flex;align-items:center;min-height:36px}
-#songres li:has(>.station-thumb){display:flow-root;overflow-wrap:anywhere}
-#songres li>.station-thumb{float:left;margin:3px 10px 3px 0}
+#songres li:has(>.station-thumb){display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;overflow-wrap:anywhere}
+#songres li:has(>.station-thumb)>*{grid-column:2}
+#songres li>.station-thumb{grid-area:1/1/span 5;align-self:start;margin:3px 0}
 #list details[data-vid]>summary,.board summary.bg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;min-height:44px}
 #list details[data-vid]>summary::-webkit-details-marker,.board summary.bg::-webkit-details-marker{display:none}
 #list details[data-vid]>summary:after,.board summary.bg:after{content:"";width:7px;height:7px;border:solid var(--acc);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px}
@@ -150,7 +152,7 @@ button.row.unlisted{border-style:dashed;color:var(--mute)}
 #chk .chk-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 #chk ol{margin:6px 0 0;padding-left:20px}
 #chk li{margin:4px 0}
-#ver{cursor:default;user-select:none;opacity:.6}
+#ver{cursor:default;user-select:none}
 body.navtop #chk{bottom:12px}
 .qbar{height:4px;background:var(--line);border-radius:2px;margin:3px 0}.qbar i{display:block;height:100%;background:var(--acc);border-radius:2px}
 #chk .chk-file{margin-top:6px;font-size:.9em}
@@ -316,7 +318,7 @@ body.navtop #trfab{bottom:120px}
 /* v72 (design review 12-10): F1 on computers a picked song's times land below the pinned card, not under it; F2 long video
    titles no longer widen the edit-mode selects (and the page) past the screen; F13 the floating "show all translations"
    button no longer covers the footer links */
-@media(min-width:760px){#songres{scroll-margin-top:calc(var(--navt,0px) + var(--stick-h,0px) + 8px)}}
+@media(min-width:760px){#songres{scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + var(--stick-h,0px) + 8px)}}
 #cal select,#fix select{max-width:100%;min-width:0}
 body:has(#owner:not([hidden])) footer{padding-bottom:64px}
 /* v72 (design review F15): in the "obs" style warnings (unknown tracks, a looked-up time, banners, the paused schedule)
@@ -374,7 +376,7 @@ body:has(#owner:not([hidden])) footer{padding-bottom:64px}
 .playlist>.playlist-title,.playlist-heading .playlist-title{padding:8px 10px;background-color:color-mix(in srgb,var(--tint) 12%,var(--panel))}
 .playlist-title span{margin-right:8px}
 .playlist>:last-child{border-bottom:0}
-.playlist :is(summary,button[data-at]){scroll-margin-top:calc(var(--playlist-top) + 52px)}
+.playlist :is(summary,button[data-at]){scroll-margin-top:calc(var(--playlist-top) + var(--hd-off,0px) + 52px)}
 .board .playlist .br:before{display:none}
 .board .playlist{margin-left:-16px}
 .board .playlist .br{padding-block:8px 12px}
@@ -454,13 +456,13 @@ li.sep,.loopnote{margin-left:0}
   :root:is([data-look=player],[data-look=fusion]) #stage{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:start;gap:28px}
   :root:is([data-look=player],[data-look=fusion]) #pinsent{position:absolute;width:1px;height:0}
   :root:is([data-look=player],[data-look=fusion]) #program{display:block;min-width:0;--stick-h:0px}
-  :root:is([data-look=player],[data-look=fusion]) #pin{top:calc(var(--navt,0px) + 8px);max-height:calc(100dvh - var(--navt,0px) - 86px);overflow:auto;scrollbar-width:thin}
-  :root:is([data-look=player],[data-look=fusion]) .top{margin-bottom:18px}
+  :root:is([data-look=player],[data-look=fusion]) #pin{top:calc(var(--navt,0px) + 8px);max-height:calc(100dvh - var(--navt,0px) - var(--hd-off,0px) - 64px);overflow:auto;scrollbar-width:thin}
+  :root:is([data-look=player],[data-look=fusion]) .top{margin-bottom:12px}
 }
 @media(max-width:959px){
   :root:is([data-look=player],[data-look=fusion]) #program{display:block}
   :root:is([data-look=player],[data-look=fusion]) #pin:not(.hasp){position:static}
-  :root:is([data-look=player],[data-look=fusion]) #pin.hasp~#program section{scroll-margin-top:calc(var(--navt,0px) + 232px)}
+  :root:is([data-look=player],[data-look=fusion]) #pin.hasp~#program section{scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + 232px)}
 }
 @media(max-height:510px){
   #stage #pin.hasp{position:static}
@@ -478,8 +480,8 @@ li.sep,.loopnote{margin-left:0}
   /* Use the full content width for expanded video in all four looks. */
   :root:is([data-look=classic],[data-look=obs]) #pin.hasp{display:flex;flex-direction:column}
   :root:is([data-look=classic],[data-look=obs]) #pin.hasp #wplayer{order:-1;width:100%;flex:none}
-  :root:is([data-look=player],[data-look=fusion]) #pin.hasp:not(.shrunk){padding:0 0 9px;border:0}
-  :root:is([data-look=player],[data-look=fusion]) #pin.hasp:not(.shrunk) #stick{padding-inline:15px}
+  :root:is([data-look=player],[data-look=fusion]) #pin.hasp{padding:0 0 9px;border:0}
+  :root:is([data-look=player],[data-look=fusion]) #pin.hasp #stick{padding-inline:15px}
   :root:is([data-look=player],[data-look=fusion]) .top h1{font-size:1.08rem}
   :root:is([data-look=player],[data-look=fusion]) .top h1:before{display:none}
 }
@@ -488,27 +490,13 @@ li.sep,.loopnote{margin-left:0}
 #navRail,#jumps{display:contents}
 body:has(#owner[hidden]) #trfab{display:none}
 @media(max-width:759px){
-  :root #stage #pin.hasp.shrunk{
-    display:flex;flex-direction:column;align-items:stretch;
-    padding:0;margin:0;gap:0;background:var(--panel);border:0;border-radius:0 0 14px 14px;
-    box-shadow:0 6px 12px #0002;
-  }
-  :root #stage #pin.hasp.shrunk #wplayer{
-    order:-1;flex:none;width:100%;height:clamp(200px,calc(56.25vw - 18px),240px);
-    margin:0;aspect-ratio:auto;border-radius:0;
-  }
-  :root #stage #pin.hasp.shrunk :is(#stick,#pinv){display:none}
-  :root #stage #pin.hasp.shrunk #compactSong:not([hidden]){
-    display:flex;align-items:center;gap:12px;min-width:0;min-height:44px;
-    border:0;border-radius:0 0 14px 14px;padding:5px 12px;text-align:left;background:var(--panel);
-  }
   #compactSong strong{flex:1;min-width:0}
   #compactSong .num,#compactSong small{margin:0;flex:none;white-space:nowrap}
   #stage #program{display:block}
-  #stage:has(#pin.hasp){--compact-h:calc(clamp(200px,56.25vw - 18px,240px) + 44px)}
+  #stage:has(#pin.hasp){--pl-h:max(200px,min(56.25vw - 18px,38svh));--compact-h:calc(var(--pl-h) + 44px)}
   #stage #pin.hasp~#program{min-height:calc(100lvh - var(--compact-h))}
   #stage #pin.hasp~#program :is(section,#songres,#schedule-tools){
-    scroll-margin-top:calc(var(--navt,0px) + var(--compact-h) + 12px)
+    scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + var(--compact-h) + 12px)
   }
   #stage #pin.hasp~#program .fixbar{top:calc(var(--navt,0px) + var(--compact-h))}
   #navRail{
@@ -550,7 +538,7 @@ body:has(#owner[hidden]) #trfab{display:none}
   min-width:44px;min-height:44px;margin:0;border-radius:12px
 }
 /* The chat stays inside the same player column at every breakpoint. */
-#pinsent,#wplayer{scroll-margin-top:var(--navt,0px)}
+#pinsent,#wplayer,#pin{scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px))}
 #chatTools:not([hidden]){display:flex;align-items:center;gap:4px;order:3;border-top:1px solid var(--line);padding:4px 0}
 #chatTools :is(button,a){display:inline-flex;align-items:center;justify-content:center;min-width:38px;min-height:40px;border:0;background:none;padding:4px 7px;color:var(--mute);font-size:.88rem;line-height:1.2}
 #chatTools :is([aria-pressed=true],button:hover,a:hover){background:var(--hl);color:var(--acc)}
@@ -576,7 +564,7 @@ body:has(#owner[hidden]) #trfab{display:none}
   :root #stage.chatLive{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:start;gap:28px}
   #stage.chatLive #pinsent{position:absolute;width:1px;height:0}
   :root #stage.chatLive #program{display:block;--stick-h:0px;--playlist-top:var(--navt,0px);min-width:0}
-  :root #stage.chatLive #pin{position:sticky;top:var(--navt,0px);padding:10px;height:calc(100dvh - 72px);overflow:auto}
+  :root #stage.chatLive #pin{position:sticky;top:var(--navt,0px);padding:10px;height:calc(100dvh - 72px - var(--hdr-h,0px));overflow:auto}
   #chatTools #chatArchive{display:none}
   #chatTools #chatLive{background:none;pointer-events:none;font-weight:700}
 }
@@ -667,7 +655,7 @@ html:has(:is(#settings,#timeset)[open]){overflow:hidden}
 }
 @media(max-width:959px){
   :root #stage:not(.conversation) #pin:has(#stick:not(.min) #stk-sync[open]:not([hidden])){position:static;max-height:none;overflow:visible}
-  #stk-sync{scroll-margin-block:calc(var(--navt,0px) + 8px) 76px}
+  #stk-sync{scroll-margin-block:calc(var(--navt,0px) + var(--hd-off,0px) + 8px) 76px}
 }
 @media(max-width:374px){
   #looks{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -678,3 +666,82 @@ html:has(:is(#settings,#timeset)[open]){overflow:hidden}
   @keyframes sheet-in{from{transform:translateX(100%)}}
   @media(max-width:759px){@keyframes sheet-in{from{transform:translateY(100%)}}}
 }
+
+/* The header goes away while scrolling down and is back as soon as the page is scrolled up. It is sticky, so its own place
+   in the page never changes and nothing below moves; the background reaches both edges of the window without widening the page. */
+header.top{position:sticky;top:var(--bar-h,0px);z-index:26;margin-top:calc(.2rem - 6px);padding-block:6px}
+:root:is([data-look=classic],[data-look=obs]) header.top{margin-bottom:calc(.6rem - 6px)}
+header.top.stuck{border-image:linear-gradient(var(--bg) calc(100% - 1px),var(--line) 0) fill 0/0/0 100vmax}
+header.top.away{transform:translateY(calc(-100% - var(--bar-h,0px) - 2px))}
+@media(max-width:759px){:root header.top{margin:-6px 0 calc(.5rem - 6px)}}
+@media(max-width:959px){#stage.chatLive :is(#pinsent,#wplayer),#stage.chatLive #pin{scroll-margin-top:var(--bar-h,0px)}}
+@media(prefers-reduced-motion:no-preference){
+  header.top{transition:transform .18s ease-out}
+  #minibar,#pin,#pin>:is(#wplayer,#compactSong),.playlist>.playlist-title,.playlist-heading,.fixbar{transition:top .18s ease-out}
+}
+/* Phones with the player pinned: only the video stays; the card scrolls away under it like the rest of the page. Its one-line
+   version waits at the card's end and takes over when the card is gone, so the list never jumps. */
+@media(max-width:759px) and (min-height:511px){
+  #stage:not(.conversation):has(>#pin.hasp){display:flex;flex-direction:column}
+  :root #stage:not(.conversation)>#pin.hasp{display:contents}
+  #stage:not(.conversation):has(>#pin.hasp)>#program{order:2;min-width:0}
+  #stage:not(.conversation):has(>#pin.hasp)>#program{--playlist-top:calc(var(--navt,0px) + var(--compact-h))}
+  :root #stage:not(.conversation) #pin.hasp #wplayer{
+    order:-1;position:sticky;top:var(--navt,0px);z-index:7;flex:none;width:100%;height:var(--pl-h);margin:0;aspect-ratio:auto;
+  }
+  :root #stage:not(.conversation) #pin.hasp.shrunk #wplayer{border-radius:0}
+  :root #stage:not(.conversation) #pin.hasp #stick{margin:8px 0}
+  :root:is([data-look=player],[data-look=fusion]) #stage:not(.conversation) #pin.hasp #stick{margin:0 0 8px;padding:10px 15px 12px;background:var(--panel);border-radius:0 0 20px 20px}
+  :root #stage:not(.conversation) #pin.hasp #pinv{width:100%;margin:0 0 10px}
+  :root #stage:not(.conversation) #pin.hasp #compactSong:not([hidden]){
+    order:1;position:sticky;top:calc(var(--navt,0px) + var(--pl-h));z-index:6;visibility:hidden;
+    display:flex;align-items:center;gap:12px;flex:none;min-width:0;height:44px;margin:-44px 0 0;padding:5px 12px;
+    border:0;border-radius:0 0 14px 14px;text-align:left;background:var(--panel);box-shadow:0 6px 12px #0002;
+  }
+  :root #stage:not(.conversation) #pin.hasp.shrunk #compactSong:not([hidden]){visibility:visible}
+}
+/* Short windows: the video gives up height first, so the card beside the list needs no scrolling of its own. */
+@media(min-width:960px){
+  :root:is([data-look=player],[data-look=fusion]) #stage:not(.conversation) #pin :is(#wplayer,#artwork){
+    max-height:max(200px,calc(100dvh - var(--navt,0px) - var(--hd-off,0px) - var(--card-h,240px) - var(--cap-h,0px) - 130px))
+  }
+  /* When even the smallest video leaves too little room: a smaller title, and no box of its own to scroll. The last line can go
+     under the tab bar for as long as the header shows. */
+  @media(max-height:700px){
+    :root:is([data-look=player],[data-look=fusion]) #stage:not(.conversation) #pin{padding:9px}
+    :root:is([data-look=player],[data-look=fusion]) #stage:not(.conversation) #pin.hasp:not(:has(#stk-sync[open],#mcCap:not([hidden]))){max-height:none;overflow:visible}
+    :root:is([data-look=player],[data-look=fusion]) #stage:not(.conversation) #pin.hasp #stk-card .trk{font-size:1.45rem}
+  }
+  #stage.chatLive #pin :is(#wplayer,#artwork){max-height:max(200px,calc(100dvh - var(--hdr-h,0px) - var(--cap-h,0px) - 420px))}
+  @media(max-height:700px){#stage.chatLive #wchat{flex-basis:160px;min-height:160px}}
+}
+/* A phone on its side: nothing but the header, the tabs and the one-line bar stays on the screen. */
+@media(max-height:510px){
+  #stage.conversation:not(.chatLive) #pin{position:static}
+  #program{--stick-h:0px}
+  #artwork{max-height:70dvh}
+  .playlist>.playlist-title,.playlist-heading{position:static}
+  @media(min-width:760px){
+    :root:is([data-look=classic],[data-look=obs]) #pin{position:static}
+    :root:is([data-look=classic],[data-look=obs]) #program{--playlist-top:calc(var(--navt,0px) + var(--mb-h,0px))}
+  }
+}
+/* Medium widths have no free margin beside the page: ↑ ↓ 🌐 go to the end of the tab bar, as on phones. */
+@media(min-width:760px) and (max-width:1199px){
+  #jumps{position:fixed;right:8px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:31;display:flex;gap:2px}
+  body.navtop #jumps{bottom:auto;top:calc(1px + env(safe-area-inset-top))}
+  :root body #jumps button{position:static;width:42px;height:44px;border:0;border-radius:10px;box-shadow:none;background:transparent;color:var(--acc);font-size:1.2rem}
+  :root body #jumps #trfab.on{background:var(--hl)}
+  :root body nav{padding-right:146px}
+}
+/* Keyboard: an item reached with Tab is never left behind the pinned parts at the top or the tab bar at the bottom. */
+#program :is(button,a,summary,input,select){scroll-margin-block:min(calc(var(--playlist-top) + var(--hd-off,0px) + 48px),45vh) 76px}
+#stick :is(button,a,summary){scroll-margin-bottom:62px}
+@media(max-width:759px) and (min-height:511px){#stage:has(>#pin.hasp) #stick :is(button,a,summary){scroll-margin-top:calc(var(--navt,0px) + var(--hd-off,0px) + var(--pl-h) + 8px)}}
+footer :is(button,a,summary),#watch :is(button,a){scroll-margin-block:calc(var(--navt,0px) + var(--hd-off,0px) + 48px) 76px}
+/* Readable text: the classic style's accent and grey were too weak on its tinted rows. */
+:root[data-look=classic]{--mute:#aeb6d3}
+:root[data-look=classic][data-theme=light]{--acc:#07604d;--mute:#4d5577}
+#list ol li.playing::marker{color:var(--acc);font-weight:700}
+#pinv{padding-right:8px}
+:root[data-look=obs] #abox .srow select{font-size:.92rem;padding-inline:6px}

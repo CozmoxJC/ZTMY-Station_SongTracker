@@ -94,8 +94,8 @@ test("Card clock follows the selected instant, hour cycle and fractional zone of
   assert.equal(show("America/St_Johns",false,6).label,"GMT−2:30");
 });
 
-test("split looks shrink the card only while the list sits below it", () => {
-  const run = (width, look = "player", syncOpen = false) => {
+test("split looks shrink the card only while the list sits below it; phones once the card has scrolled away", () => {
+  const run = (width, look = "player", syncOpen = false, stripTop = 200) => {
     const classes = new Set(["hasp"]);
     const pin = {
       classList: {contains: c => classes.has(c), toggle: (c, on) => on ? classes.add(c) : classes.delete(c)},
@@ -103,12 +103,14 @@ test("split looks shrink the card only while the list sits below it", () => {
     };
     const els = {
       pin, pinsent: {getBoundingClientRect: () => ({top: -200})},
+      compactSong: {getBoundingClientRect: () => ({top: stripTop})},
+      wplayer: {getBoundingClientRect: () => ({bottom: 200})},
       "stk-sync": {open:syncOpen, closest:()=>null},
       stage: {classList: {contains: () => false}}, program: {style: {}}
     };
     const c = {
       $: id => els[id], innerWidth: width, innerHeight: 900, scrollY: 800,
-      document: {documentElement: {dataset: {look}, scrollHeight: 5000}},
+      document: {documentElement: {dataset: {look}, scrollHeight: 5000, style: {getPropertyValue: () => "0px"}}},
       getComputedStyle: () => ({top: "0"}), requestAnimationFrame() {}, window: {scrollTo() {}}
     };
     vm.runInNewContext(source.slice(source.indexOf("const splitLook"), source.indexOf("\n", source.indexOf("const splitLook"))) + "\n" +
@@ -118,11 +120,14 @@ test("split looks shrink the card only while the list sits below it", () => {
   };
   assert.equal(run(1280), false);
   for (const look of ["classic","obs","fusion","player"]) {
-    assert.equal(run(375,look,true), false);
+    assert.equal(run(375,look,true,480), false);
+    assert.equal(run(375,look,false,480), false);
+    assert.equal(run(375,look,true), true);
     assert.equal(run(375,look,false), true);
   }
   assert.equal(run(960, "fusion"), false);
   assert.equal(run(959), true);
+  assert.equal(run(959,"player",true), false);
   assert.equal(run(900, "fusion"), true);
   assert.equal(run(375, "classic"), true);
   assert.equal(run(1280, "classic"), false);
