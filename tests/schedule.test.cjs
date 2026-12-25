@@ -243,7 +243,7 @@ for (const selection of ["song", "video"]) {
     Object.assign(c, {
       tab: "songs", qms: c.time, selSong: selection === "song" ? "Track" : null,
       selVid: selection === "video" ? 2 : null, songQ: "", showOther: false, NON_SONG: /^$/,
-      $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "",
+      $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "", showInfo: () => "",
       T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String,
       matchMedia: () => ({matches: true})
     });
@@ -285,3 +285,14 @@ for (const selection of ["song", "video"]) {
     assert.equal(focused, 2);
   });
 }
+
+test("every show introduction is translated, with readable dates", () => {
+  for (const [LANG, LOCALE, range] of [["zh-Hant", "zh-TW", "2023年1月14日～1月15日"], ["zh-CN", "zh-CN", "2023年1月14日～1月15日"], ["en", "en-US", /^January 14\s*–\s*15, 2023$/], ["ja", "ja-JP", "2023年1月14日～1月15日"], ["ko", "ko-KR", /2023년 1월 14일.*15일/]]) {
+    const words = LANG === "zh-Hant" ? null : require(`../i18n/${LANG}.json`), c = { LOCALE, esc: String, T: k => { if (words) assert.ok(words[k], `${LANG}: ${k}`); return words ? words[k] : k; } };
+    vm.runInNewContext(section("const SHOWS = [", "const ytLink") + ";Object.assign(globalThis, { SHOWS, showDate, showInfo })", c);
+    const own = c.SHOWS.flatMap(s => s[0]); assert.equal(new Set(own).size, own.length);
+    for (const k of own) assert.match(c.showInfo({ key: k }), /show-info/);
+    assert.equal(c.showInfo({ key: 1 }), "");
+    const d = c.showDate(["2023-01-14", "2023-01-15"]); typeof range === "string" ? assert.equal(d, range) : assert.match(d, range);
+  }
+});

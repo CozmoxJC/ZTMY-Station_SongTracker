@@ -332,18 +332,47 @@ function applyNavPos() {
 // The header hides while scrolling down and returns after a few pixels up. --navt is what covers the top of the page:
 // the tab bar (when it is up there) and the header while it shows.
 let barH = 0, headOff = false, headY = 0, headTurn = 0;
+// Wide windows with the list beside the card: the header, the button row, the card and the tabs all stay where they are and only the
+// right side scrolls. "rows": header and buttons one above the other; "row": side by side, for low windows; "": the header hides as
+// everywhere else (too narrow, too low for the card, or a player that is not pinned and so sits in the button row).
+function fixedMode(h) {
+  const w = $("watch"), p = $("wplayer");
+  if (!w || !splitLook() || innerWidth < 960 || (p && p.parentNode === w && !p.hidden)) return "";
+  if (innerHeight >= (innerWidth < 1100 ? 820 : 760)) return "rows";
+  const wide = q => [...document.querySelectorAll(q)].reduce((s, x) => s + x.offsetWidth + 8, 0);
+  return innerHeight >= (innerWidth < 1100 ? 740 : 640) && wide("header.top h1, header.top .tools, #watch .wbar>*") + 40 <= h.offsetWidth ? "row" : "";
+}
+function fixSides(h) {   // returns what covers the top of the page while fixed, or 0
+  const root = document.documentElement, main = document.querySelector("main"), w = $("watch"), foot = $("foot"), mode = fixedMode(h);
+  if (mode !== (root.dataset.fixed || "")) {
+    if (mode) root.dataset.fixed = mode; else delete root.dataset.fixed;
+    // The notes at the foot end the right side; below both columns they would push the card up.
+    if (mode) $("program").append(foot); else main.after(foot);
+    // Side by side with the header, the buttons come before the notices
+    const b = $("banner"); if (w && b) mode === "row" ? b.before(w) : b.after(w);
+  }
+  if (!mode) return 0;
+  const y = main.offsetTop + parseFloat(getComputedStyle(main).paddingTop) + parseFloat(getComputedStyle(h).marginTop);
+  const wy = mode === "row" ? y : y + h.offsetHeight + parseFloat(getComputedStyle(h).marginBottom);
+  root.style.setProperty("--fx-h", y + "px"); root.style.setProperty("--fx-w", wy + "px");
+  root.style.setProperty("--fx-l", h.querySelector("h1").offsetWidth + 16 + "px"); root.style.setProperty("--fx-r", h.querySelector(".tools").offsetWidth + 16 + "px");
+  return wy + (mode === "row" ? h.offsetHeight + 4 : w.offsetHeight + 2);
+}
 function setHead(off = headOff) {
   const h = document.querySelector("header.top"); if (!h) return;
+  const fixed = fixSides(h);
+  if (fixed) off = false;
   headOff = off;
   const size = h.offsetHeight, css = document.documentElement.style;
   h.classList.toggle("away", off);
   css.setProperty("--hdr-h", size + "px");
   css.setProperty("--hd-off", (off ? size : 0) + "px");
-  css.setProperty("--navt", barH + (off ? 0 : size) + "px");
+  css.setProperty("--navt", (fixed || barH + (off ? 0 : size)) + "px");
 }
 function headScroll() {
   const h = document.querySelector("header.top"); if (!h) return;
   const y = Math.max(0, Math.min(scrollY, document.documentElement.scrollHeight - innerHeight));   // iOS scrolls past both ends
+  if (document.documentElement.dataset.fixed) { h.classList.toggle("stuck", y > 1); headY = headTurn = y; return; }
   const home = document.querySelector("main").offsetTop + 16 - barH;   // where it lies in the page
   if ((y - headY) * (headY - headTurn) < 0) headTurn = headY;
   headY = y;
@@ -427,6 +456,34 @@ const onlyMark = v => v.live_new ? "【" + T("新") + "】" : isOnly(v) ? "【" 
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
 const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
+// Where a video comes from: a concert, a broadcast or a release. By the video's permanent number (key), so renumbering does not matter.
+// Facts checked 2026-12-25 against the official site and news reports; the texts are our own.
+const SHOWS = [
+  [[2], "EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」", ["2025-09-02"], "在大阪・關西萬博會場的 EXPO Arena「Matsuri」舉行，是樂團自己製作的免費演出，也是 2025 年體育館巡迴的完結篇。"],
+  [[3, 23], "ZUTOMAYO INTENSE II「坐・ZOMBIE CRAB LABO」", ["2026-02-28", "2026-06-18"], "日本與亞洲巡迴，從日本武道館開始，在神戶結束，途中也到了首爾、新加坡、曼谷、台北和香港。"],
+  [[5, 7, 22, 33, 51], "ROAD GAME『テクノプア』～叢雲のつるぎ～", ["2023-01-14", "2023-01-15"], "在東京國立代代木競技場第一體育館的兩天演出。Mori Calliope 以來賓身分登場，一起唱『綺羅キラー』。"],
+  [[8, 10, 47, 61, 62, 64], "YAKI YAKI YANKEE TOUR 続「名巧は愚なるが如し」", ["2025-03-29", "2025-05-18"], "以 1970 年萬博為主題的體育館巡迴，6 個場館共 12 場。影片標題裡的「永遠深夜万博」也是指這個巡迴。"],
+  [[11, 31], "CLEANING LABO「温れ落ち度」", ["2021-05-15", "2021-05-16"], "在千葉幕張展覽館活動廳，兩天共四場。最後一場收錄成他們的第一張演唱會 Blu-ray。"],
+  [[13, 24, 36, 48], "ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」", ["2022-04-16", "2022-04-17"], "在埼玉超級競技場的兩天演出，是當時觀眾最多的單獨公演。"],
+  [[25, 49], "本格中華喫茶・愛のペガサス ～羅武の香辛龍～", ["2024-05-04", "2024-05-05"], "在 K-Arena 橫濱的兩天演出，為全國巡迴「喫茶・愛のペガサス」作總結，兩天約 2 萬人到場。"],
+  [[28], "LEGACY ZOMBIE LABO「文禍伝雷」奈良・平城京", ["2026-10-10", "2026-10-11"], "在奈良平城宮跡歷史公園的戶外演出，兩天約 6 萬 5 千人到場。這裡是第一次舉辦這種規模的音樂會。"],
+  [[35], "やきやきヤンキーツアー（炙りと燻製編）", ["2020-11-29"], "2020 年 11 月到 2021 年 1 月、在 3 個地方舉行的巡迴。這段影片錄自東京花園劇場的公演。"],
+  [[38], "オンラインライブ NIWA TO NIRA", ["2020-08-06"], "他們的第一場線上演唱會。原本要在幕張舉行的公演因疫情延期，那天改成在網路上演出。"],
+  [[39], "ZUTOMAYO 8bit Vol.1", ["2021-02-10"], "10 首歌的 8bit（紅白機風格）版本。這 10 首原本是專輯『ぐされ』的店鋪特典 CD，每家店 2 首；上面是專輯的發行日。"],
+  [[46], "MTV Unplugged: ZUTOMAYO", ["2021-12-04"], "MTV 的不插電現場節目。上面是首播日期。"],
+  [[63], "Spotify “Go Stream” Live", ["2022-07"], "Spotify 的現場演奏影片系列，他們是第一波登場的兩組之一。上面是系列開始的月份。"],
+]; // [keys, original name, first and last day, text]
+const SHOW_OF = new Map(SHOWS.flatMap(s => s[0].map(k => [k, s])));
+function showDate(d) {
+  const day = d[0].length > 7, f = new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", year: "numeric", month: "long", ...(day && { day: "numeric" }) }), t = d.map(x => new Date(x + (day ? "" : "-01") + "T00:00:00Z"));
+  // Chinese and Japanese ranges come out as "2023/1/14至2023/1/15": write the second day out without its year instead
+  if (d[1] && /^(zh|ja)/.test(LOCALE)) return f.format(t[0]) + "～" + new Intl.DateTimeFormat(LOCALE, { timeZone: "UTC", month: "long", day: "numeric" }).format(t[1]);
+  return d[1] ? f.formatRange(t[0], t[1]) : f.format(t[0]);
+}
+function showInfo(v) {
+  const s = SHOW_OF.get(v.key);
+  return s ? `<div class="show-info"><b lang="ja">${esc(s[1])}</b> <span class="mute">${esc(showDate(s[2]))}</span><p>${esc(T(s[3]))}</p></div>` : "";
+}
 const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.youtube_id}" target="_blank" rel="noopener">▶</a>` : "";
 
 // "Now playing" tab
@@ -692,7 +749,7 @@ function renderList() {
   const vids = playlistHtml(D.videos, v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
     return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary>${StationUI.thumb(v)}<span class="video-info"><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></span></summary>
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual && EDIT ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
-  <ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
+  ${showInfo(v)}<ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }, true);
   $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
@@ -902,7 +959,7 @@ function updateSongs() {
   }
   if (selVid) {
     const v = D.videos.find(x => x.id === selVid);
-    $("songres").innerHTML = clear(`#${v.id} ${esc(v.title)}`) + occHtml([{ v, t: v.tracks.length === 1 ? v.tracks[0] : { name: T("影片開頭"), start: 0 } }])
+    $("songres").innerHTML = clear(`#${v.id} ${esc(v.title)}`) + showInfo(v) + occHtml([{ v, t: v.tracks.length === 1 ? v.tracks[0] : { name: T("影片開頭"), start: 0 } }])
       + (v.tracks.length > 1 ? `<ul class="sub">${v.tracks.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${hms(t.start)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}</li>`).join("")}</ul>` : "");
     return;
   }
@@ -932,7 +989,7 @@ function updateSongs() {
   $("songres").innerHTML = `<details id="browse" ${browseOpen ? "open" : ""}><summary>${T("瀏覽全部曲名（{n}）", { n: all.length })}</summary>
   <div class="song-filters"><select id="category" aria-label="${esc(T("曲目"))}">${Object.entries(cats).map(([k, [lab, f]]) => `<option value="${k}" ${k === songFilter ? "selected" : ""}>${esc(lab)} (${all.filter(f).length})</option>`).join("")}</select>
   <label class="mute"><input type="checkbox" id="so" ${showOther ? "checked" : ""}> ${T("含非曲目（MC、旁白、講座影片）")}</label></div>
-  ${rows.length ? `<ul class="rows">${rows.map(songRow).join("")}</ul>` : `<p class="mute">${T("沒有符合的曲目")}</p>`}${note}</details>`;
+  ${note}${rows.length ? `<ul class="rows">${rows.map(songRow).join("")}</ul>` : `<p class="mute">${T("沒有符合的曲目")}</p>`}</details>`;
   $("browse").ontoggle = e => { browseOpen = e.target.open; };
 }
 // "Calibrate" tab: reset the reference point (which video started at what time)
@@ -972,8 +1029,12 @@ function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started 
 // are dropped; the patch as it was is kept under ztmy_patch_before_<date>. Done once per renumbering (ztmy_ids).
 function migrateIds(raw) {
   const tag = raw && raw.renumbered; if (!tag) return;
-  try { if (localStorage.getItem("ztmy_ids") === tag) return; } catch (e) { return; }
-  const m = new Map(raw.videos.filter(v => v.old_id != null).map(v => [String(v.old_id), v.id])), to = id => m.get(String(id));
+  let from; try { from = localStorage.getItem("ztmy_ids"); } catch (e) { return; }
+  if (from === tag) return;
+  // old_id is the number in the list just before this one. A browser last here with the list of 2026-12-02 has older numbers:
+  // those are the permanent ones ("key") of the 65 videos it had.
+  const prev = v => from === "2026-12-02" && v.key ? (v.key <= 65 ? v.key : null) : v.old_id;
+  const m = new Map(raw.videos.filter(v => prev(v) != null).map(v => [String(prev(v)), v.id])), to = id => m.get(String(id));
   const byId = o => { const r = {}; for (const [id, x] of Object.entries(o || {})) { const n = to(id); if (n != null) r[n] = x; } return r; };
   const patch = p => { if (!p || typeof p !== "object") return p; const q = { ...p };
     if (p.t) { q.t = {}; for (const [key, sec] of Object.entries(p.t)) { const [id, k] = key.split("."), n = to(id); if (n != null) q.t[n + "." + k] = sec; } }
@@ -1849,6 +1910,7 @@ function renderWatch() {
   if (!watchOpen && pb.innerHTML) { closePlayer(); pb.innerHTML = ""; delete pb.dataset.mode; }
   renderChatBody(cb);
   syncChatViewport();
+  setHead();
   updateShrink();
 }
 function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
@@ -1948,10 +2010,10 @@ async function main() {
   if (window.ResizeObserver) new ResizeObserver(() => { document.documentElement.style.setProperty("--stick-h", pin.offsetHeight + "px"); if (pin.classList.contains("shrunk")) updateShrink(); }).observe(pin);
   // The card's own height: on short windows the video beside the list leaves this much room
   if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty("--card-h", st.offsetHeight + "px")).observe(st);
-  addEventListener("scroll", headScroll, { passive: true }); addEventListener("resize", headScroll);
+  addEventListener("scroll", headScroll, { passive: true }); addEventListener("resize", () => { setHead(); headScroll(); });
   const top = document.querySelector("header.top");
   top.addEventListener("focusin", () => { setHead(false); });
-  if (window.ResizeObserver) new ResizeObserver(() => setHead()).observe(top);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => setHead()); ro.observe(top); ro.observe(wt); }
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   window.matchMedia("(min-width:960px)").addEventListener("change", () => {
     if (narrowChat() && chatOpen && tab !== "owner") return chatNav("owner");

@@ -142,6 +142,7 @@ button.row.unlisted{border-style:dashed;color:var(--mute)}
 #list details[data-vid][open]>summary:after,.board details[open]>summary.bg:after{transform:rotate(225deg);margin:4px 4px 0}
 #list .video-info{min-width:0;overflow-wrap:anywhere}
 #songres h4{margin:12px 0 6px}
+.show-info{margin:8px 0;padding:2px 0 2px 10px;border-left:3px solid var(--line);font-size:.88rem;line-height:1.6;overflow-wrap:anywhere}.show-info p{margin:2px 0 0}
 .picked{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.picked h3{margin:0;min-width:0;overflow-wrap:anywhere}.picked button{flex:none}
 #browse summary{color:var(--acc);cursor:pointer;margin:6px 0}
 /* v59: edit mode's to-check panel (bottom left) and the version number in the footer (5 taps = edit mode) */
@@ -745,3 +746,29 @@ footer :is(button,a,summary),#watch :is(button,a){scroll-margin-block:calc(var(-
 #list ol li.playing::marker{color:var(--acc);font-weight:700}
 #pinv{padding-right:8px}
 :root[data-look=obs] #abox .srow select{font-size:.92rem;padding-inline:6px}
+/* Wide windows with the list beside the card (data-fixed, set by fixSides in app.js): only the right side scrolls. The header, the
+   buttons and the card keep the place they have at the top of the page; a strip behind them hides the list passing below. */
+:root[data-fixed] body{background-attachment:fixed}
+:root[data-fixed] body:not(.navtop){padding-bottom:57px}
+:root[data-fixed] main{padding-bottom:0}
+:root[data-fixed] header.top{top:var(--fx-h);transition:none}
+:root[data-fixed] header.top.stuck{border-image:none}
+:root[data-fixed] #watch{position:sticky;top:var(--fx-w);z-index:25;margin-bottom:10px}
+:root[data-fixed] #watch::before{content:"";position:fixed;inset:0 0 auto;z-index:-1;height:var(--navt);background:var(--bg);border-bottom:1px solid transparent}
+:root[data-fixed][data-look=fusion] #watch::before{background:radial-gradient(ellipse at 15% 0,#8551df33,transparent 60%) no-repeat fixed,var(--bg);background-size:100% 850px}
+:root[data-fixed] header.top.stuck~#watch::before{border-color:var(--line)}
+:root[data-fixed] #stage{margin-top:0}
+:root[data-fixed] #stage #pin{max-height:calc(100dvh - var(--navt) - 65px);margin-bottom:0}
+:root[data-fixed] #stage #program{--playlist-top:var(--navt)}
+:root[data-fixed] #stage.chatLive #pin{top:calc(var(--navt) + 8px);height:calc(100dvh - var(--navt) - 65px)}
+:root[data-fixed] #stage.chatLive #pin :is(#wplayer,#artwork){max-height:max(200px,calc(100dvh - var(--navt) - var(--cap-h,0px) - 364px))}
+:root[data-fixed] #schedule-tools{scroll-margin-top:calc(var(--navt) + 8px)}
+:root[data-fixed] #program>footer{max-width:none;padding:16px 0 24px}
+:root[data-fixed=row] header.top{pointer-events:none}:root[data-fixed=row] header.top>*{pointer-events:auto}
+:root[data-fixed=row] #watch{margin-top:calc(-12px - var(--hdr-h));height:var(--hdr-h);padding:0 var(--fx-r) 0 var(--fx-l);align-content:center;margin-bottom:12px}
+:root[data-fixed=row] #watch .wbar{flex-wrap:nowrap}
+:root[data-fixed=row][data-look] #stage:not(.conversation) #pin.hasp{max-height:calc(100dvh - var(--navt) - 65px)!important;overflow:auto!important}
+:root[data-fixed=row][data-look] #stage:not(.conversation) #pin.hasp #wplayer{margin-bottom:6px}
+:root[data-fixed=row] #stage:not(.conversation) #pinv{margin-bottom:0}
+:root[data-fixed=row][data-look] #stage:not(.conversation) #pin.hasp #stick{padding-top:0}:root[data-fixed=row] #stage:not(.conversation) #cardBody .prog{margin-block:6px}
+@media(min-width:1100px){:root[data-fixed=row] #stage:not(.conversation) #pin:not(:has(#stk-sync[open])) #pinv{margin:-34px 76px 12px 0;pointer-events:none}}   /* the viewer count fits on the card's last line */

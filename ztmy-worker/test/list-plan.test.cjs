@@ -3,7 +3,10 @@
 // list before it is made by taking that video out.
 const test = require("node:test"), assert = require("node:assert/strict");
 const { worker, data: real } = require("./worker-fixture.cjs");
-const data = JSON.parse(JSON.stringify(real)); data.videos[2].radio_duration = 786.4; data.loop = +data.videos.reduce((a, v) => a + (v.radio_duration || v.duration), 0).toFixed(3); const N = data.videos.length - 1;
+const data = JSON.parse(JSON.stringify(real));
+// the evening of 12-24 as it was handled then: one new video of 786.4 s (it is four in data.json: keys 66 to 69)
+data.videos = data.videos.filter(v => !(v.key > 66 && v.key <= 69)); { const no = new Map(data.videos.map((v, i) => [v.id, i + 1])); data.videos.forEach(v => { v.id = no.get(v.id); }); data.anchor.video_id = no.get(data.anchor.video_id); }
+data.videos[2].radio_duration = 786.4; data.loop = +data.videos.reduce((a, v) => a + (v.radio_duration || v.duration), 0).toFixed(3); const N = data.videos.length - 1;
 const START = Date.parse("2026-12-24T12:38:35.600Z"), LEN = 786.4, END = START + LEN * 1000, OLD_LOOP = data.loop - LEN, SEEN = 15000;
 const old = (() => { const D = JSON.parse(JSON.stringify(data)); D.videos = D.videos.filter(v => v.id !== 3); D.loop = OLD_LOOP; D.anchor = { video_id: 4, start: new Date(START).toISOString(), basis: "broadcast" }; D.list_confirmed = "2026-12-03T00:00:00Z"; return D; })();
 const snow = ms => String((BigInt(Math.round(ms)) - 1420070400000n) << 22n);
