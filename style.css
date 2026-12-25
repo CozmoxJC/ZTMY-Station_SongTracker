@@ -251,6 +251,7 @@ body.navtop #chk{bottom:12px}
 @media(min-width:760px){#pin.hasp #wplayer{width:min(560px,45%)}}
 #stick{container-type:inline-size}
 #stk-card .trk{font-size:clamp(1.2rem,5.5cqi,2.2rem);text-wrap:balance}
+#stk-card .trk.notsong{font-size:clamp(1.05rem,4cqi,1.5rem)}
 @container (max-width:520px){.ring{width:136px;height:136px}}
 @container (min-width:900px){.ring{width:200px;height:200px}}
 /* v69: band buttons in the now-playing card (edit mode), quota and data.json link in the settings panel (edit mode) */
@@ -438,6 +439,7 @@ li.sep,.loopnote{margin-left:0}
 :root:is([data-look=player],[data-look=fusion]) #pin #wplayer{order:-1;width:100%;margin:0 0 12px}
 :root:is([data-look=player],[data-look=fusion]) #pinv{margin:0 0 5px;flex-basis:auto;width:100%}
 :root:is([data-look=player],[data-look=fusion]) #stk-card .trk{font-size:clamp(1.7rem,3vw,2.55rem);overflow-wrap:anywhere}
+:root:is([data-look=player],[data-look=fusion]) #stk-card .trk.notsong{font-size:clamp(1.25rem,1.9vw,1.5rem)}
 :root[data-look=fusion] #stk-card .prog i{background:linear-gradient(90deg,#ae91ff,var(--acc))}
 @media(min-width:760px){
 :root:is([data-look=player],[data-look=fusion]) #pin.hasp.shrunk{display:grid;grid-template-columns:clamp(200px,68%,356px) minmax(0,1fr);align-items:center;gap:10px;padding:8px}
@@ -562,6 +564,7 @@ body:has(#owner[hidden]) #trfab{display:none}
 .conversation #compactSong strong{min-width:0;flex:1}
 .conversation #compactSong .num{margin:0}
 .conversation #compactSong small{display:none}
+.conversation #compactSong .vt{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;font-weight:400;color:var(--mute);margin-top:2px}
 #stage.chatLive #pin{height:calc(100dvh - 68px);overflow:auto;scrollbar-width:thin}
 #stage.chatLive #wchat{order:4;flex:1 0 210px;margin:0;min-height:210px;height:auto}
 #wchat iframe{display:block}

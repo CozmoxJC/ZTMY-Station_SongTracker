@@ -99,7 +99,7 @@ const sp = () => /^(zh|ja)/.test(LANG) ? "" : " ";   // sentence gap: none in Ch
 function syncSeg(L) {
   const v = L.v, t = L.k >= 0 ? v.tracks[L.k] : null, multi = v.tracks.length > 1 && t && t.start != null && t.start <= L.within;
   const ni = multi ? v.tracks.findIndex((x, i) => i > L.k && x.start != null && !RADIO.isRest(v, i)) : -1;
-  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: (v.tracks[ni].name || T("（未知）")) + RADIO.partLabel(v.tracks[ni], LANG) };
+  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: segName(v.tracks[ni]) + RADIO.partLabel(v.tracks[ni], LANG) };
   const nx = D.videos[(L.i + 1) % D.videos.length];
   return { multi, cur: multi ? t.start : 0, next: v.duration, nextSong: false, name: "#" + nx.id + " " + nx.title };
 }
@@ -477,6 +477,8 @@ function ringLines(name, max) {   // -> { l: [one or two lines], fs: font size }
   const l1 = ch.slice(0, best).join("").trim(), r = [...ch.slice(best).join("").trim()];
   return { l: [l1, w(r) <= max ? r.join("") : clip(r)], fs: 13 };
 }
+// The same names as plain text (labels, titles, what screen readers say)
+const segName = t => t && t.name ? (RADIO.isSong(t) ? t.name : segLabel(t.name)) : T("（未知）");
 const cut8 = (s, n = 8) => (s = String(s || "")).length > n ? s.slice(0, n - 1) + "…" : s;
 function ringCenter(L, sg, left) {
   const loopT = T("一圈 {L}，現在在 {p}", { L: hms(TOTAL), p: hms(pos(qms)) }), tn = t => t.name && !RADIO.isSong(t) ? segLabel(t.name) : (t.song || t.name || ""), c0 = L.track ? tn(L.track) : L.v.tracks.length === 1 ? (tn(L.v.tracks[0]) || L.v.title) : "";   // (v67) the centre names the song playing
@@ -524,7 +526,7 @@ function boardHtml(L, v, rest, curStart, N) {
     const badge = edition ? `<b class="edition">${esc(edition)}</b>` : "";
     const meta = single ? `<small>${badge}${onlyTag(video)}<span class="video-title">#${video.id} · ${esc(video.title)}</span></small>` : "";
     const when = ms == null ? `<span class="unk">${esc(T("起點未知"))}</span>` :
-      `<button class="bt num" data-at="${ms}" title="${esc(T("預覽這個時刻"))}" aria-label="${esc(T("預覽這個時刻") + " · " + tfmt(ms) + " · " + (t.name || video.title))}">${tfmt(ms)}</button>`;
+      `<button class="bt num" data-at="${ms}" title="${esc(T("預覽這個時刻"))}" aria-label="${esc(T("預覽這個時刻") + " · " + tfmt(ms) + " · " + (t.name ? segName(t) : video.title))}">${tfmt(ms)}</button>`;
     const left = ms == null ? "" : `<span class="bl num" data-t="${ms}">${esc(boardCountdown(ms))}</span>`;
     const origin = single && t.start == null ? `<span class="mute">${esc(T("影片開始"))}</span>` : "";
     rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song ? "" : T("（片段）")}${meta}</div></div></div>`);
@@ -601,6 +603,7 @@ function renderStick() {
   }).format(qms);
   const vw = isLive ? "" : `<div class="viewing">⏱ ${esc(T("查詢中：{t}", { t: preview }))} <button data-live="1">${esc(T("回到現在"))}</button>${watchOpen ? `<small>${esc(T("預覽時刻不會改變直播"))}</small>` : ""}</div>`;
   const trk = L.track ? nm(L.track) + (L.fuzzy ? ` <small class="unk">${T("（或其後起點未記錄的片段）")}</small>` : "") : (v.tracks.length > 1 ? `<span class="unk">${T("曲目起點未知")}</span>` : nm(v.tracks[0]));
+  const partShown = L.track || (v.tracks.length > 1 ? null : v.tracks[0]);   // talk, interludes and other parts that are not songs get a smaller title
   // Keep the clock button mounted across ticks so focus and taps survive a redraw.
   $("cardHead").hidden = min;
   if (!min) {
@@ -614,13 +617,13 @@ function renderStick() {
   $("cardBody").innerHTML = min
     ? `${vw}<span class="tag">▶${EDIT ? " #" + v.id : ""}</span> <b>${trk}</b> <span class="num mute">${hms(L.within)}/${hms(v.duration)}</span>`
     : `${vw}<div class="cardrow"><div class="cardtxt">
-    <div class="trk">${trk}</div>
+    <div class="trk${partShown?.name && !RADIO.isSong(partShown) ? " notsong" : ""}">${trk}</div>
     <div>${esc(v.title)}${onlyTag(v)}${ytLink(v)}${v.est ? ` <span class="unk">${T("（時長為估計值）")}</span>` : ""}</div></div>${big ? "" : ringSvg(L, ringCenter(L, sg, left))}</div>
     <div class="prog"><i style="width:${L.within / v.duration * 100}%"></i></div>
     ${D.effAnchor ? `<div class="mute">${T("以你最近一次記錄（{t}，#{id}）為基準推算", { t: fmt(D.effAnchor.press), id: D.effAnchor.video_id })}</div>` : ""}<div class="num mute">${hms(L.within)} / ${hms(v.duration)}<span class="lpos">　${T("（一輪 {L}，輪內位置 {p}）", { L: hms(TOTAL), p: hms(pos(qms)) })}</span></div>${loopCap()}`;   // (v66) loop length and position for everyone
   // (v72, design review F29) screen readers hear the song when it changes (a polite live region, not every second)
   const sy = $("stk-sync"); if (sy) sy.hidden = !isLive;   // (v72, F25)
-  const sr = $("srnow"), srT = isLive ? (L.track ? (L.track.name || "") : v.title) : ""; if (sr && sr.dataset.k !== srT) { sr.dataset.k = srT; sr.textContent = srT ? T("現在播放") + "：" + srT : ""; }
+  const sr = $("srnow"), srT = isLive ? (L.track ? (L.track.name ? segName(L.track) : "") : v.title) : ""; if (sr && sr.dataset.k !== LANG + srT) { sr.dataset.k = LANG + srT; sr.textContent = srT ? T("現在播放") + "：" + srT : ""; }
   // (v72, F21) the song picked in "Find a song": marked on the ring. (v73) Where the card has no ring (phones, card
   // <= 520 px, style.css), the line says when it plays next instead, counting down like the ring's centre; redrawn
   // when the song or the language changes
@@ -648,8 +651,8 @@ function myRecords() {
   const P = getP(), out = [], vt = id => D.videos.find(v => v.id === +id);
   (P.o || []).forEach((o, i) => out.push({ vid: o.v, ms: o.ms, txt: T("影片開始"), a: "od", attr: `data-i="${i}"` }));
   Object.entries(P.d || {}).forEach(([id, sec]) => out.push({ vid: +id, ms: 0, txt: T("時長 {d}（手動／計時）", { d: hms(sec) }), a: "dd", attr: `data-v="${id}"` }));
-  Object.entries(P.t || {}).forEach(([key, sec]) => { const [id, k] = key.split("."), v = vt(id), t = v && v.tracks[+k]; out.push({ vid: +id, ms: 0, txt: T("第 {k} 首「{n}」起點 {t}", { k: +k + 1, n: (t && t.name) || T("（未知）"), t: hms(sec) }), a: "td", attr: `data-v="${id}" data-k="${k}"` }); });
-  (P.y || []).forEach((y, i) => { const v = vt(y.v), t = v && v.tracks[y.k]; out.push({ vid: y.v, ms: y.ms, txt: T("第 {k} 首「{n}」同步", { k: y.k + 1, n: (t && t.name) || T("（未知）") }), a: "yd", attr: `data-i="${i}"` }); });
+  Object.entries(P.t || {}).forEach(([key, sec]) => { const [id, k] = key.split("."), v = vt(id), t = v && v.tracks[+k]; out.push({ vid: +id, ms: 0, txt: T("第 {k} 首「{n}」起點 {t}", { k: +k + 1, n: segName(t), t: hms(sec) }), a: "td", attr: `data-v="${id}" data-k="${k}"` }); });
+  (P.y || []).forEach((y, i) => { const v = vt(y.v), t = v && v.tracks[y.k]; out.push({ vid: y.v, ms: y.ms, txt: T("第 {k} 首「{n}」同步", { k: y.k + 1, n: segName(t) }), a: "yd", attr: `data-i="${i}"` }); });
   return out;
 }
 const recLine = (r, withTitle) => `<li>${r.ms ? `<span class="num mute">${fmt(r.ms)}</span> ` : ""}${withTitle ? `<b>#${r.vid} ${esc(((D.videos.find(v => v.id === r.vid) || {}).title) || "id " + r.vid)}</b><br>` : ""}${r.txt} <button data-a="${r.a}" ${r.attr}>${T("註銷")}</button></li>`;
@@ -679,7 +682,7 @@ function markPlaying() {
   li.classList.add("playing"); li.querySelector("details").open = true;
   const t = L.k >= 0 && li.querySelector(`ol li[data-k="${L.k}"]`);
   if (t) t.classList.add("playing");
-  li.querySelector(".nowtag").textContent = T("▶ 正在播放") + (L.k >= 0 && L.track ? T("：第 {k} 首 {n}", { k: L.k + 1, n: L.track.name || T("（未知）") }) + (L.fuzzy ? T("（或其後片段）") : "") : "");
+  li.querySelector(".nowtag").textContent = T("▶ 正在播放") + (L.k >= 0 && L.track ? T("：第 {k} 首 {n}", { k: L.k + 1, n: segName(L.track) }) + (L.fuzzy ? T("（或其後片段）") : "") : "");
 }
 // Compares the interval between two consecutive recorded video starts with the sum of the current durations; a large gap means a duration in between is inaccurate (or one record is wrong)
 const TOL = 30;   // If the interval between two consecutive records and the duration sum differ by no more than this many seconds, it is treated as normal (hand-press and playback latency)
@@ -749,7 +752,7 @@ function occHtml(occ) {
   const li = (o, nx, nowTag) => { const off = o.v.off + (o.t.start ?? 0), unk = o.t.start == null && o.v.tracks.length > 1;
     const when = !ready() ? "" : nowTag ? `<div class="when"><b>${T("▶ 現在播放中")}</b></div>`
       : `<div class="when"><b data-air-at="${nx}">${esc(songCountdown(nx))}</b> <span class="num">· ${fmt(nx)}</span>${unk ? ` <span class="unk">${T("（影片開頭起算，曲目起點未知）")}</span>` : ""}</div>`;
-    return `<li ${nowTag ? 'class="nowitem"' : ""}>${StationUI.thumb(o.v)}${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(T(o.v.group)) + "｜" : ""}${esc(o.t.name || T("（未知）"))}</div>`
+    return `<li ${nowTag ? 'class="nowitem"' : ""}>${StationUI.thumb(o.v)}${when}<div>${EDIT ? `<b>#${o.v.id}</b> ` : ""}${esc(o.v.title)}${onlyTag(o.v)}${ytLink(o.v)}</div><div class="mute">${o.v.group ? esc(T(o.v.group)) + "｜" : ""}${esc(segName(o.t))}</div>`
       + (ready() ? `<div class="num mute">${T("輪內位置 {p}", { p: hms(off) })}</div>` : "") + "</li>"; };
   if (!ready()) return "<ul>" + occ.map(o => li(o, 0, false)).join("") + "</ul>";
   const cur = locate(qms), loopEnd = nextAt(qms, 0);
@@ -931,7 +934,7 @@ function recordAt(ms, idArg, kArg) {   // Records "a video (or a track) started 
     if (w == null) return alert(T("這首要從影片開頭起算：請先在這支影片剛開始時，選「整支影片剛開始」並按記錄，再回來記這首。"));
     const old = vv.tracks[k].start;
     (P.t = P.t || {})[id + "." + k] = Math.round(w);
-    fixMsg = old != null ? T("✔ 已修正：「{n}」起點 {a} → {b}（只改這一首）", { n: vv.tracks[k].name || T("（未知）"), a: hms(old), b: hms(w) }) : T("✔ 已記錄：「{n}」起點 {t}", { n: vv.tracks[k].name || T("（未知）"), t: hms(w) });
+    fixMsg = old != null ? T("✔ 已修正：「{n}」起點 {a} → {b}（只改這一首）", { n: segName(vv.tracks[k]), a: hms(old), b: hms(w) }) : T("✔ 已記錄：「{n}」起點 {t}", { n: segName(vv.tracks[k]), t: hms(w) });
   }
   toast(fixMsg); resetNudge(); setP(P); init();
 }
@@ -1125,6 +1128,21 @@ function pausedNow() {
   const dur = v.radio_duration || v.duration || 0, at = n.at + (Date.now() - DELAY_MS - n.bt) / 1000;
   if (at < 0 || at > dur + 2) return null;
   return { key: `fp${n.id}:${Math.floor(at)}`, html: `<div class="mute">${T("聲紋辨識：現在在播")}</div><div class="trk">#${v.id} ${esc(v.title)}</div><div class="mute">${hms(at)} / ${hms(dur)}　${T("（電台的播放清單變動中，確認前不顯示時刻表）")}</div>` };
+}
+// "A different video is playing?": tells the maintainer that the schedule looks wrong (once per 20 minutes and browser).
+// Sent: the number of the video shown here and a random id made for these reports, so one person counts once.
+async function reportWrong() {
+  const say = $("stk-rs"), b = $("stk-rb"), t = Date.now(); if (!ready() || b.disabled) return;
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  if (t - (+get("ztmy_report_at") || 0) < 20 * 60000) { say.textContent = T("已回報，謝謝！"); return; }
+  let id = get("ztmy_report_id"); if (!id) { id = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""); set("ztmy_report_id", id); }
+  b.disabled = true; say.textContent = "";
+  try {
+    const v = locate(now()).v, r = await fetch(WORKER + "/api/report", { method: "POST", body: JSON.stringify({ visitor: id, video: v.id }), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(r.status);
+    set("ztmy_report_at", String(t)); say.textContent = T("已回報，謝謝！");
+  } catch (e) { say.textContent = T("回報失敗，請稍後再試"); }
+  b.disabled = false;
 }
 // "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
 // playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
@@ -1854,7 +1872,7 @@ function applyLang() {
     ts.innerHTML = lookPref() === "obs" ? `<option selected>${esc(T("深色（這個風格只有深色）"))}</option>`   // (v72, F16)
       : [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
-    $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("和直播不同步？");
+    $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("和直播不同步？"); $("stk-rl").textContent = T("播的是別部影片？"); $("stk-rb").textContent = T("回報");
     $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
     // Most visitors need nothing: the delay is taken off automatically. The buttons need someone who can hear the switch; fine-tune works without knowing the songs
     $("syncHelpLabel").textContent = T("如何校準？");
@@ -1912,7 +1930,7 @@ async function main() {
     renderWatch();
   };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
-  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="timeset"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="timeset"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><div id="stk-rp" class="fine"><span id="stk-rl"></span> <button type="button" data-n="report" id="stk-rb"></button> <span id="stk-rs" role="status"></span></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
   $("stk-sync").ontoggle = () => {
     updateShrink();
     if ($("stk-sync").open && innerWidth < 960) {
@@ -1926,6 +1944,7 @@ async function main() {
       return; } const b = e.target.closest("button[data-n]");
     if (!b && innerWidth < 760 && st.classList.contains("min") && !e.target.closest("a,details")) { localStorage.setItem("ztmy_stk_min", "0"); applyLang(); renderStick(); updateShrink(); return; }   // (v71) phones: tap the collapsed card to open it
     if (!b) return;
+    if (b.dataset.n === "report") { reportWrong(); return; }
     if (b.dataset.n === "untrack") { selSong = null; if ($("q")) updateSongs(); renderStick(); return; }   // (v72, F21)
     if (b.dataset.n === "min") { $("stk-sync").open = false; localStorage.setItem("ztmy_stk_min", localStorage.getItem("ztmy_stk_min") === "1" ? "0" : "1"); applyLang(); renderStick(); updateShrink(); return; }
     if (b.dataset.n === "sync-cur" || b.dataset.n === "sync-next") {   // one-tap alignment (per-browser nudge, like ±1/±5); the visitor says which video just started, so both directions work

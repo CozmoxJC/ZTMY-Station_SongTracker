@@ -87,7 +87,7 @@ test("search, Discord and API match all three segments of a split performance", 
     StationUI: { thumb: video => `<img data-video="${video.id}">`, edition: () => "" },
     tfmt: identity, localStorage: { getItem: () => null },
     locate: ms => z.locate(R, ms), nextAt: (ms, p) => z.nextAt(R, ms, p),
-    T: identity, hms: identity, fmt: identity, esc: identity, onlyTag: () => "", ytLink: () => "" });
+    T: identity, hms: identity, fmt: identity, esc: identity, segName: t => t.name, onlyTag: () => "", ytLink: () => "" });
   vm.runInContext(app.match(/function occHtml\(occ\)[\s\S]*?\n}/)[0], page);
   vm.runInContext(app.slice(app.indexOf("const AIR_HOURS"), app.indexOf("// Match the thumbnail")), page);
   let checked = 0;
@@ -109,7 +109,7 @@ test("search, Discord and API match all three segments of a split performance", 
     page.qms = at(k - 1) - 1000;
     assert.doesNotMatch(page.occHtml(occ), /nowitem/);
   }
-  assert.ok(checked >= 9);
+  assert.equal(checked, 3 * R.D.videos.flatMap(v => v.tracks).filter(t => t.part === "band").length);   // however many the present list has
   db.close();
 });
 

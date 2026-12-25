@@ -208,12 +208,16 @@ function skyline(seed, miniature = false) {
     if (compact && ((watchOpen && playerPinned) || $("stage").classList.contains("conversation"))) {
       let label = T("時刻表暫停");
       let remaining = "";
+      let video = "";
       if (valid) {
         const L = locate(qms);
         label = L.track && !L.fuzzy ? nm(L.track) : esc(L.v.title);
         remaining = remainingTime(syncSeg(L).next - L.within);
+        // With the chat open the card is hidden: name the video too, unless the first line already is its title.
+        if (L.track && !L.fuzzy && $("stage").classList.contains("conversation")) video = `#${L.v.id} · ${L.v.title}`;
       }
-      compact.innerHTML = `<strong>${label}</strong><span class="num">${remaining}</span><small>↑ ${esc(T("展開"))}</small>`;
+      compact.innerHTML = `<strong>${label}${video ? `<span class="vt">${esc(video)}</span>` : ""}</strong><span class="num">${remaining}</span><small>↑ ${esc(T("展開"))}</small>`;
+      if (compact.title !== video) compact.title = video;
     }
     tools.hidden = !valid || tab !== "next";
     if (!valid) {

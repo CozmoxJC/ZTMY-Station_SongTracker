@@ -17,10 +17,10 @@ def msg(key, **kw): return MSG.get(LANG, MSG["en"]).get(key, MSG["en"][key]).for
 KEY = os.environ.get("YT_API_KEY") or sys.exit(msg("need_key"))
 STATION = "2zKW4oyYVZM"
 LOOP_SECONDS = 42239   # Loop length in seconds (measured 11:43:59); change this number if it is measured again. Only used when data.json has no "loop".
-# Hand-corrected track lists for some videos {video id: [track name, ...]}, applied on every run.
+# Hand-corrected track lists for some videos {YouTube id: [track name, ...]}, applied on every run.
 # A track can be written as {"name": "序", "kind": "other"}, meaning the segment is not a song (hidden in "Find a song" by default).
-TRACKS_FIX = {   # keyed by the current data.json id (63 = the old #68 before the 2026-12-02 renumbering)
-    63: [{"name": "序", "kind": "other"}, "ミラーチューン", "彷徨い酔い温度", "あいつら全員同窓会", {"name": "終", "kind": "other"}],
+TRACKS_FIX = {   # not by the video number: that changes when the list does
+    "gWX-RAwBctU": [{"name": "序", "kind": "other"}, "ミラーチューン", "彷徨い酔い温度", "あいつら全員同窓会", {"name": "終", "kind": "other"}],
 }
 # Songs missing from the known-song list (added to known_songs; "Find a song" groups them under "In both")
 KNOWN_ADD = ["あかねさす頃"]
@@ -131,7 +131,7 @@ def assign(v, lines):
     return True
 known = {k.replace(" ", ""): k for k in d.get("known_songs", [])}
 for v in d["videos"]:
-    fix = TRACKS_FIX.get(v["id"])
+    fix = TRACKS_FIX.get(v.get("youtube_id"))
     if not fix: continue
     old = {t["name"]: t for t in v["tracks"] if t.get("name")}
     new = []

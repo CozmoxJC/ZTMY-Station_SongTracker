@@ -50,6 +50,8 @@ track = {"name": g.group(1), "song": g.group(1), "start": 0, "guess": True} if g
 new = {"id": max(v["id"] for v in vids) + 1, "title": nv["title"], "group": None, "youtube_id": yid, "duration": dur,
        "tracks": [track], "yt_title": nv["title"]}
 where = f"between {name(k)} and {nxt(k)}"   # labels must be computed before the insert
+if any(v.get("key") for v in vids):   # the video's permanent number, never used twice
+    new["key"] = max(v.get("key") or 0 for v in vids + d.get("retired_videos", [])) + 1
 vids.insert(k, new); d["loop"] = L + dur
 json.dump(d, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 pend["items"] = [i for i in pend["items"] if i["youtube_id"] != yid]

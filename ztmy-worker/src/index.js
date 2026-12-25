@@ -21,6 +21,7 @@
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
 import { loadRadio, locate, nextAt } from "./radio.js";
+import { pressStart, planInsert, planShift, planBack, sameList, entryAt, trialVerdict, trialProbeMs } from "./listplan.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
 const DAY = 86400000;
@@ -38,6 +39,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/observer/")) return observerApi(request, env, url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" } });
+    if (url.pathname === "/api/report" && request.method === "POST") return visitorReport(request, env);
     if (url.pathname === "/interactions" && request.method === "POST") return interactions(request, env);
     if (url.pathname.startsWith("/api") && request.method === "GET") return publicApi(url, env);
     if (url.pathname === "/") return new Response("ZTMY TV helper is running.");
@@ -73,6 +75,7 @@ export default {
         await run("outbox", () => queueOutbox(env));
         await run("observerWatch", () => observerWatch(env));
         await run("checkReminders", () => checkReminders(env));
+        await run("planWatch", () => planWatch(env));
         await run("viewers", () => viewersWatch(env, minute));
         if (minute === 0) await run("cleanup", () => cleanup(env));
       })(),
@@ -1100,6 +1103,7 @@ async function observerApi(request, env, url) {
     await dm(env, text);   // a DM only: confirmed changes are recorded in CHANGELOG.md and the commit that updates data.json
     return out({ ok: true, candidates: cands });
   }
+  if (url.pathname === "/observer/plan") { const r = await observerPlan(env, body, now); return out(r, r.error ? 400 : 200); }
   return out({ error: "not found" }, 404);
 }
 // Compare the original stored string, including any whitespace. A missing row can only be inserted once.
@@ -1262,6 +1266,171 @@ async function observerWatch(env) {
   }
 }
 
+// ============================================================================================
+// List changes decided with buttons (src/listplan.js has the arithmetic)
+// ============================================================================================
+// A plan = a new list waiting for the maintainer (state "plan"): from the observer page (/observer/plan), or from two
+// presses in Discord when no computer is on ("a new video started" / "it ended"). "Apply" makes the website use it at
+// once (liveList mode "confirmed"); the maintainer's computer writes it into data.json later. A change heard once is a
+// trial: one loop later it is checked again (planWatch).
+const LIST_BUTTONS = new Set(["lok", "lno", "lst", "led", "lcx", "lsh", "lsame", "lback"]);
+const btn = (style, label, id) => ({ type: 2, style, label, custom_id: id }), rowOf = (...c) => ({ type: 1, components: c });
+const planButtons = id => [rowOf(btn(3, "套用", "lok:" + id), btn(2, "先不要", "lno:" + id))];
+const trialButtons = id => [rowOf(btn(3, "有再播", "lsame:" + id), btn(4, "沒播，照原本的順序", "lback:" + id))];
+const REPORT_HINT = "**電台播的和時刻表不同？**\n• 正在播沒看過的影片：按「新影片開始了」，晚幾分鐘按也可以。\n• 插播已經播完、時間整段對不上：在電台換片的那一刻，從選單選剛開始播的影片。";
+const twTime = ms => new Date(ms + 8 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ");
+const lenText = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const PLAYER_DELAY_MS = 15000;                 // what someone sees is about this far behind the broadcast
+const pressedAt = i => { try { return Number((BigInt(i.id) >> 22n) + 1420070400000n) - PLAYER_DELAY_MS; } catch (e) { return Date.now() - PLAYER_DELAY_MS; } };   // the moment of the press, from the interaction's own id
+
+// The list the website uses now: the confirmed one, else data.json
+async function currentList(env) {
+  const D = (await loadRadio(env)).D, byId = new Map(D.videos.map(v => [v.id, v])), live = await liveNow(env);
+  const base = live.active && live.mode === "confirmed" ? { list: live.list, anchor: live.anchor } : { list: D.videos.map(v => ({ id: v.id })), anchor: { index: Math.max(0, D.videos.findIndex(v => v.id === D.anchor.video_id)), start: Date.parse(D.anchor.start) - (D.anchor.basis === "broadcast" ? 0 : PLAYER_DELAY_MS) } };
+  return { ...base, byId, live };
+}
+const entryName = (x, byId) => !x ? "?" : x.n != null ? x.title ? `「${mdEsc(x.title.slice(0, 60))}」` : `新影片 ${x.n}` : `#${x.id} ${mdEsc((byId.get(x.id)?.title || "").slice(0, 60))}`;
+async function reportButtons(env) {
+  const c = await currentList(env), e = entryAt(c.list, c.anchor, c.byId, Date.now() - PLAYER_DELAY_MS); if (!e) return [];
+  // the radio is usually behind the schedule (something was put in): mostly earlier videos, and a few later ones
+  const L = c.list.length, options = Array.from({ length: Math.min(25, L) }, (_, k) => (e.index - 20 + k + 2 * L) % L)
+    .map(k => ({ label: (c.list[k].n != null ? c.list[k].title || "新影片 " + c.list[k].n : `#${c.list[k].id} ${c.byId.get(c.list[k].id).title}`).slice(0, 100), value: String(k) })).reverse();
+  return [rowOf(btn(1, "新影片開始了", "lst:0")), rowOf({ type: 3, custom_id: "lsh:" + listSig(c.list), placeholder: "剛換到哪一支？（換片那一刻再選）", options })];
+}
+const listSig = list => { let h = 7; for (const ch of JSON.stringify(list.map(x => x.id ?? "n" + x.n))) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+async function savePlan(env, p) { const plan = { id: Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), created: Date.now(), ...p }; await setState(env, "plan", JSON.stringify(plan)); return plan; }
+const readPlan = async env => JSON.parse((await getState(env, "plan")) || "null");
+const planText = (p, byId) => {
+  const news = p.list.map((x, k) => [x, k]).filter(([x]) => x.n != null).map(([x, k]) => `• ${entryName(x, byId)}：接在 ${entryName(p.list[(k - 1 + p.list.length) % p.list.length], byId)} 之後，長 ${lenText(x.len)}`);
+  return [`📋 **${p.shift ? "時間整段平移" : p.trial ? "新清單（暫定，只聽過一次）" : "新清單（聽完一整輪）"}**`, ...(p.shift ? [`電台比時刻表${p.late_s >= 0 ? "晚" : "早"} ${lenText(Math.abs(p.late_s))}。只會平移時間：中間多了什麼還不知道，要開觀測頁聽過才能補上。`] : news),
+    ...(p.sheet ? [p.sheet] : []), `一輪 ${lenText(p.loop_s)}，共 ${p.list.length} 支。`,
+    ...(p.trial ? [`下一輪同一位置：約 ${twTime(p.trial.at + PLAYER_DELAY_MS)}，到時會再核對一次。`] : []), "按「套用」，網站立刻改用這份清單。"].join("\n").slice(0, 1900); };
+// A plan from the observer page: { key, stage "trial" | "full", list, anchor, loop_s, sheet, trial? }, numbers as in data.json
+async function observerPlan(env, body, now) {
+  const p = listFromBody(body); if (p.error) return p;
+  const c = await currentList(env); if (p.list.some(x => x.n == null && !c.byId.has(x.id))) return { error: "unknown video id: data.json changed" };
+  if (!(p.anchor.index < p.list.length)) return { error: "anchor index" };
+  const full = body.stage === "full", key = "chg:plan:" + String(body.key || "").slice(0, 100);
+  if (c.live.active && c.live.mode === "confirmed" && sameList(c.live.list, p.list)) {   // already in use: a whole loop with it ends the trial
+    if (full && c.live.trial) await endTrial(env, c.live, "觀測頁聽完一整輪，順序和套用的清單一樣");
+    return { ok: true, same: true };
+  }
+  if (await getState(env, key)) return { ok: true, duplicate: true };
+  // several changes in one loop: the trial is about the latest one, so the page sends the list without it
+  const t = body.trial || {}, was = Array.isArray(t.old) ? listFromBody({ ...body, list: t.old, anchor: { ...body.anchor, index: 0 } }) : null;
+  if (was && (was.error || was.list.some(x => x.n == null && !c.byId.has(x.id)))) return { error: "trial list" };
+  const base = was ? was.list : c.list, trial = !full && t.at > now - 3600e3 && Number.isInteger(t.alt) && t.alt >= 0 && t.alt < base.length ? { at: Math.round(+t.at), old: base, alt: t.alt, heard: t.heard === "new" ? "new" : +t.heard, len: +t.len || 0 } : undefined;
+  if (!full && !trial) return { error: "trial needs at and alt" };
+  for (const x of p.list) if (x.n != null && !x.title) { const fit = (await matchUploads(env, x.len).catch(() => [])).filter(u => Math.abs(u.len - x.len) <= 1.5); if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; } }
+  const plan = await savePlan(env, { by: "observer", ...p, trial, sheet: typeof body.sheet === "string" ? body.sheet.slice(0, 1200) : "" });
+  // a confirmed list the radio no longer follows: pause until the maintainer decides
+  if (c.live.active && c.live.mode === "confirmed") { const s = await readLive(env); if (s.live.mode === "confirmed") await writeLive(env, s.raw, { active: true, mode: "observing", updated: now, since: now, facts: s.live.facts || {} }); }
+  await dm(env, { content: planText(plan, c.byId), allowed_mentions: NO_PINGS, components: planButtons(plan.id) });
+  await setState(env, key, String(now));   // after the DM: a failed one is sent again
+  return { ok: true, plan: plan.id };
+}
+async function pauseFor(env) {   // true = the site shows no schedule now
+  for (let k = 0; k < 3; k++) { const { raw, live } = await readLive(env); if (live.active && live.mode !== "confirmed") return true;
+    const now = Date.now(); if (await writeLive(env, raw, { active: true, mode: "observing", manual: true, updated: now, since: now, facts: { news: 0, reorder: false, removed: [], closed: false } })) return true; }
+  return false;
+}
+// One press. Returns what the message becomes: { content, components? }
+async function listButton(env, i, k, id) {
+  const old = i.message?.content || "", now = Date.now(), t = pressedAt(i), add = s => ({ content: (old.slice(0, 1500) + "\n\n" + s).slice(0, 2000) });
+  if (k === "lst") {
+    const c = await currentList(env), r = pressStart(c.list, c.anchor, c.byId, t);
+    if (r.error) { await pauseFor(env); return add(r.error === "late" ? `⏸ 網站已暫停。照時刻表，上次換片是 ${r.minutes} 分鐘前，沒辦法判斷新影片從哪裡開始。等它播完、接回舊影片的那一刻，再用 \`/radio status\` 的選單選剛開始播的影片。` : "⚠ 讀不到清單，請再試一次。"); }
+    const press = { id: now.toString(36), start: r.start, next: r.next, list: c.list }; await setState(env, "press", JSON.stringify(press));
+    const paused = await pauseFor(env), prev = c.list[(r.next - 1 + c.list.length) % c.list.length];
+    // a separate DM: the reply to a slash command disappears, and the video may last an hour
+    await dm(env, { content: `⏺ **新影片播放中**（從 ${twTime(r.start + PLAYER_DELAY_MS)} 起，接在 ${entryName(prev, c.byId)} 之後）\n它播完、換到下一支的那一刻，按「播完了」。${paused ? "\n網站已暫停顯示時刻表。" : ""}`, allowed_mentions: NO_PINGS, components: [rowOf(btn(1, "播完了", "led:" + press.id), btn(2, "取消", "lcx:" + press.id))] });
+    return add("⏺ 已記錄。播完時，按我剛私訊你的「播完了」。");
+  }
+  if (k === "led" || k === "lcx") {
+    const press = JSON.parse((await getState(env, "press")) || "null"); if (!press || press.id !== id) return add("這次記錄已經結束或過期了。");
+    await setState(env, "press", "");
+    if (k === "lcx") return add("已取消。網站還在暫停，要恢復用 `/radio resume`。");
+    const c = await currentList(env), p = planInsert(press.list, c.byId, press, t);
+    if (p.error || press.list.some(x => x.n == null && !c.byId.has(x.id))) return add(`⚠ 算出來的長度是 ${lenText(p.len || 0)}，不合理，沒有套用。網站還在暫停，要恢復用 \`/radio resume\`。`);
+    const plan = await savePlan(env, { by: "phone", ...p, sheet: "時間是照你按的時刻算的，可能差幾秒。" });
+    return { content: planText(plan, c.byId), components: planButtons(plan.id) };
+  }
+  if (k === "lsh") {
+    const c = await currentList(env), index = +(i.data.values || [])[0];
+    if (id !== listSig(c.list) || !(index >= 0 && index < c.list.length)) return add("清單剛剛換過了，請重新輸入 `/radio status`。");
+    const p = planShift(c.list, c.anchor, c.byId, index, t); if (p.error) return add("⚠ 讀不到清單，請再試一次。");
+    const plan = await savePlan(env, { by: "phone", ...p, sheet: `剛開始播：${entryName(c.list[index], c.byId)}` });
+    return { content: planText(plan, c.byId), components: planButtons(plan.id) };
+  }
+  if (k === "lok" || k === "lno") {
+    const plan = await readPlan(env); if (!plan || plan.id !== id || plan.status) return add(plan && plan.id === id ? plan.status === "applied" ? "這份清單已經套用了。" : "已經選過「先不要」了。" : "這份清單已經被更新的取代，沒有套用。");
+    if (k === "lno") { await setState(env, "plan", JSON.stringify({ ...plan, status: "declined" })); return add((await liveNow(env)).active ? "先不套用。網站維持現在的狀態；要改回原本的時刻表用 `/radio resume`。" : "先不套用，網站照原本的時刻表。"); }
+    const D = (await loadRadio(env)).D, ids = new Set(D.videos.map(v => v.id)); if (plan.list.some(x => x.n == null && !ids.has(x.id))) return add("⚠ data.json 的編號已經換過，這份清單不能用了，沒有套用。");
+    const { raw, live: cur, changed } = await liveSnapshot(env);
+    const live = { active: true, mode: "confirmed", updated: now, since: cur.since || now, confirmed_at: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: !plan.trial }, loop_s: plan.loop_s, anchor: plan.anchor, list: plan.list, by: plan.by, trial: plan.trial, shift: plan.shift };
+    if (changed || !await writeLive(env, raw, live)) return { ...add("清單狀態剛剛有變動，還沒套用，請再按一次。"), components: planButtons(plan.id) };
+    await setState(env, "plan", JSON.stringify({ ...plan, status: "applied" }));
+    return add(`✅ 已套用，網站恢復顯示時刻表（開著的網頁約 1 分鐘內更新）。${plan.shift ? "" : plan.trial ? "下一輪會再核對一次，確認有再播才寫進 data.json。" : "電腦開著時會自動寫進 data.json。"}`);
+  }
+  // lsame / lback: the answer about the next loop
+  const { raw, live, changed } = await liveSnapshot(env);
+  if (changed || !live.active || live.mode !== "confirmed" || !live.trial || String(live.confirmed_at) !== id) return add("這項核對已經結束了。");
+  if (k === "lsame") { await endTrial(env, live, null); return add("✅ 已確認。電腦開著時會自動寫進 data.json。"); }
+  const b = planBack(live.trial);
+  if (!await writeLive(env, raw, { ...live, updated: now, confirmed_at: now, list: b.list, anchor: b.anchor, loop_s: undefined, trial: undefined, back: true })) return { ...add("清單狀態剛剛有變動，請再按一次。"), components: trialButtons(id) };
+  return add("↩ 已移除新影片，網站改回原本的順序，時間接著現在的位置算。");
+}
+async function endTrial(env, live, why) {
+  const s = await readLive(env); if (!s.live.trial || s.live.confirmed_at !== live.confirmed_at) return;
+  const { trial, ...rest } = s.live; if (!await writeLive(env, s.raw, { ...rest, updated: Date.now(), checked_at: Date.now() })) return;
+  if (why) await dm(env, `✅ **新清單已確認**：${why}。電腦開著時會自動寫進 data.json。`);
+}
+// Every minute: the check one loop after a trial, and what became of an applied list
+const UNWRITTEN_MS = 36 * 3600e3;
+async function planWatch(env) {
+  const { raw, live } = await readLive(env), now = Date.now();
+  if (!live.active) { if (live.done && (await getState(env, "planDone")) !== String(live.done)) { await dm(env, "✅ 新清單已寫進 data.json 並部署，網站和 Bot 都用新的時刻表。"); await setState(env, "planDone", String(live.done)); } return; }
+  if (live.mode !== "confirmed") return;
+  if (!live.trial) {
+    if (!live.shift && now - (live.checked_at || live.confirmed_at) > UNWRITTEN_MS && !live.told) { if (await writeLive(env, raw, { ...live, told: now })) await dm(env, "⚠ 套用的新清單超過 36 小時還沒寫進 data.json：可能是電腦沒開，或自動更新的測試沒通過。網站照新清單正常顯示，Bot 的查詢和提醒還在暫停。"); }
+    return;
+  }
+  const tr = live.trial, probe = trialProbeMs(tr); if (now < probe) return;
+  const fp = JSON.parse((await getState(env, "fpNow")) || "null"), v = trialVerdict(tr, fp);
+  if (v === "same") return endTrial(env, live, "下一輪同一位置又播了一次（觀測頁聽到）");
+  if (v == null && now < probe + 2 * 60000) return;   // the observer may still be recognising it
+  const asks = (tr.asks || 0) + 1, next = asks >= 4 ? Number.MAX_SAFE_INTEGER : tr.at + live.loop_s * 1000;
+  if (!await writeLive(env, raw, { ...live, trial: { ...tr, asks, last: tr.at, at: next } })) return;
+  const what = tr.heard === "new" ? "多出來的那支影片" : "少掉的那支影片";
+  await dm(env, { allowed_mentions: NO_PINGS, components: trialButtons(live.confirmed_at), content: v === "back"
+    ? `🔎 **新清單核對：這一輪沒有再出現**\n約 ${twTime(tr.at + PLAYER_DELAY_MS)}，觀測頁聽到電台照原本的順序播。${what}可能只是一次性的，要改回原本的順序嗎？`
+    : `🔎 **新清單核對：請幫忙看一眼**\n約 ${twTime(tr.at + PLAYER_DELAY_MS)} 是下一輪的同一位置，${tr.heard === "new" ? "多出來的那支影片有再播嗎？" : "順序還是和上次一樣（少一支）嗎？"}觀測頁沒開或聽不出來，所以要問你。${asks < 4 ? "不回答也沒關係，下一輪會再問。" : ""}` });
+}
+// "Time looks wrong?" on the website: { visitor (random id kept in that browser), video }. No IP is stored, only a
+// one-way tag that changes every day (sync_reports, 7 days). Enough different people within 20 minutes = one DM.
+const REPORT_NEED = 3, REPORT_WINDOW_MS = 20 * 60000, REPORT_QUIET_MS = 2 * 3600e3;
+async function visitorReport(request, env) {
+  const out = (o, status = 200) => { const r = json(o, status); r.headers.set("Access-Control-Allow-Origin", "*"); return r; };
+  try {
+    const text = await request.text(); let b = null; try { b = text.length <= 300 ? JSON.parse(text) : null; } catch (e) {}
+    const visitor = String(b?.visitor || ""), video = +b?.video; if (!/^[\w-]{8,40}$/.test(visitor) || !Number.isInteger(video) || video < 0 || video > 2000) return out({ error: "bad report" }, 400);
+    const now = Date.now(), ip = request.headers.get("CF-Connecting-IP") || "", day = new Date(now).toISOString().slice(0, 10);
+    const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${env.OBSERVER_TOKEN || ""}|${day}|${ip}`))), net = [...h.slice(0, 9)].map(x => x.toString(16).padStart(2, "0")).join("");
+    if (await schedulePaused(env)) return out({ ok: true, paused: true });
+    // one per person and network in the window, in one statement
+    const r = await env.DB.prepare(`INSERT INTO sync_reports (at, visitor, net, video_id, offset_s) SELECT ?, ?, ?, ?, 0
+      WHERE NOT EXISTS (SELECT 1 FROM sync_reports WHERE at > ? AND (visitor = ? OR net = ?))`).bind(now, visitor, net, video, now - REPORT_WINDOW_MS, visitor, net).run();
+    if (!r.meta.changes) return out({ ok: true });
+    const n = (await env.DB.prepare("SELECT COUNT(DISTINCT net) AS n FROM sync_reports WHERE at > ?").bind(now - REPORT_WINDOW_MS).first()).n;
+    if (n < REPORT_NEED) return out({ ok: true });
+    // only the request that moves the time on sends the DM
+    const won = await env.DB.prepare("INSERT INTO state (k, v) VALUES ('reportDm', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(state.v AS INTEGER) < ?").bind(String(now), now - REPORT_QUIET_MS).run();
+    if (won.meta.changes) { const beat = +(await getState(env, "obsBeat")) || 0;
+      await dm(env, { content: `🙋 **${n} 位訪客回報「時間不對」**（20 分鐘內）\n${beat && now - beat < 70 * 60000 ? "觀測頁正在跑，如果真的有變動，它會自己處理。" : "觀測頁沒有在跑，請看一眼電台。"}\n\n${REPORT_HINT}`, allowed_mentions: NO_PINGS, components: await reportButtons(env) }); }
+    return out({ ok: true });
+  } catch (e) { console.error("report failed:", e && e.stack || e); return out({ error: "try again later" }, 503); }
+}
+
 async function interactions(request, env) {
   const body = await request.text();
   const ok = await verifyDiscord(env.DISCORD_PUBLIC_KEY, request.headers.get("X-Signature-Ed25519"), request.headers.get("X-Signature-Timestamp"), body);
@@ -1278,6 +1447,7 @@ async function interactions(request, env) {
     // (v73) Buttons in the owner's DM about a server's request: the message is replaced by the decision.
     if (i.type === 3) {
       const [k, gid] = String(i.data.custom_id || "").split(":");
+      if (userOf(i) === env.NOTIFY_USER_ID && LIST_BUTTONS.has(k)) return json({ type: 7, data: { allowed_mentions: NO_PINGS, components: [], ...await listButton(env, i, k, gid) } });
       if (userOf(i) !== env.NOTIFY_USER_ID || !gid || (k !== "gok" && k !== "gno")) return quiet(tr_(L, "ownerOnly"));
       const msg = await decideGuild(env, gid, k === "gok");
       return json({ type: 7, data: { content: (i.message?.content || "") + "\n\n" + msg, components: [], allowed_mentions: NO_PINGS } });
@@ -1303,7 +1473,9 @@ async function interactions(request, env) {
       case "subscribe": return quiet(await cmdSubscribe(env, i, L, opt("lang")));
       case "unsubscribe": return quiet(await cmdUnsubscribe(env, i, L));
       case "webhook": return quiet(await cmdWebhook(env, i, L));
-      case "radio": return quiet(await cmdRadio(env, i, L));
+      case "radio": { const text = await cmdRadio(env, i, L);   // status also offers the buttons for a change nobody recorded
+        if (userOf(i) !== env.NOTIFY_USER_ID || (i.data.options || [])[0]?.name !== "status") return quiet(text);
+        return json({ type: 4, data: { content: text.slice(0, 1700) + "\n\n" + REPORT_HINT, flags: 64, components: await reportButtons(env) } }); }
       case "remind": return quiet(await cmdRemind(env, i, L));
       case "follow": return quiet(await cmdFollow(env, i, L, opt("lang")));
       case "unfollow": return quiet(await cmdUnfollow(env, i, L));

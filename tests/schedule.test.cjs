@@ -32,7 +32,7 @@ function fixture(TOTAL = 120.125) {
     StationUI: {invalidate: noop, edition: () => "", remainingTime: String, thumb: () => ""},
     renderBanner: noop, renderFoot: noop, renderStick: noop, viewersTick: noop,
     renderList: noop, renderSongs: noop, renderCal: noop, renderFix: noop, renderOwner: noop,
-    T: k => k, esc: String, tfmt: String, splitLook: () => false, nm: () => "", onlyTag: () => "",
+    T: k => k, esc: String, tfmt: String, splitLook: () => false, nm: () => "", segName: t => t.name, onlyTag: () => "",
     board: nodes.nextlist
   };
   vm.runInNewContext([
@@ -49,6 +49,17 @@ function fixture(TOTAL = 120.125) {
   };
   return c;
 }
+
+test("the next part's name follows the page language; song names stay as they are", () => {
+  const tracks = [{name: "MILABO", start: 0}, {name: "焼き野菜串", start: 60, kind: "other"}, {name: "彷徨い酔い温度", start: 120}];
+  const v = {id: 1, title: "Example", duration: 180, tracks}, c = {RADIO: R, LANG: "en", D: {videos: [v]}, T: k => k, esc: String};
+  vm.runInNewContext(section("const nmRaw", "const cut8") + section("function syncSeg(", "\n}") + "\n}\nthis.syncSeg = syncSeg;", c);
+  const next = (lang, k) => { c.LANG = lang; return c.syncSeg({v, i: 0, k, within: tracks[k].start + 5}).name; };
+  assert.equal(next("en", 0), "Grilled vegetable skewers");
+  assert.equal(next("zh-TW", 0), "烤蔬菜串");
+  assert.equal(next("ja", 0), "焼き野菜串");
+  assert.equal(next("en", 1), "彷徨い酔い温度");
+});
 
 test("both lists group contiguous playlist runs without reordering or merging across gaps", () => {
   const c = fixture();

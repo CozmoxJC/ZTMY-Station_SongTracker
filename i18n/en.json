@@ -445,5 +445,20 @@
  "上一天": "Previous day",
  "下一天": "Next day",
  "預覽這個時刻": "Preview this time",
- "預覽時刻不會改變直播": "Previewing a time does not change the live stream."
+ "預覽時刻不會改變直播": "Previewing a time does not change the live stream.",
+ "播的是別部影片？": "A different video is playing?",
+ "回報": "Report it",
+ "已回報，謝謝！": "Reported, thank you!",
+ "回報失敗，請稍後再試": "Could not send the report. Please try again later.",
+ "✔ 已修正：「{n}」起點 {a} → {b}（只改這一首）": "✔ Corrected: \"{n}\" now starts at {b}, was {a} (only this track)",
+ "整支平移…": "Shift the whole video…",
+ "所有片段起點（第一段除外）一起加減同樣的秒數": "Move the start of every part except the first by the same number of seconds",
+ "觀測頁聽到的安靜點（片段邊界候選）：": "Quiet points heard by the observer page (possible part boundaries): ",
+ "最長 {l} 秒，出現 {n} 圈": "longest {l} s, heard in {n} loops",
+ "所有片段起點一起加減幾秒？（例如 4 或 -2）": "Move the start of every part by how many seconds? (e.g. 4 or -2)",
+ "請輸入秒數，例如 4 或 -2": "Enter a number of seconds, e.g. 4 or -2",
+ "✔ #{id} 的 {n} 個片段起點都{d}": "✔ Moved {n} part starts of #{id} {d}",
+ "延後 ": "later by ",
+ "提早 ": "earlier by ",
+ " 秒": " s"
 }
