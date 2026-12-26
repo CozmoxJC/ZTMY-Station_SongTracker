@@ -100,7 +100,7 @@ function skyline(seed, miniature = false) {
     program.id = "program";
     stage.append(pin, program);
     program.append(...document.querySelectorAll("main > section"));
-    pin.insertAdjacentHTML("afterbegin", '<button id="artwork" hidden><span></span></button><button id="compactSong" hidden></button>');
+    pin.insertAdjacentHTML("afterbegin", '<button id="artwork" hidden><span></span></button><div id="songRow"><button id="compactSong" hidden></button><button type="button" id="chatSync" aria-expanded="false" hidden></button></div>');
     $("artwork").onclick = openStation;
     $("compactSong").onclick = () => window.scrollTo(0, 0);
     const tools = document.createElement("div");

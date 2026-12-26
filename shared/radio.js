@@ -154,7 +154,8 @@
       const raw = t.song || t.name; if (!raw) return;
       if (opt.skipOther && !isSong(t)) return;
       if (isCont(v, k)) return;   // the same song going on after a part (band intro): one place, the song's first entry
-      const key = canon(raw); if (!m.has(key)) m.set(key, []); m.get(key).push({ v, t, k });
+      // a talk about a song ("About Songwriting") is not that song: it keeps its own name
+      const key = isSong(t) ? canon(raw) : raw; if (!m.has(key)) m.set(key, []); m.get(key).push({ v, t, k });
     }));
     return m;
   }

@@ -456,8 +456,8 @@ const onlyMark = v => v.live_new ? "【" + T("新") + "】" : isOnly(v) ? "【" 
 const tfmt = ms => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: HOUR12 ? "h12" : "h23" }).format(ms);
 const getNextN = () => { const mx = D ? D.videos.length - 1 : 70, raw = localStorage.getItem("ztmy_nextN"), n = raw === "all" ? mx : parseInt(raw); return Math.min(Math.max(n || 10, 1), mx); };
 const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); };   // After a new record the old manual nudge is no longer needed
-// Where a video comes from: a concert, a broadcast or a release. By the video's permanent number (key), so renumbering does not matter.
-// Facts checked 2026-12-25 against the official site and news reports; the texts are our own.
+// Where a video comes from: a concert, a broadcast or a release, and what a music video was made for. By the video's permanent number (key), so renumbering does not matter.
+// Facts checked 2026-12-25 and 26 against the official site and news reports; the texts are our own.
 const SHOWS = [
   [[2], "EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」", ["2025-09-02"], "在大阪・關西萬博會場的 EXPO Arena「Matsuri」舉行，是樂團自己製作的免費演出，也是 2025 年體育館巡迴的完結篇。"],
   [[3, 23], "ZUTOMAYO INTENSE II「坐・ZOMBIE CRAB LABO」", ["2026-02-28", "2026-06-18"], "日本與亞洲巡迴，從日本武道館開始，在神戶結束，途中也到了首爾、新加坡、曼谷、台北和香港。"],
@@ -467,11 +467,50 @@ const SHOWS = [
   [[13, 24, 36, 48], "ZUTOMAYO FACTORY「鷹は飢えても踊り忘れず」", ["2022-04-16", "2022-04-17"], "在埼玉超級競技場的兩天演出，是當時觀眾最多的單獨公演。"],
   [[25, 49], "本格中華喫茶・愛のペガサス ～羅武の香辛龍～", ["2024-05-04", "2024-05-05"], "在 K-Arena 橫濱的兩天演出，為全國巡迴「喫茶・愛のペガサス」作總結，兩天約 2 萬人到場。"],
   [[28], "LEGACY ZOMBIE LABO「文禍伝雷」奈良・平城京", ["2026-10-10", "2026-10-11"], "在奈良平城宮跡歷史公園的戶外演出，兩天約 6 萬 5 千人到場。這裡是第一次舉辦這種規模的音樂會。"],
+  [[16], "LEGACY ZOMBIE LABO「文禍伝雷」奈良・平城京", ["2026-10-10", "2026-10-11"], "奈良公演「文禍伝雷」的名場面：『猫リセット』唱到一半，ACAね 喊出奈良縣吉祥物「せんとくん」，歌曲接進它的主題曲『せんとくんなら知っている』，它也上台跳舞。這是せんとくん第一次和民間活動合作。"],
   [[35], "やきやきヤンキーツアー（炙りと燻製編）", ["2020-11-29"], "2020 年 11 月到 2021 年 1 月、在 3 個地方舉行的巡迴。這段影片錄自東京花園劇場的公演。"],
   [[38], "オンラインライブ NIWA TO NIRA", ["2020-08-06"], "他們的第一場線上演唱會。原本要在幕張舉行的公演因疫情延期，那天改成在網路上演出。"],
   [[39], "ZUTOMAYO 8bit Vol.1", ["2021-02-10"], "10 首歌的 8bit（紅白機風格）版本。這 10 首原本是專輯『ぐされ』的店鋪特典 CD，每家店 2 首；上面是專輯的發行日。"],
-  [[46], "MTV Unplugged: ZUTOMAYO", ["2021-12-04"], "MTV 的不插電現場節目。上面是首播日期。"],
-  [[63], "Spotify “Go Stream” Live", ["2022-07"], "Spotify 的現場演奏影片系列，他們是第一波登場的兩組之一。上面是系列開始的月份。"],
+  [[46], "MTV Unplugged: ZUTOMAYO", ["2021-12-04"], "日本 MTV 的不插電演出節目，2021 年 12 月 4 日晚上 9 點在電視上首播，長一小時。YouTube 上沒有公開。ACAね 說這次是「不插電（？）的類比樂團編制」，也很高興能在一直憧憬的地方演奏。歌單裡還有翻唱くるり的『琥珀色の街、上海蟹の朝』。"],
+  [[63], "Spotify “Go Stream” Live", ["2022-07-20"], "Spotify 在日本推出的現場演奏影片系列，這天開始，他們和 Vaundy 是第一波。內容是三首歌的現場版，前後各有一段序曲和尾聲；原本拍成直式影片，也剪成了 Spotify 的電視廣告。"],
+  // Everything else has no name of its own here: the video's title already says it. The date is the day it came out; for songs without a video, the album's.
+  [[66], "", [], "2026 年 12 月 24 日加進電台的聖誕影片。「アピクラ」是全國巡迴「アピクラ電機」的簡稱，巡迴從 2027 年 1 月開始，共 36 場；從片名看，這是彩排的影片。"],
+  [[67], "", [], "2026 年 12 月 24 日加進電台的聖誕短片，唱的是『正しくなれない』。"],
+  [[68], "", [], "2026 年 12 月 24 日加進電台的短片，翻唱 supercell 2009 年的單曲，也就是動畫『化物語』的片尾曲。"],
+  [[69], "", [], "2026 年 12 月 24 日加進電台的自彈自唱短片，翻唱山下達郎的聖誕名曲。ACAね 在 2018 年 12 月 24 日也在 X 發過這首歌的自彈自唱。"],
+  [[29], "", ["2023-06-29"], "把歌曲的演奏段落接成約 10 分鐘的純音樂串燒，配上動畫。在第三張專輯『沈香学』發行的同一個月公開。"],
+  [[50], "", ["2024-08"], "談『Blues in the Closet』怎麼寫成的影片，有字幕。這首歌是動畫電影『好きでも嫌いなあまのじゃく』的插曲。"],
+  [[57], "", ["2024-09"], "談『海馬成長痛』怎麼寫成的影片，有字幕，在 MV 公開約兩週後推出。"],
+  [[1], "", ["2018-06-04"], "他們的第一支作品，活動就從這支 MV 開始。動畫由 Waboku 製作，歌曲收錄在第一張迷你專輯『正しい偽りからの起床』。"],
+  [[4], "", ["2026-03-25"], "第四張專輯『形藻土』的開場曲，只有 1 分 07 秒。"],
+  [[6], "", ["2019-10-18"], "第一張專輯『潜潜話』的收錄曲，在專輯發行前先公開。動畫由 Waboku 製作。"],
+  [[9], "", ["2026-03-25"], "第四張專輯『形藻土』的收錄曲，排在第 12 首，緊接在『ultra魂』後面。"],
+  [[12], "", ["2020-12-17"], "真人電影『約束のネバーランド』的主題歌，在電影上映前一天公開。影像由安田現象製作。"],
+  [[14], "", ["2020-07-13"], "第三張迷你專輯『朗らかな皮膚とて不服』的收錄曲，後來也收錄在第二張專輯『ぐされ』。動畫由 Waboku 製作。"],
+  [[15], "", ["2021-12-02"], "和求職網站 Indeed 合作的 MV，部分製作人員真的是從網站上徵求來的。導演是 YP，共有 12 位創作者參加。"],
+  [[17, 18], "", ["2026-04-01"], "愚人節企劃：標題寫「TVアニメOP」，其實是一部不存在的 90 年代動畫『ZUTOMAYO CARD -THE BATTLE BEGINS-』的片頭。卡牌遊戲 ZUTOMAYO CARD 則真的有。導演是 G子。"],
+  [[19], "", ["2022-04-07"], "收錄在第三張專輯『沈香学』。動畫由住在瑞士的插畫家 TV♡CHANY 製作。"],
+  [[20], "", ["2026-07-06"], "TV 動畫『スーパーの裏でヤニ吸うふたり』的片頭曲。導演是 G子，和『ultra魂』同一位。"],
+  [[21], "", ["2022-09-15"], "動畫電影『雨を告げる漂流団地』的插曲。影片裡，他們的角色「にらちゃん」透過相機窺看電影的世界。"],
+  [[26], "", ["2026-03-25"], "第四張專輯『形藻土』的最後一首，長 10 分 40 秒，是他們第一首超過 10 分鐘的歌。"],
+  [[27, 37, 65], "", ["2026-10-08"], "為奈良平城京公演「文禍伝雷」寫的主題曲，在公演前兩天沒有預告就公開。動畫由 TV♡CHANY 製作。"],
+  [[30], "", ["2020-05-14"], "第三張迷你專輯『朗らかな皮膚とて不服』的收錄曲，後來也收錄在第二張專輯『ぐされ』。動畫由はなぶし製作。"],
+  [[32], "", ["2022-10-20"], "TV 動畫『チェンソーマン』第 2 集的片尾曲；這部動畫每集的片尾曲都不同。動畫由 TV♡CHANY 製作。"],
+  [[34], "", ["2019-05-08"], "第二張迷你專輯『今は今で誓いは笑みで』的收錄曲，也收錄在第一張專輯『潜潜話』。影像由革蝉製作。"],
+  [[40], "", ["2021-01-20"], "電影『さんかく窓の外側は夜』的主題歌。動畫由はなぶし製作，在 MTV VMAJ 2021 得到最佳另類音樂錄影帶獎。"],
+  [[41], "", ["2026-01-29"], "第四張專輯『形藻土』的先行曲。歌名是西班牙文的「午夜」。動畫由 TV♡CHANY 製作。"],
+  [[42], "", ["2024-12-05"], "TV 動畫『ダンダダン』片尾曲的 MV，像官方自己做的 MAD：用了部分片尾動畫的原畫，讓「ターボババア」和他們的角色一起演出新的故事。導演是ゴル。"],
+  [[43], "", ["2021-06-18"], "和線上遊戲『PSO2 ニュージェネシス』合作的歌，也用在 Spotify 的電視廣告。動畫由えいりな刃物製作。"],
+  [[44], "", ["2022-12-15"], "他們第一首有客座歌手的歌，來賓是 hololive English 的 Mori Calliope，也用在 Spotify 的電視廣告。動畫由こむぎこ2000 製作。"],
+  [[45], "", ["2024-08-29"], "在 FUJI ROCK FESTIVAL '24 首次演唱的歌，後來收錄在迷你專輯『虚仮の一念海馬に託す』。動畫由 TV♡CHANY 製作。"],
+  [[52], "", ["2026-03-05"], "Hulu 影集『時計館の殺人』的片頭曲，改編自綾辻行人的推理小說。同系列的前一部『十角館の殺人』用的是他們的『低血ボルト』。"],
+  [[53], "", ["2025-06-12"], "電影『ドールハウス』的主題歌，在上映前一天公開。MV 裡也有人偶，和電影互相呼應。導演是のをか。"],
+  [[54], "", ["2025-05-22"], "NHK 兒童新聞節目『週刊情報チャージ！チルシル』的主題曲。MV 裡藏了許多過去作品的角色和物件，可以邊看邊找。動畫由 TV♡CHANY 製作。"],
+  [[55], "", ["2025-04-18"], "TV 動畫『阿波連さんははかれない season2』的片頭曲。動畫由ゴル製作。"],
+  [[56], "", ["2025-02-28"], "富士電視台連續劇『アイシー～瞬間記憶捜査・柊班～』的主題歌，是他們第一次唱黃金時段連續劇的主題歌。影像由革蝉製作。"],
+  [[58], "", ["2024-10-23"], "和迷你專輯『虚仮の一念海馬に託す』同一天公開。Waboku 隔了約四年再次製作他們的 MV，畫面裡有讓人想起『秒針を噛む』的角色和時鐘。"],
+  [[59], "", ["2024-05-23"], "動畫電影『好きでも嫌いなあまのじゃく』的主題歌，在電影公開前一天推出。動畫由はなぶし製作。"],
+  [[60], "", ["2020-03-06"], "第一張迷你專輯裡『サターン』的吉他版，編曲和吉他是 Tatsuro Shibayama，插畫和動畫由 Waboku 製作。"],
 ]; // [keys, original name, first and last day, text]
 const SHOW_OF = new Map(SHOWS.flatMap(s => s[0].map(k => [k, s])));
 function showDate(d) {
@@ -482,7 +521,28 @@ function showDate(d) {
 }
 function showInfo(v) {
   const s = SHOW_OF.get(v.key);
-  return s ? `<div class="show-info"><b lang="ja">${esc(s[1])}</b> <span class="mute">${esc(showDate(s[2]))}</span><p>${esc(T(s[3]))}</p></div>` : "";
+  if (!s) return "";
+  const date = s[2].length ? showDate(s[2]) : "", head = s[1] ? `<b lang="ja">${esc(s[1])}</b> <span class="mute">${esc(date)}</span>` : date && `<span class="mute">${esc(T("{d} 公開", { d: date }))}</span>`;
+  return `<div class="show-info">${head}<p>${esc(T(s[3]))}</p></div>`;
+}
+// "Up next": a video with a single track has nothing to open, so its introduction gets a small fold of its own
+function showMore(v, open) {
+  const key = "show-" + v.id, info = showInfo(v);
+  return info ? `<details class="show-more" data-board="${key}"${open.has(key) ? " open" : ""}><summary>${esc(T(SHOW_OF.get(v.key)[1] ? "演出介紹" : "影片介紹"))}</summary>${info}</details>` : "";
+}
+// Songs of others that the radio plays: who sang the original, and its official video
+const COVERS = { "君の知らない物語": ["supercell", "jpV5jeFlt_E"], "クリスマスイヴ": ["山下達郎", "1-xwxyHOyVw"], "琥珀色の街、上海蟹の朝": ["くるり", "NyddMMiViZc"] };
+// Songs the radio does not play: an official video on the band's channel, and what kind it is
+const SONG_VIDEOS = {
+  "こんなこと騒動": ["mlA-Z7zSLHU", "MV"], "Blues In The Closet": ["E8RMWLoAsa0", "MV"],
+  "またね幻": ["6PpOOKEGX-4", "Audio Track"], "間人間": ["Pd2HGnmkJ20", "Audio Track"], "グラスとラムレーズン": ["8FH4cBJ1y-E", "Audio Track"],
+  "優しくLAST SMILE": ["00GDulz0q8w", "Audio Track"], "はゔぁ": ["Ws4OaBFAa_s", "Audio Track"], "繰り返す収穫": ["AIB36neGqt4", "Audio Track"],
+  "過眠": ["4tDBohUTYAk", "Audio Track"], "奥底に眠るルーツ": ["o7jp25p-ZWU", "Audio Track"], "夜中のキスミ": ["zruIvqmwSIs", "Audio Track"],
+  "蟹しゃぶふぁんく": ["UHQJ1b-zYDM", "Audio Track"], "アンチモン": ["arkEQD4vsIk", "Audio Track"] };
+const officialLink = (id, kind) => id ? `<a href="https://youtu.be/${id}" target="_blank" rel="noopener">▶ ${esc(T("官方影片"))}${kind ? ` (${kind})` : ""}</a>` : "";
+function coverInfo(name) {
+  const n = nS(name || ""), k = n && Object.keys(COVERS).find(k => n.includes(nS(k)));
+  return k ? `<span class="song-info">${esc(T("原唱：{a}", { a: COVERS[k][0] }))} ${officialLink(COVERS[k][1])}</span>` : "";
 }
 const ytLink = v => v.youtube_id ? ` <a class="mute" href="https://youtu.be/${v.youtube_id}" target="_blank" rel="noopener">▶</a>` : "";
 
@@ -615,7 +675,7 @@ function boardHtml(L, v, rest, curStart, N) {
       `<button class="bt num" data-at="${ms}" title="${esc(T("預覽這個時刻"))}" aria-label="${esc(T("預覽這個時刻") + " · " + tfmt(ms) + " · " + (t.name ? segName(t) : video.title))}">${tfmt(ms)}</button>`;
     const left = ms == null ? "" : `<span class="bl num" data-t="${ms}">${esc(boardCountdown(ms))}</span>`;
     const origin = single && t.start == null ? `<span class="mute">${esc(T("影片開始"))}</span>` : "";
-    rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song || single ? "" : T("（片段）")}${meta}</div></div></div>`);
+    rows.push(`<div class="br${song ? "" : " seg"}"><div class="slot"><div>${when}${origin}</div>${left}</div><div class="entry">${single ? StationUI.thumb(video) : ""}<div class="bn">${nm(t)}${song || single ? "" : T("（片段）")}${meta}${coverInfo(t.song || t.name)}${single ? showMore(video, expanded) : ""}</div></div></div>`);
   };
   const group = (video, tracks, start, current) => {
     if (!current) dayRow(start);
@@ -623,7 +683,7 @@ function boardHtml(L, v, rest, curStart, N) {
     const label = current ? esc(T("這支影片接下來的曲目")) : `#${video.id} · ${esc(video.title)}${onlyTag(video)}`;
     const time = current ? "" : esc(T("{t} 起", {t: tfmt(start)})) + " · ";
     const key = String(video.id);
-    rows.push(`<details data-board="${key}"${expanded.has(key) ? " open" : ""}><summary class="bg">${StationUI.thumb(video)}<span class="bgv">${label}<span class="num bgt">${time}${esc(T("{n} 項", {n: tracks.length}))}</span></span></summary>`);
+    rows.push(`<details data-board="${key}"${expanded.has(key) ? " open" : ""}><summary class="bg">${StationUI.thumb(video)}<span class="bgv">${label}<span class="num bgt">${time}${esc(T("{n} 項", {n: tracks.length}))}</span></span></summary>${showInfo(video)}`);
     for (const t of tracks) row(t.start != null ? start + t.start * 1000 : null, t, video);
     rows.push("</details>");
     // A date change inside a collapsed group must still appear outside it.
@@ -657,6 +717,7 @@ function cardTime(ms, zone, locale, twelve) {
 }
 function renderStick() {
   StationUI.refresh();
+  chatSync(); reportState();
   const st = $("stick"); if (!st) return;
   const dl = $("stk-dl");   // the live delay in use and where it comes from; (v65) inside "Time off?", not on the card every visitor glances at
   if (dl) { const t = !ANCH || !ANCH.delayed ? T("以你按的對時為準") : T("播放延遲 {s} 秒（{src}）", { s: (DELAY_MS / 1000).toFixed(1), src: delayLive ? T("播放器即時量測") : delayKnown ? T("上次量到的值") : T("預設值") }); if (dl.textContent !== t) dl.textContent = t; }
@@ -749,7 +810,7 @@ function renderList() {
   const vids = playlistHtml(D.videos, v => { const mine = R.filter(r => r.vid === v.id), isCur = cur && cur.v.id === v.id;
     return `<li id="v${v.id}" ${isCur ? 'class="playing"' : ""}><details data-vid="${v.id}" ${openV.has(v.id) || isCur ? "open" : ""}><summary>${StationUI.thumb(v)}<span class="video-info"><span class="num mute">${ready() ? hms(v.off) : "–"}</span> <span class="tag">#${v.id}</span> ${esc(v.title)}${onlyTag(v)}${mine.length ? ` <span class="tag">● ${T("我的紀錄 {n}", { n: mine.length })}</span>` : ""} <span class="nowtag"></span></span></summary>
   ${ready() ? `<div class="mute num">${T("下次開始：")}${fmt(nextAt(qms, v.off))}　${T("時長 ")}${hms(v.duration)}${v.est ? T("（估計值）") : v.solved ? T("（由紀錄推算）") : v.manual && EDIT ? T("（手動）") : ""}${ytLink(v)}</div>` : ""}
-  ${showInfo(v)}<ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}</li>`).join("")}</ol>
+  ${showInfo(v)}<ol>${v.tracks.map((t, k) => `<li data-k="${k}" style="border:0;padding:0">${nm(t)}${t.start != null && v.tracks.length > 1 ? ` <span class="num">${hms(t.start)}</span>` : ""}${coverInfo(t.song || t.name)}</li>`).join("")}</ol>
   ${mine.length ? "<ul>" + mine.map(r => recLine(r, false)).join("") + "</ul>" : ""}</details></li>`; }, true);
   $("list").innerHTML = `<div class="bar"><button data-a="jump">${T("▶ 跳到正在播放")}</button>${EDIT ? `<button data-a="recs">↓ ${T("我記錄的時間（{n}）", { n: R.length })}</button>` : ""}</div>` + vids +
   (!EDIT ? "" : `<details id="recs" class="now" style="margin-top:12px" ${R.length ? "open" : ""}><summary><b>${T("我記錄的時間（{n}）", { n: R.length })}</b></summary>
@@ -954,13 +1015,13 @@ function updateSongs() {
     const occ = idx.get(selSong) || [];
     const sr = all.find(r => r.n === selSong);
     $("songres").innerHTML = clear(esc(sr ? sr.lab : selSong)) + (EDIT ? `<div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>` : occ.length > 1 ? `<div class="mute">${T("電台裡有 {n} 個版本", { n: occ.length })}</div>` : "")
-      + (occ.length ? occHtml(occ) : `<p class="mute">${T("電台目前沒有收錄這首。")}</p>`);
+      + coverInfo(selSong) + (occ.length ? occHtml(occ) : `<p class="mute">${T("電台目前沒有收錄這首。")}</p>${officialLink(...(SONG_VIDEOS[selSong] || []))}`);
     return;
   }
   if (selVid) {
     const v = D.videos.find(x => x.id === selVid);
     $("songres").innerHTML = clear(`#${v.id} ${esc(v.title)}`) + showInfo(v) + occHtml([{ v, t: v.tracks.length === 1 ? v.tracks[0] : { name: T("影片開頭"), start: 0 } }])
-      + (v.tracks.length > 1 ? `<ul class="sub">${v.tracks.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${hms(t.start)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}</li>`).join("")}</ul>` : "");
+      + (v.tracks.length > 1 ? `<ul class="sub">${v.tracks.map(t => `<li class="${!RADIO.isSong(t) ? "mute" : ""}">${t.start != null ? `<span class="num mute">${hms(t.start)}</span> ` : `<span class="unk">${T("起點未知")}</span> `}${nm(t)}${coverInfo(t.song || t.name)}</li>`).join("")}</ul>` : v.tracks.map(t => coverInfo(t.song || t.name)).join(""));
     return;
   }
   const songRow = r => {
@@ -1221,18 +1282,46 @@ function pausedNow() {
 }
 // "A different video is playing?": tells the maintainer that the schedule looks wrong (once per 20 minutes and browser).
 // Sent: the number of the video shown here and a random id made for these reports, so one person counts once.
+const REPORT_EVERY = 20 * 60000;
+let reportSending = false, reportAt = 0;
+function reportSent() {
+  let at = reportAt; try { at = Math.max(at, +localStorage.getItem("ztmy_report_at") || 0); } catch (e) {}
+  return Date.now() - at < REPORT_EVERY;
+}
+// The button and the line beside it: they stay on "reported" until another report would count again.
+// aria-disabled, not disabled: the button keeps the keyboard focus.
+function reportState() {
+  const say = $("stk-rs"), b = $("stk-rb"); if (!say || !b) return;
+  const sent = reportSent(), label = sent ? "✓ " + T("已回報") : T("回報"), note = sent ? T("已記下，謝謝！多人回報時會通知維護者。") : "";
+  if (b.textContent !== label) b.textContent = label;
+  b.setAttribute("aria-disabled", String(sent || reportSending));
+  if (sent ? say.textContent !== note : say.dataset.sent === "1") say.textContent = note;
+  say.dataset.sent = sent ? "1" : "";
+}
 async function reportWrong() {
-  const say = $("stk-rs"), b = $("stk-rb"), t = Date.now(); if (!ready() || b.disabled) return;
+  const say = $("stk-rs"), t = Date.now(); if (!ready() || reportSending || reportSent()) return;
   const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-  if (t - (+get("ztmy_report_at") || 0) < 20 * 60000) { say.textContent = T("已回報，謝謝！"); return; }
   let id = get("ztmy_report_id"); if (!id) { id = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, "0")).join(""); set("ztmy_report_id", id); }
-  b.disabled = true; say.textContent = "";
+  reportSending = true; say.textContent = ""; reportState();
   try {
     const v = locate(now()).v, r = await fetch(WORKER + "/api/report", { method: "POST", body: JSON.stringify({ visitor: id, video: v.id }), signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error(r.status);
-    set("ztmy_report_at", String(t)); say.textContent = T("已回報，謝謝！");
+    reportAt = t; set("ztmy_report_at", String(t));
   } catch (e) { say.textContent = T("回報失敗，請稍後再試"); }
-  b.disabled = false;
+  reportSending = false; reportState();
+}
+// With the chat open the card is hidden, and its sync tools with it. The button beside the song shows just those tools
+// above the chat; the fold on the card goes back to how it was afterwards.
+let chatSyncOpen = false, syncWas = false;
+function chatSync(open) {
+  const b = $("chatSync"), stage = $("stage"), fold = $("stk-sync"); if (!b || !fold) return;
+  const talk = stage.classList.contains("conversation"), want = talk && (open ?? chatSyncOpen);
+  if (want !== chatSyncOpen) { if (want) syncWas = fold.open; fold.open = want || syncWas; chatSyncOpen = want; }
+  const can = talk && ready() && !PAUSE && isLive;
+  b.hidden = !can;
+  stage.classList.toggle("syncOpen", can && chatSyncOpen);
+  b.setAttribute("aria-expanded", String(chatSyncOpen));
+  const label = T("不同步？"); if (b.textContent !== label) { b.textContent = label; b.title = T("和直播不同步？"); }
 }
 // "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
 // playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
@@ -1790,17 +1879,19 @@ function mountChat(pin) {
   };
 }
 function renderChatBody(box) {
-  if (!chatOpen) return box.replaceChildren();
+  if (!chatOpen) { document.querySelector("#chatTools .chatfb")?.remove(); return box.replaceChildren(); }
   // The link stays visible because a blocked frame cannot be detected from here.
   if (!box.querySelector("iframe")) box.innerHTML = `<p class="chatfb"><span></span> <a target="_blank" rel="noopener noreferrer"></a></p><iframe src="${chatSrc()}" title="ZTMY TV chat"></iframe>`;
   chatFallback(box);
 }
 function chatFallback(box) {
-  const p = box.querySelector(".chatfb"); if (!p) return;
+  const p = box.querySelector(".chatfb") || document.querySelector("#chatTools .chatfb"); if (!p) return;
   p.firstChild.textContent = T("聊天室沒有顯示？");
   p.lastChild.textContent = T("到 YouTube 看聊天室");
   // Phones open the watch page, where the YouTube app shows the chat.
   p.lastChild.href = narrowChat() ? STATION_URL : CHAT_URL;
+  // Wide screens: beside "Live chat", so the chat itself gets that line. Only this line moves, never the frame.
+  if (narrowChat() ? p.parentNode === $("chatTools") : p.parentNode === box) narrowChat() ? box.prepend(p) : $("chatLive").after(p);
 }
 function layoutChat() {
   const mode = chatMode(chatOpen, narrowChat(), tab);
@@ -1883,6 +1974,7 @@ function renderWatch() {
   if (!w.querySelector(".wbar")) w.innerHTML = '<div class="wbar"></div>';
   if (!$("wchat")) mountChat(pin);
   layoutChat();
+  chatSync();
   if (!$("wplayer")) { const p = document.createElement("div"); p.id = "wplayer"; p.className = "wbox"; p.hidden = true; pin.appendChild(p); }
   // Preserve an active iframe when the browser supports state-preserving DOM moves.
   const pinned = watchOpen && playerPinned, dest = pinned ? pin : w;
@@ -1966,7 +2058,7 @@ function applyLang() {
     ts.innerHTML = lookPref() === "obs" ? `<option selected>${esc(T("深色（這個風格只有深色）"))}</option>`   // (v72, F16)
       : [["auto", "自動（依裝置）"], ["dark", "深色"], ["light", "淺色"]].map(([v, k]) => `<option value="${v}" ${v === tp ? "selected" : ""}>${T(k)}</option>`).join(""); }
   if ($("stk-nl")) {
-    $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("和直播不同步？"); $("stk-rl").textContent = T("播的是別部影片？"); $("stk-rb").textContent = T("回報");
+    $("stk-nl").textContent = T("校正"); $("stk-s").textContent = T("秒"); $("stk-0").textContent = T("歸零"); $("stk-fl").textContent = T("微調"); $("stk-hl").textContent = T("和直播不同步？"); $("stk-rl").textContent = T("播的是別部影片？"); reportState();
     $("stk-min").textContent = localStorage.getItem("ztmy_stk_min") === "1" ? T("展開") : T("收合");
     // Most visitors need nothing: the delay is taken off automatically. The buttons need someone who can hear the switch; fine-tune works without knowing the songs
     $("syncHelpLabel").textContent = T("如何校準？");
@@ -2031,6 +2123,7 @@ async function main() {
   };
   // Card controls: the next name and the delay are always shown; the sync tools (the two sync buttons and ±1/±5) fold under "Time doesn't match?", since most visitors never need them
   st.innerHTML = '<div id="stk-card"><div id="cardHead" hidden><span class="tag" id="cardTag"></span><button type="button" id="cardClock" class="num" aria-haspopup="dialog" aria-controls="timeset"><span id="cardTime"></span> <small id="cardZone"></small></button></div><div id="cardBody"></div></div><div id="stk-band" hidden></div><div id="stk-trk" class="mute" hidden></div><div class="nudge mute"><div class="nxrow"><div id="stk-nx" class="mute"></div><span id="stk-vw" class="wviewers mute"></span></div><div class="finerow"><details id="stk-sync"><summary><span id="stk-hl"></span><span id="stk-ck" class="unk"></span><span id="stk-nv" hidden> · <span id="stk-nl"></span> <b id="stk-n">0</b> <span id="stk-s"></span></span></summary><div id="stk-dl" class="mute"></div><div class="syncrow"><button data-n="sync-cur" id="stk-sc"></button><button data-n="sync-next" id="stk-sn"></button></div><div class="fine"><span id="stk-fl"></span> <button data-n="-5">−5</button><button data-n="-1">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="0" id="stk-0"></button></div><div id="stk-rp" class="fine"><span id="stk-rl"></span> <button type="button" data-n="report" id="stk-rb"></button> <span id="stk-rs" role="status"></span></div><details id="syncHelp"><summary id="syncHelpLabel"></summary><div id="stk-hint" class="hint"></div></details></details><button data-n="min" id="stk-min"></button></div></div><div id="stk-ring" hidden></div>';
+  $("chatSync").onclick = () => chatSync(!chatSyncOpen);
   $("stk-sync").ontoggle = () => {
     updateShrink();
     if ($("stk-sync").open && innerWidth < 960) {

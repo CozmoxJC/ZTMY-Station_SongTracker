@@ -132,3 +132,47 @@ test("split looks shrink the card only while the list sits below it; phones once
   assert.equal(run(375, "classic"), true);
   assert.equal(run(1280, "classic"), false);
 });
+
+test("a report says what happens next and cannot be sent again for 20 minutes", async () => {
+  const el = () => ({ textContent: "", dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
+  const run = async (ok, store = {}) => {
+    const els = { "stk-rs": el(), "stk-rb": el() }, sent = [];
+    let clock = 1e12;
+    const c = {
+      $: id => els[id], T: s => s, ready: () => true, now: () => 0, locate: () => ({ v: { id: 7 } }), WORKER: "", AbortSignal,
+      crypto: globalThis.crypto, Uint8Array, Date: { now: () => clock },
+      localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } },
+      fetch: async (u, o) => { sent.push(JSON.parse(o.body)); return { ok, status: ok ? 200 : 503 }; }
+    };
+    vm.runInNewContext(functions("const REPORT_EVERY", "// With the chat open the card is hidden"), c);
+    c.reportState();
+    return { c, els, sent, tick: ms => { clock += ms; c.reportState(); } };
+  };
+  const a = await run(true);
+  assert.equal(a.els["stk-rb"].textContent, "回報");
+  await a.c.reportWrong(); await a.c.reportWrong();
+  assert.equal(a.sent.length, 1); assert.equal(a.sent[0].video, 7);
+  assert.equal(a.els["stk-rb"].textContent, "✓ 已回報"); assert.equal(a.els["stk-rb"].attrs["aria-disabled"], "true");
+  assert.match(a.els["stk-rs"].textContent, /已記下/);
+  a.tick(20 * 60000);
+  assert.equal(a.els["stk-rb"].textContent, "回報"); assert.equal(a.els["stk-rs"].textContent, "");
+  const b = await run(false);
+  await b.c.reportWrong(); b.tick(1000);
+  assert.match(b.els["stk-rs"].textContent, /回報失敗/); assert.equal(b.els["stk-rb"].attrs["aria-disabled"], "false");
+  await b.c.reportWrong(); assert.equal(b.sent.length, 2);
+});
+
+test("with the chat open, a button beside the song shows the sync tools; the card's fold is put back afterwards", () => {
+  for (const before of [false, true]) {
+    const cls = new Set(["conversation"]), fold = { open: before }, b = { textContent: "", attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    const els = { chatSync: b, "stk-sync": fold, stage: { classList: { contains: k => cls.has(k), toggle: (k, on) => on ? cls.add(k) : cls.delete(k) } } };
+    const c = { $: id => els[id], T: s => s, ready: () => true, PAUSE: null, isLive: true };
+    vm.runInNewContext(functions("let chatSyncOpen = false", '// "observing": the list is changing'), c);
+    c.chatSync(); assert.equal(b.hidden, false); assert.equal(cls.has("syncOpen"), false);
+    c.chatSync(true); assert.equal(fold.open, true); assert.equal(cls.has("syncOpen"), true); assert.equal(b.attrs["aria-expanded"], "true");
+    c.PAUSE = {}; c.chatSync(); assert.equal(b.hidden, true); assert.equal(cls.has("syncOpen"), false); c.PAUSE = null;
+    c.chatSync(false); assert.equal(fold.open, before); assert.equal(cls.has("syncOpen"), false);
+    c.chatSync(true); cls.delete("conversation"); c.chatSync();
+    assert.equal(b.hidden, true); assert.equal(fold.open, before); assert.equal(cls.has("syncOpen"), false);
+  }
+});

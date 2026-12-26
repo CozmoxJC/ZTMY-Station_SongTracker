@@ -6,7 +6,10 @@
 
 ## v77
 - Wide windows (960 px and up) in the two styles with the list beside the card: the header, the button row, the card and the tabs stay where they are, and only the right side scrolls. The card used to move by about 130 px as the header went away and came back. In low windows the buttons sit beside the title; very low ones scroll as before. The notes at the foot of the page end the right side there.
-- All tracks: videos from a concert, a broadcast or a bonus CD now say which one, when and where, with a short introduction in the reader's language. The same text shows when a video is picked in Find a track.
+- All tracks: videos from a concert, a broadcast or a bonus CD now say which one, when and where, with a short introduction in the reader's language. The same text shows when a video is picked in Find a track, and in Up next when a video is opened (videos with a single track have a small fold for it).
+- Every video now has an introduction: music videos say when they came out, what they were made for and who made them. The ones for MTV Unplugged and Spotify "Go Stream" say more than one line.
+- The three songs by other artists name the original artist, with a link to the official video. The 13 songs the radio does not play link to the band's official upload.
+- Find a track: 海馬成長痛 and Blues In The Closet were missing from the list, because the "About Songwriting" talks about them were counted as the songs.
 - Links to the site and to the bot page show a title, a description and a picture when shared, and search engines get a description.
 - Find a track: the note about dashed lines and ◆ sits above the list of all songs instead of after its last row.
 - The header (title, time settings, language, settings) hides while scrolling down and comes back as soon as the page is scrolled up a little. It returned only at the very top, thousands of pixels away in All tracks.
@@ -22,9 +25,13 @@
 - Phones: song results keep the title beside the picture, "Playing then" under a chat post shows in full, and the viewer count no longer touches the edge.
 - The tab bar position in Settings shows the right value after turning a phone.
 - The card's title is smaller for parts that are not songs (talk, interludes, openings), so song names stand out. Both had the same size.
+- The song name on the card is smaller on wide screens in the two split styles: at most about 30 px, it grew to 41 px. Phones keep their size.
 - Names of parts (talk, interludes, cooking) follow the page language everywhere: "Next song" on the card and in the ring, the playing line in All tracks, and what screen readers say. Those showed the Japanese name. The screen reader line for the current track also changes right after switching the language, and the last untranslated texts of edit mode are translated.
 - With live chat open, the line below the player also names the video (number and title) under the track. It showed only the track, so an intro or a talk part did not say which video was playing.
 - "Out of sync with the stream?" has a new button, "Report it", for when a different video is playing. When people on three networks report within 20 minutes, the maintainer gets one message. Only the video number, a random id and a one-way daily tag of the network are kept, for 7 days (`POST /api/report`).
+- After a report the button turns into "✓ Reported" for 20 minutes and the line beside it says what happens next. It used to say only "thank you", also when nothing was sent again.
+- With the chat open, "Out of sync?" beside the song's name opens the sync tools and the report button above the chat. They were hidden together with the card.
+- Wide screens: the place to type in the live chat is no longer cut off. The chat keeps the height YouTube needs, the player keeps its size, and in lower windows the left side scrolls. The line with the YouTube link moved up beside "Live chat".
 - Changes of the radio's list can be handled from the maintainer's Discord messages: "a new video started" and "it ended" place a new video from the two presses, and "Apply" makes the site use the new list at once. One loop later the change is checked again, and a video that was played only once is taken out. While an applied list is in use, the bot and the schedule API stay paused until data.json carries it.
 - Every video in data.json has a permanent number (`key`) that stays the same when the list is renumbered.
 - The weekly refresh finds the hand-corrected track list of 『Spotify “Go Stream” Live』 by its YouTube id instead of its number, which had moved with the renumbering.

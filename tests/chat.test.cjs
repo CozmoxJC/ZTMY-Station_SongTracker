@@ -5,7 +5,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(require.resolve("../app.js"), "utf8");
 function fixture(width) {
-  const c = {innerWidth: width, tab: "songs", chatOpen: false, renderWatch() {}, alignChat() {}, pushes: 0, backs: 0};
+  const c = {innerWidth: width, tab: "songs", chatOpen: false, renderWatch() {}, alignChat() {}, pushes: 0, backs: 0, $: () => ({}), document: {querySelector: () => null}};
   c.history = {state:null, pushState(state) { this.state=state; c.pushes++; }, back() { c.backs++; }};
   c.matchMedia = () => ({matches:true});
   vm.runInNewContext(source.slice(source.indexOf("let chatReturn"), source.indexOf("function alignChat")), c);
@@ -445,4 +445,25 @@ test("Shrinking an open desktop chat keeps its iframe", () => {
   assert.equal(c.tab,"owner");
   assert.equal(frame(),original);
   assert.equal(writes(),1);
+});
+
+test("The chat's YouTube link sits beside the chat's name on wide screens, above the frame on phones, and goes with the chat", () => {
+  const c = fixture(960), log = [];
+  const box = {name:"box", kids:[], querySelector: s => box.kids.find(k => s === ".chatfb" ? k === p : k === "frame") || null,
+    prepend(x) { tools.kids = tools.kids.filter(k => k !== x); box.kids.unshift(x); x.parentNode = box; log.push("box"); }, replaceChildren() { box.kids = []; }};
+  const tools = {kids:[]};
+  const p = {firstChild:{}, lastChild:{}, parentNode:box, remove() { tools.kids = tools.kids.filter(k => k !== p); p.parentNode = null; }};
+  box.kids = [p, "frame"];
+  const live = {after(x) { box.kids = box.kids.filter(k => k !== x); tools.kids.push(x); x.parentNode = tools; log.push("tools"); }};
+  Object.assign(c, {T:s=>s, STATION_URL:"watch", CHAT_URL:"popout", chatSrc:()=>"", $:id => id === "chatTools" ? tools : live,
+    document:{querySelector:s => { assert.equal(s, "#chatTools .chatfb"); return tools.kids[0] || null; }}});
+  vm.runInNewContext(source.slice(source.indexOf("function renderChatBody"), source.indexOf("function layoutChat")), c);
+  c.chatOpen = true;
+  c.renderChatBody(box); c.renderChatBody(box);
+  assert.deepEqual(log, ["tools"]); assert.equal(p.lastChild.href, "popout"); assert.deepEqual(box.kids, ["frame"]);
+  c.innerWidth = 375;
+  c.renderChatBody(box);
+  assert.equal(p.parentNode, box); assert.equal(p.lastChild.href, "watch"); assert.equal(box.kids[0], p);
+  c.innerWidth = 960; c.renderChatBody(box); c.chatOpen = false; c.renderChatBody(box);
+  assert.equal(tools.kids.length, 0); assert.equal(box.kids.length, 0);
 });

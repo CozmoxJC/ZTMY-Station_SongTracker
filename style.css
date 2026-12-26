@@ -143,6 +143,11 @@ button.row.unlisted{border-style:dashed;color:var(--mute)}
 #list .video-info{min-width:0;overflow-wrap:anywhere}
 #songres h4{margin:12px 0 6px}
 .show-info{margin:8px 0;padding:2px 0 2px 10px;border-left:3px solid var(--line);font-size:.88rem;line-height:1.6;overflow-wrap:anywhere}.show-info p{margin:2px 0 0}
+.song-info{display:block;font-size:.88rem;line-height:1.6;color:var(--mute);font-weight:400}
+.song-info a,#songres p+a{color:var(--acc)}
+.board .bn .song-info{font-size:.8rem;margin-top:2px}
+.board .br:has(.show-more[open]){align-items:start}
+.show-more{font-weight:400}.show-more summary{cursor:pointer;width:fit-content;min-height:32px;line-height:32px;font-size:.84rem;color:var(--acc)}
 .picked{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0}.picked h3{margin:0;min-width:0;overflow-wrap:anywhere}.picked button{flex:none}
 #browse summary{color:var(--acc);cursor:pointer;margin:6px 0}
 /* v59: edit mode's to-check panel (bottom left) and the version number in the footer (5 taps = edit mode) */
@@ -441,7 +446,7 @@ li.sep,.loopnote{margin-left:0}
 :root:is([data-look=player],[data-look=fusion]) #pin #stick{background:none;border:0;margin:0;padding:6px;flex:0 1 auto}
 :root:is([data-look=player],[data-look=fusion]) #pin #wplayer{order:-1;width:100%;margin:0 0 12px}
 :root:is([data-look=player],[data-look=fusion]) #pinv{margin:0 0 5px;flex-basis:auto;width:100%}
-:root:is([data-look=player],[data-look=fusion]) #stk-card .trk{font-size:clamp(1.7rem,3vw,2.55rem);overflow-wrap:anywhere}
+:root:is([data-look=player],[data-look=fusion]) #stk-card .trk{font-size:clamp(1.7rem,2.2vw,1.85rem);overflow-wrap:anywhere}
 :root:is([data-look=player],[data-look=fusion]) #stk-card .trk.notsong{font-size:clamp(1.25rem,1.9vw,1.5rem)}
 :root[data-look=fusion] #stk-card .prog i{background:linear-gradient(90deg,#ae91ff,var(--acc))}
 @media(min-width:760px){
@@ -549,7 +554,16 @@ body:has(#owner[hidden]) #trfab{display:none}
 :root #stage.conversation #pin{display:flex;flex-flow:column nowrap;align-items:stretch;gap:0;min-width:0;max-height:none;padding:0;margin:0;background:var(--panel);border:none;border-radius:14px;overflow:visible}
 :root #stage.conversation #pin :is(#stick,#pinv){display:none}
 :root #stage.conversation #pin :is(#wplayer,#artwork){order:-1;width:100%;margin:0;flex:none}
-:root #stage.conversation #pin #compactSong{display:flex;order:1;align-items:center;text-align:left;min-width:0;gap:8px;font-size:.94rem;font-weight:600;padding:8px 10px;min-height:40px;background:none;color:var(--text);border:0;opacity:1;cursor:default}
+:root #stage.conversation #songRow{display:flex;order:1;align-items:center;flex:none;min-width:0}
+#songRow{display:contents}#stage:not(.conversation) #chatSync,#chatSync[hidden]{display:none}
+.conversation #chatSync{flex:none;margin:0 6px 0 0;padding:6px 10px;min-height:36px;font-size:.82rem;white-space:nowrap;color:var(--acc)}
+.conversation #chatSync[aria-expanded=true]{background:var(--hl)}
+/* The sync tools alone, between the song and the chat. */
+:root #stage.conversation.syncOpen #pin #stick{display:block;order:1;flex:none;margin:0;padding:2px 10px 8px;border:0;border-radius:0;background:none;box-shadow:none;cursor:default}
+#stage.syncOpen #stick :is(#stk-card,#stk-band,#stk-trk,#stk-ring,.nxrow,#stk-min,#stk-sync>summary){display:none}
+#stage.syncOpen #stick .finerow{display:flex;margin-top:0}
+#stk-rb[aria-disabled=true]{opacity:.75;cursor:default}
+:root #stage.conversation #pin #compactSong{display:flex;flex:1 1 auto;align-items:center;text-align:left;min-width:0;gap:8px;font-size:.94rem;font-weight:600;padding:8px 10px;min-height:40px;background:none;color:var(--text);border:0;opacity:1;cursor:default}
 .conversation #compactSong strong{min-width:0;flex:1}
 .conversation #compactSong .num{margin:0}
 .conversation #compactSong small{display:none}
@@ -574,7 +588,7 @@ body:has(#owner[hidden]) #trfab{display:none}
   :root #stage.chatLive #pin{position:static;min-height:calc(100dvh - 64px - env(safe-area-inset-bottom) - env(safe-area-inset-top));height:auto;overflow:visible}
   #stage.chatLive:not(.chatFocus) #wchat{flex:1 0 320px;min-height:320px}
   @media(max-height:690px){
-    :root #stage.chatLive:not(.chatFocus) #pin.hasp #compactSong{display:none}
+    :root #stage.chatLive.conversation:not(.chatFocus) #pin.hasp :is(#songRow,#stick){display:none}
   }
   #stage.conversation #pin :is(#wplayer,#artwork){max-height:max(200px,40dvh)}
   #stage.conversation:not(.chatLive) #pin{position:sticky;top:var(--navt,0px)}
@@ -590,7 +604,7 @@ body:has(#owner[hidden]) #trfab{display:none}
     border-radius:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
   }
-  :root #stage.chatFocus #pin :is(#artwork,#compactSong,#mcSpace,#chatMC,#chatOut){display:none}
+  :root #stage.conversation.chatLive.chatFocus #pin :is(#artwork,#songRow,#stick,#mcSpace,#chatMC,#chatOut){display:none}
   :root #stage.chatFocus #pin #wplayer{height:200px;aspect-ratio:auto;border-radius:0}
   #stage.chatFocus #chatTools{padding:0;gap:2px;min-height:40px;border:0}
   #stage.chatFocus #chatMax{margin-left:auto;min-width:44px}
@@ -678,7 +692,7 @@ header.top.away{transform:translateY(calc(-100% - var(--bar-h,0px) - 2px))}
 @media(max-width:959px){#stage.chatLive :is(#pinsent,#wplayer),#stage.chatLive #pin{scroll-margin-top:var(--bar-h,0px)}}
 @media(prefers-reduced-motion:no-preference){
   header.top{transition:transform .18s ease-out}
-  #minibar,#pin,#pin>:is(#wplayer,#compactSong),.playlist>.playlist-title,.playlist-heading,.fixbar{transition:top .18s ease-out}
+  #minibar,#pin,#pin :is(#wplayer,#compactSong),.playlist>.playlist-title,.playlist-heading,.fixbar{transition:top .18s ease-out}
 }
 /* Phones with the player pinned: only the video stays; the card scrolls away under it like the rest of the page. Its one-line
    version waits at the card's end and takes over when the card is gone, so the list never jumps. */
@@ -715,6 +729,14 @@ header.top.away{transform:translateY(calc(-100% - var(--bar-h,0px) - 2px))}
   }
   #stage.chatLive #pin :is(#wplayer,#artwork){max-height:max(200px,calc(100dvh - var(--hdr-h,0px) - var(--cap-h,0px) - 420px))}
   @media(max-height:700px){#stage.chatLive #wchat{flex-basis:160px;min-height:160px}}
+}
+/* YouTube cuts off the place to type when its chat gets less than about 310 px. Keep it whole and let the left side scroll. */
+@media(min-width:960px) and (min-height:500px){
+  #stage.chatLive #wchat{flex:1 0 320px;min-height:320px}
+  :root #stage.chatLive #pin #compactSong{padding-block:4px}
+  #chatTools .chatfb{flex:0 1 auto;min-width:0;padding:0 4px;border:0;line-height:1.3}
+  #chatTools #chatLive{flex:none;white-space:nowrap}
+  #chatTools .chatfb a{display:inline;min-width:0;min-height:0;padding:0;font-size:inherit;line-height:inherit;color:var(--acc);background:none}
 }
 /* A phone on its side: nothing but the header, the tabs and the one-line bar stays on the screen. */
 @media(max-height:510px){

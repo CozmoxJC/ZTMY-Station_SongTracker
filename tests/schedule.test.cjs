@@ -32,7 +32,7 @@ function fixture(TOTAL = 120.125) {
     StationUI: {invalidate: noop, edition: () => "", remainingTime: String, thumb: () => ""},
     renderBanner: noop, renderFoot: noop, renderStick: noop, viewersTick: noop,
     renderList: noop, renderSongs: noop, renderCal: noop, renderFix: noop, renderOwner: noop,
-    T: k => k, esc: String, tfmt: String, splitLook: () => false, nm: () => "", segName: t => t.name, onlyTag: () => "",
+    T: k => k, esc: String, tfmt: String, splitLook: () => false, nm: () => "", segName: t => t.name, onlyTag: () => "", showInfo: v => v.show ? "<p>intro</p>" : "", coverInfo: () => "", showMore: (v, open) => v.show ? `<details class="show-more" data-board="show-${v.id}"${open.has("show-" + v.id) ? " open" : ""}></details>` : "",
     board: nodes.nextlist
   };
   vm.runInNewContext([
@@ -292,7 +292,49 @@ test("every show introduction is translated, with readable dates", () => {
     vm.runInNewContext(section("const SHOWS = [", "const ytLink") + ";Object.assign(globalThis, { SHOWS, showDate, showInfo })", c);
     const own = c.SHOWS.flatMap(s => s[0]); assert.equal(new Set(own).size, own.length);
     for (const k of own) assert.match(c.showInfo({ key: k }), /show-info/);
-    assert.equal(c.showInfo({ key: 1 }), "");
+    assert.equal(c.showInfo({ key: 999 }), "");
+    const keys = require("../data.json").videos.map(v => v.key), missing = keys.filter(k => !own.includes(k)); assert.deepEqual(missing, []); assert.ok(own.every(k => keys.includes(k)));
+    for (const s of c.SHOWS) { const h = c.showInfo({ key: s[0][0] }); assert.equal(h.includes("<b "), !!s[1]); assert.equal(h.includes("mute"), s[2].length > 0); }
     const d = c.showDate(["2023-01-14", "2023-01-15"]); typeof range === "string" ? assert.equal(d, range) : assert.match(d, range);
   }
+});
+
+test("covers name the original artist, and songs the radio does not play link to an official upload", () => {
+  const D = require("../data.json"), seen = new Set(require("../seen_uploads.json")), nS = s => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+  const names = D.videos.flatMap(v => v.tracks.map(t => t.song || t.name || ""));
+  for (const LANG of ["zh-Hant", "zh-CN", "en", "ja", "ko"]) {
+    const words = LANG === "zh-Hant" ? null : require(`../i18n/${LANG}.json`);
+    const c = { esc: String, nS, T: (k, p = {}) => { if (words) assert.ok(words[k], `${LANG}: ${k}`); return (words ? words[k] : k).replace(/\{(\w+)\}/g, (_, x) => p[x]); } };
+    vm.runInNewContext(section("const COVERS = {", "const ytLink") + ";Object.assign(globalThis, { COVERS, SONG_VIDEOS, coverInfo, officialLink })", c);
+    for (const [song, [artist, id]] of Object.entries(c.COVERS)) {
+      assert.ok(names.some(n => nS(n).includes(nS(song))), song);
+      assert.ok(c.coverInfo(song).includes(artist)); assert.equal(c.coverInfo(song).includes("youtu.be"), !!id);
+    }
+    assert.equal(names.filter(n => c.coverInfo(n)).length, 3);
+    assert.equal(c.coverInfo("ultra魂"), ""); assert.equal(c.coverInfo(""), ""); assert.equal(c.officialLink(), "");
+    for (const [song, [id]] of Object.entries(c.SONG_VIDEOS)) {
+      assert.ok(seen.has(id), song); assert.ok(D.known_songs.some(k => (k.name || k) === song), song);
+      assert.ok(!names.some(n => nS(n) === nS(song)), song);
+    }
+  }
+});
+
+test("Up next offers the introduction of a single-track show video and keeps it open", () => {
+  for (const LANG of ["zh-Hant", "zh-CN", "en", "ja", "ko"]) {
+    const words = LANG === "zh-Hant" ? null : require(`../i18n/${LANG}.json`);
+    const c = { LOCALE: "en-US", esc: String, T: k => { if (words) assert.ok(words[k], `${LANG}: ${k}`); return words ? words[k] : k; } };
+    vm.runInNewContext(section("const SHOWS = [", "const ytLink") + ";Object.assign(globalThis, { showMore, SHOWS })", c);
+    const v = { id: 9, key: c.SHOWS[0][0][0] };
+    assert.match(c.showMore(v, new Set()), /<details class="show-more" data-board="show-9"><summary>[^<]+<\/summary><div class="show-info">/);
+    assert.match(c.showMore(v, new Set(["show-9"])), /data-board="show-9" open>/);
+    assert.equal(c.showMore({ id: 1, key: 999 }, new Set()), "");
+  }
+});
+
+test("a talk about a song does not hide the song in the song list", () => {
+  require("../shared/radio.js"); const R = globalThis.ZTMYRadio, D = require("../data.json"), m = R.songIndex(D, { seedKnown: true });
+  for (const n of D.known_songs) assert.ok((m.get(n) || []).every(o => R.isSong(o.t)) || R.NON_SONG.test(R.nS(n)), n);
+  const c = { esc: String, T: String }; vm.runInNewContext(section("const COVERS = {", "const ytLink") + ";globalThis.SONG_VIDEOS = SONG_VIDEOS", c);
+  assert.deepEqual(D.known_songs.filter(n => !m.get(n).length && !R.NON_SONG.test(R.nS(n))).sort(), Object.keys(c.SONG_VIDEOS).sort());
+  assert.ok(m.get("海馬成長痛").length >= 4); assert.equal(m.get("Blues In The Closet").length, 0);
 });
