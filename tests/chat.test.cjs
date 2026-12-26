@@ -70,7 +70,7 @@ function navigation(width) {
     replaceChildren() { frame = null; }
   };
   Object.assign(c, {
-    $, autoPinned:false, playerPinned:false, splitLook:()=>false, render() {}, renderOwner() {},
+    $, autoPinned:false, playerPinned:false, watchOpen:false, pinWanted:()=>true, splitLook:()=>false, render() {}, renderOwner() {},
     getComputedStyle:()=>({getPropertyValue:()=>""}), CHAT_URL:"", icon:()=>"",
     document: {querySelectorAll:()=>buttons, querySelector:q=>q==="nav"?{}:buttons.find(b=>q.includes(b.dataset.t))},
     renderWatch:()=>c.renderChatBody(box), chatSrc:()=>"https://www.youtube.com/live_chat?v=test"

@@ -5,7 +5,9 @@
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
 ## v77
+- #19 猫リセット and #23 ミラーチューン link to the full music videos. The links and pictures were from the 34 and 39 second versions on the same channel; the schedule already used the full lengths.
 - Wide windows (960 px and up) in the two styles with the list beside the card: the header, the button row, the card and the tabs stay where they are, and only the right side scrolls. The card used to move by about 130 px as the header went away and came back. In low windows the buttons sit beside the title; very low ones scroll as before. The notes at the foot of the page end the right side there.
+- Wide windows (960 px and up) always keep the player in the card, and Settings shows "Pin player" only on phones and narrow windows. Turned off on a computer, the player moved above the card and pushed everything else down.
 - All tracks: videos from a concert, a broadcast or a bonus CD now say which one, when and where, with a short introduction in the reader's language. The same text shows when a video is picked in Find a track, and in Up next when a video is opened (videos with a single track have a small fold for it).
 - Every video now has an introduction: music videos say when they came out, what they were made for and who made them. The ones for MTV Unplugged and Spotify "Go Stream" say more than one line.
 - The three songs by other artists name the original artist, with a link to the official video. The 13 songs the radio does not play link to the band's official upload.

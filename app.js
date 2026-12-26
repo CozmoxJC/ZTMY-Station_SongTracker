@@ -334,10 +334,10 @@ function applyNavPos() {
 let barH = 0, headOff = false, headY = 0, headTurn = 0;
 // Wide windows with the list beside the card: the header, the button row, the card and the tabs all stay where they are and only the
 // right side scrolls. "rows": header and buttons one above the other; "row": side by side, for low windows; "": the header hides as
-// everywhere else (too narrow, too low for the card, or a player that is not pinned and so sits in the button row).
+// everywhere else (too narrow or too low for the card).
 function fixedMode(h) {
-  const w = $("watch"), p = $("wplayer");
-  if (!w || !splitLook() || innerWidth < 960 || (p && p.parentNode === w && !p.hidden)) return "";
+  const w = $("watch");
+  if (!w || !splitLook() || innerWidth < 960) return "";
   if (innerHeight >= (innerWidth < 1100 ? 820 : 760)) return "rows";
   const wide = q => [...document.querySelectorAll(q)].reduce((s, x) => s + x.offsetWidth + 8, 0);
   return innerHeight >= (innerWidth < 1100 ? 740 : 640) && wide("header.top h1, header.top .tools, #watch .wbar>*") + 40 <= h.offsetWidth ? "row" : "";
@@ -1676,6 +1676,8 @@ let autoPinned = false;   // true when "Edit data" pinned the player itself (und
 let watchOpen = false, chatOpen = false, playerPinned = false;
 let chatReturn = "next";
 const narrowChat = () => innerWidth < 960;
+// Wide windows always keep the player in the card; the switch in Settings is for narrow ones, where a pinned player covers part of the list.
+const pinWanted = () => !narrowChat() || $("keepPlayer").checked;
 function chatMode(open, narrow, current) {
   if (open) return "live";
   return narrow && current === "owner" ? "archive" : "off";
@@ -1920,7 +1922,7 @@ let watchMode = localStorage.getItem("ztmy_private") === "1" ? "nc" : "acc";
 function openStation() {
   watchOpen = true;
   autoPinned = false;
-  playerPinned = $("keepPlayer").checked;
+  playerPinned = pinWanted();
   renderWatch();
 }
 function icon(name) {
@@ -2108,6 +2110,7 @@ async function main() {
   if (window.ResizeObserver) { const ro = new ResizeObserver(() => setHead()); ro.observe(top); ro.observe(wt); }
   if (window.matchMedia) window.matchMedia("(min-width:760px)").addEventListener?.("change", () => renderWatch());
   window.matchMedia("(min-width:960px)").addEventListener("change", () => {
+    autoPinned = false; playerPinned = watchOpen && pinWanted();
     if (narrowChat() && chatOpen && tab !== "owner") return chatNav("owner");
     renderWatch();
     if (chatOpen) alignChat();
@@ -2250,7 +2253,7 @@ async function main() {
   $("keepPlayer").onchange = e => {
     localStorage.setItem("ztmy_pin", e.target.checked ? "1" : "0");
     autoPinned = false;
-    if (watchOpen) { playerPinned = e.target.checked; renderWatch(); }
+    if (watchOpen) { playerPinned = pinWanted(); renderWatch(); }
   };
   $("privatePlayer").checked = watchMode === "nc";
   $("privatePlayer").onchange = e => {

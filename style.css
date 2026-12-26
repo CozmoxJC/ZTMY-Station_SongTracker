@@ -654,6 +654,7 @@ html:has(:is(#settings,#timeset)[open]){overflow:hidden}
 :is([data-look=classic],[data-look=obs])>.look-shot i:first-child{background:radial-gradient(circle,transparent 7px,var(--tone) 8px 10px,transparent 11px)}
 [data-look=obs]>.look-shot i:last-child{background:repeating-linear-gradient(#ffac42 0 1px,transparent 1px 4px)}
 .play-options label{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}
+@media(min-width:960px){.play-options #keepRow{display:none}}   /* wide windows always keep the player in place */
 :is(#settings,#timeset) input[role=switch]{appearance:none;width:44px;height:26px;border-radius:15px;cursor:pointer;background:var(--mute);padding:4px;border:none;margin:0}
 :is(#settings,#timeset) input[role=switch]::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:var(--bg)}
 :is(#settings,#timeset) input[role=switch]:checked{background:var(--acc)}

@@ -29,6 +29,26 @@ function fixture(delayed = true) {
   return c;
 }
 
+test("wide windows always pin the player, narrow ones follow the switch", () => {
+  for (const [innerWidth, checked, want] of [[1319,false,true],[960,false,true],[1319,true,true],[959,false,false],[390,false,false],[390,true,true]]) {
+    const c = { innerWidth, $: () => ({ checked }), renderWatch() {}, watchOpen: false, playerPinned: null, autoPinned: true };
+    vm.runInNewContext(functions("const narrowChat", "function chatMode(") + functions("function openStation()", "function icon("), c);
+    c.openStation();
+    assert.equal(c.playerPinned, want, `${innerWidth} ${checked}`);
+  }
+});
+
+test("crossing 960 px pins or releases an open player", () => {
+  const resize = source.split('matchMedia("(min-width:960px)").addEventListener("change", () => {')[1].split("});")[0];
+  let drawn = 0;
+  const c = { innerWidth: 390, $: () => ({ checked: false }), renderWatch() { drawn++; }, chatOpen: false, tab: "next", watchOpen: true, playerPinned: false, autoPinned: false };
+  vm.runInNewContext(functions("const narrowChat", "function chatMode(") + ";globalThis.cross = () => {" + resize + "}", c);
+  c.innerWidth = 1319; c.cross(); assert.equal(c.playerPinned, true);
+  c.innerWidth = 390; c.cross(); assert.equal(c.playerPinned, false);
+  c.watchOpen = false; c.innerWidth = 1319; c.cross(); assert.equal(c.playerPinned, false);
+  assert.equal(drawn, 3);
+});
+
 test("live delay uses the median of three consistent readings", () => {
   const c = fixture();
   c.sample(18100); c.sample(17900);
