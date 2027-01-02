@@ -2,7 +2,8 @@
 // 20:38:35.6 Taiwan time and lasted 786.4 s. Whatever data.json holds now: its third video plays the new one's part, and the
 // list before it is made by taking that video out.
 const test = require("node:test"), assert = require("node:assert/strict");
-const { worker, data: real } = require("./worker-fixture.cjs");
+// a fixed list: these tests do not follow data.json
+const { worker } = require("./worker-fixture.cjs"), real = require("./list-2026-12-25.json");
 const data = JSON.parse(JSON.stringify(real));
 // the evening of 12-24 as it was handled then: one new video of 786.4 s (it is four in data.json: keys 66 to 69)
 data.videos = data.videos.filter(v => !(v.key > 66 && v.key <= 69)); { const no = new Map(data.videos.map((v, i) => [v.id, i + 1])); data.videos.forEach(v => { v.id = no.get(v.id); }); data.anchor.video_id = no.get(data.anchor.video_id); }
@@ -43,14 +44,13 @@ test("pressing the start 14 minutes late still finds the switch; much later it o
   const q = setup(), m = await q.press("lst:0", START + SEEN - 40 * 60000); assert.match(m.content, /沒辦法判斷/); assert.equal(q.live().active, true); assert.equal(q.get("press"), null);
 });
 test("next loop: played again, played no more, and nobody listening", async () => {
-  for (const kind of ["same", "back", "ask"]) {
+  for (const kind of ["unknown", "back", "ask"]) {
     const s = setup(); await applied(s); const n = s.sent.length, T = s.live().trial.at; s.at(T + 60000); await s.api.planWatch(s.env); assert.equal(s.sent.length, n);
-    if (kind !== "ask") s.put("fpNow", kind === "same" ? { unknown: true, bt: T + 300000, sent: T + 300000 } : { id: 4, at: 300, bt: T + 300000, sent: T + 300000, verified: true });
+    if (kind !== "ask") s.put("fpNow", kind === "unknown" ? { unknown: true, bt: T + 300000, sent: T + 300000 } : { id: 4, at: 300, bt: T + 300000, sent: T + 300000, verified: true, base: s.live().base });
     s.at(T + 11 * 60000); await s.api.planWatch(s.env); assert.equal(s.sent.length, n + 1);
-    if (kind === "same") { assert.equal(s.live().trial, undefined); assert.match(s.last().content, /已確認/); s.at(T + 12 * 60000); await s.api.planWatch(s.env); assert.equal(s.sent.length, n + 1); continue; }
     assert.match(s.last().content, kind === "back" ? /沒有再出現/ : /看一眼/); await s.api.planWatch(s.env); assert.equal(s.sent.length, n + 1, "asked once per loop");
     const [yes, no] = s.ids(s.last());
-    if (kind === "ask") { await s.press(yes, T + 20 * 60000); assert.equal(s.live().trial, undefined); assert.ok(s.live().list.some(x => x.n != null)); continue; }
+    if (kind !== "back") { assert.equal(s.live().sure, undefined, "not recognised says nothing about which video it is, or how long"); await s.press(yes, T + 20 * 60000); assert.equal(s.live().trial, undefined); assert.ok(s.live().list.some(x => x.n != null)); continue; }
     await s.press(no, T + 20 * 60000); const L = s.live(); assert.equal(L.list.length, N); assert.ok(!L.list.some(x => x.n != null)); assert.deepEqual([L.trial, L.back], [undefined, true]);
     const p = place(L, old, T + 100000); assert.equal(p[0], 4); assert.ok(Math.abs(p[1] - 100) < 1);
   }
@@ -63,12 +63,15 @@ test("the insertion was missed: choosing the video that just started shifts the 
   const o = menu.options.find(x => x.label.startsWith("#4 ")); assert.ok(o); const m = await s.press(menu.custom_id, END + SEEN + 800, [o.value]); assert.match(m.content, /晚 13:0[67]/);
   await s.press(s.ids(m)[0], END + 60000); const L = s.live(), p = place(L, old, END + 200000); assert.equal(p[0], 4); assert.ok(Math.abs(p[1] - 200) < 1.5); assert.equal(L.shift, true); assert.equal(L.trial, undefined);
 });
-const obs = (extra = {}) => ({ key: "a", stage: "trial", list: [...old.videos.slice(0, 2).map(v => ({ id: v.id })), { n: 1, len: LEN, title: "リハ" }, ...old.videos.slice(2).map(v => ({ id: v.id }))], anchor: { index: 3, start: END }, loop_s: data.loop, sheet: "s", trial: { at: START + NEWLOOP, alt: 2, heard: "new", len: LEN }, ...extra });
-test("observer: one DM per change, applied with one press; the whole loop ends the trial", async () => {
+// base: the data.json the observer page has its numbers from
+const obs = (extra = {}) => ({ base: [old.renumbered || "", old.videos.length, old.anchor.start].join("|"), key: "a", stage: "trial", list: [...old.videos.slice(0, 2).map(v => ({ id: v.id })), { n: 1, len: LEN, title: "リハ" }, ...old.videos.slice(2).map(v => ({ id: v.id }))], anchor: { index: 3, start: END }, loop_s: data.loop, sheet: "s", trial: { at: START + NEWLOOP, alt: 2, heard: "new", len: LEN }, ...extra });
+test("observer: one DM per change, applied with one press; a whole loop from the page does not end the trial", async () => {
   const s = setup(); s.at(END + 400000); assert.ok((await s.api.observerPlan(s.env, obs(), END + 400000)).plan); assert.equal(s.sent.length, 1); assert.match(s.last().content, /リハ/);
   assert.equal((await s.api.observerPlan(s.env, obs(), END + 400000)).duplicate, true); assert.equal(s.sent.length, 1);
   await s.press(s.ids(s.last())[0], END + 500000); assert.equal(s.live().trial.old.length, N);
-  s.at(END + NEWLOOP); assert.equal((await s.api.observerPlan(s.env, obs({ key: "b", stage: "full", trial: undefined }), END + NEWLOOP)).same, true); assert.equal(s.live().trial, undefined); assert.match(s.last().content, /已確認/);
+  s.at(END + NEWLOOP); assert.equal((await s.api.observerPlan(s.env, obs({ key: "b", stage: "full", trial: undefined }), END + NEWLOOP)).same, true);
+  // that loop can be over before the radio comes to the changed place again (r7, P1-1): it is no second hearing
+  assert.ok(s.live().trial); assert.equal(s.live().sure, undefined); assert.equal(s.sent.length, 1);
 });
 test("observer: a failed DM is sent again, unknown numbers are refused", async () => {
   const s = setup(); s.at(END); s.w.down = true; s.setData(old); const bad = obs(); bad.list = [...bad.list, { id: 777 }]; assert.match((await s.api.observerPlan(s.env, bad, END)).error, /unknown/);
@@ -98,9 +101,9 @@ test("visitor reports: three different networks make one DM, no address is store
   assert.ok(!JSON.stringify(s.db.prepare("SELECT * FROM sync_reports").all()).includes("1.1.1.1")); assert.equal((await rep(s, "x", "5.5.5.5")).status, 400); assert.equal((await rep(s, "", "5.5.5.5", "x".repeat(400))).status, 400);
   const q = setup(); q.at(END); q.put("liveList", { active: true, mode: "observing", updated: 1 }); for (const k of [1, 2, 3, 4]) await rep(q, "visitor-" + k + k + k, k + ".1.1.1"); assert.equal(q.sent.length, 0);
 });
-test("observer: two changes in one loop; the later one was played only once", async () => {
+test("observer: two changes in one loop: neither the page nor a press settles the later one alone", async () => {
   const s = setup(); s.at(END); const two = obs({ key: "two" }), first = two.list; two.list = [...first.slice(0, 10), { n: 2, len: 100 }, ...first.slice(10)]; two.loop_s = data.loop + 100; two.trial = { at: END + 9e6, alt: 10, heard: "new", len: 100, old: first };
   assert.equal((await s.api.observerPlan(s.env, { ...two, key: "bad", trial: { ...two.trial, old: [{ id: 999 }] } }, END)).error, "trial list");
-  await s.api.observerPlan(s.env, two, END); await s.press(s.ids(s.last())[0], END + 1000); assert.equal(s.live().list.length, N + 2); assert.equal(s.live().trial.old.length, N + 1);
-  const T = END + 9e6; s.put("fpNow", { id: first[10].id, at: 60, bt: T + 60000, sent: T + 60000, verified: true }); s.at(T + 11 * 60000); await s.api.planWatch(s.env); await s.press(s.ids(s.last())[1], T + 12 * 60000); assert.equal(s.live().list.length, N + 1); assert.ok(s.live().list.some(x => x.n === 1));
+  await s.api.observerPlan(s.env, two, END); await s.press(s.ids(s.last())[0], END + 1000); const L = s.live(); assert.equal(L.list.length, N + 2); assert.deepEqual([L.sure, L.trial.by, L.trial.old.length, L.trial.places.length], [undefined, "listener", N, 2], "both are heard again, not only the later one");
+  const T = END + 9e6, n = s.sent.length; s.put("fpNow", { id: first[10].id, at: 60, bt: T + 60000, sent: T + 60000, verified: true, base: L.base }); s.at(T + 11 * 60000); await s.api.planWatch(s.env); assert.equal(s.sent.length, n); assert.deepEqual(s.live(), L, "left to the listener");
 });

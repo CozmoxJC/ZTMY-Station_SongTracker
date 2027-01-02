@@ -11,7 +11,7 @@ const bundle = buildSync({
   stdin: { resolveDir: resolve(root, "src"), contents: read("src/index.js") + `
     export { liveNow, queueReminders, sendReminders, apiNext, cmdNext, loadRadio, cmdRadio, cmdRemind,
       broadcast, drainOutbox, queueOutbox, retryTranslations, saveTranslation, cleanup,
-      listButton, planWatch, observerPlan, visitorReport, reportButtons, currentList };
+      listButton, planWatch, observerPlan, visitorReport, reportButtons, currentList, playingThen, segLabel, locate };
     export function mock(dm) { userDm = dm; }
   ` },
   bundle: true, write: false, format: "cjs"

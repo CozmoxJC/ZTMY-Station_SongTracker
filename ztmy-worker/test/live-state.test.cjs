@@ -8,6 +8,8 @@ const pending = { anchor: { index: 0, start: now }, list: [{ n: 1, len: 100 }], 
 const observing = { active: true, mode: "observing", pending };
 const confirmed = { active: true, mode: "confirmed", confirmed_at: now, ...pending };
 
+// the data.json the observer page's numbers are from
+const numbers = [data.renumbered || "", data.videos.length, data.anchor.start].join("|");
 function setup(t) {
   const { db, ctx, env, api } = worker();
   t.after(() => db.close());
@@ -17,7 +19,7 @@ function setup(t) {
   const save = value => db.prepare("INSERT OR REPLACE INTO state VALUES ('liveList', ?)").run(JSON.stringify(value, null, 1));
   const read = () => JSON.parse(db.prepare("SELECT v FROM state WHERE k='liveList'").get().v);
   const report = body => api.default.fetch(new Request("http://localhost/observer/live", {
-    method: "POST", headers: { Authorization: "Bearer " + env.OBSERVER_TOKEN }, body: JSON.stringify(body)
+    method: "POST", headers: { Authorization: "Bearer " + env.OBSERVER_TOKEN }, body: JSON.stringify({ base: numbers, ...body })
   }), env);
   const command = name => api.cmdRadio(env, { user: { id: "owner" }, data: { options: [{ name }] } }, "zh-TW");
   function race(next) {
@@ -54,9 +56,10 @@ test("observer clear returns 409 if the state changed", async t => {
 
 test("a real observer update during upload matching prevents stale /radio confirm", async t => {
   const w = setup(t);
-  w.save(observing);
+  await w.report(observing);
   let updated;
-  w.ctx.fetch = async () => {
+  w.ctx.fetch = async u => {
+    if (String(u).includes("data.json")) return Response.json(data);
     updated = await w.report({ ...observing, pending: { ...pending, list: [{ id: 9 }] } });
     return Response.json({ items: [] });
   };

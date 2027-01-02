@@ -5,12 +5,28 @@
 > The maintainer's local observer page is not in this repository. Its own changes are kept in private notes; only what it changes on the site or the Worker is listed here.
 
 ## v77
+- "Find a song" lists the four new songs of #3 FUJI ROCK under the songs the radio plays, no longer under covers. Changing the language keeps the rest of the address, and on phones going back from the live chat keeps the chosen language in the address. If the file with the translated song names fails to load, the timetable still works.
+- A song's name in the page language is shown small beside the original Japanese title: now playing, up next, all tracks and Find a track, which also searches these names. English uses the official names, Korean the channel's own translated titles where there are any, and Chinese names were chosen one by one from the Taiwan editions, the channel's titles and the lyrics. Japanese stays as it was.
+- #3 FUJI ROCK FESTIVAL ’26 has an introduction and its running order: 10 parts with their start times, from the official video's description. It was a single one-hour block, and アンチモン was listed as not played on the radio.
+- Every language has its own address (`/zh-TW`, `/zh-CN`, `/en`, `/ja`, `/ko`, and the same for the bot page and the FUJI ROCK page), so a shared link opens in that language and its preview card is in it too. The plain addresses work as before.
+- The notes at the foot of the page link to GitHub: issues for mistakes and suggestions, and the source code with this changelog.
+- Link previews no longer say "ZTMY Station": the site is called "ZTMY TV 電台時刻表" everywhere. The address stays the same.
+- New page `/shared/fuji-rock-2026`: ACAね's 117 chat posts from the premiere of the FUJI ROCK FESTIVAL ’26 video appear in time with the official YouTube video, with translations into Chinese (Traditional and Simplified), English and Korean. Clicking a post jumps to its moment.
+- The radio's list changed on 2027-01-01 (Taiwan time): new: #3 「【full】ずっと真夜中でいいのに。（スパイシーズ状態） Live at FUJI ROCK FESTIVAL ’26 - PYRAMID GARDEN」 (1:00:45); no longer played: 「アピクラクリスマスリハ」 (was #3), 「merry xmas 🏴‍☠️（正しくなれない）」 (was #4), 「🌲🕯（君の知らない物語 Cover）」 (was #5), 「【Cover弾き語り】山下達郎 / クリスマスイヴ」 (was #6). One loop is 13:03:20 (`loop` 44141.434 → 46999.994, 66 videos).
+- The videos are renumbered in play order (`old_id` holds the earlier number); what the browser stored by video number moves by itself. "Playing then" under older chat messages uses `lists/until-2026-12-31.json`.
+- "ACAね in chat" shows new posts by itself, within about two minutes, while the tab is open. It used to read them only when the tab was opened. The page does not move while you read older posts.
+- "Playing then" under a chat post always names the video first and then the song or the talk part (#55 …｜MC③). It showed only the song's name during a song and only the video's title during talk, so two posts from the same concert looked like two different videos. The maintainer's DM says it the same way.
+- After a change of the radio's list the site has a timetable again as soon as a known video is on, instead of only after a whole loop (13 hours). It is marked "provisional" (暫定), and hidden again when the next video does not match; then the site waits for the whole loop.
+- When the radio's list changes, the site now follows by itself: it shows only what is playing at the moment, uses the new list once a whole loop has been heard, and puts it into `data.json` after the next loop has confirmed it.
+- A page that is open while the list changes reads the new `data.json` by itself, without a reload.
+- `data.json` keeps the earlier video numbers (`numbers`), so what a browser stored by number still moves along when it was not here for one of the changes.
+- A video that is shorter on the radio than its track times say no longer runs over into the next one.
 - #19 猫リセット and #23 ミラーチューン link to the full music videos. The links and pictures were from the 34 and 39 second versions on the same channel; the schedule already used the full lengths.
 - Wide windows (960 px and up) in the two styles with the list beside the card: the header, the button row, the card and the tabs stay where they are, and only the right side scrolls. The card used to move by about 130 px as the header went away and came back. In low windows the buttons sit beside the title; very low ones scroll as before. The notes at the foot of the page end the right side there.
 - Wide windows (960 px and up) always keep the player in the card, and Settings shows "Pin player" only on phones and narrow windows. Turned off on a computer, the player moved above the card and pushed everything else down.
 - All tracks: videos from a concert, a broadcast or a bonus CD now say which one, when and where, with a short introduction in the reader's language. The same text shows when a video is picked in Find a track, and in Up next when a video is opened (videos with a single track have a small fold for it).
 - Every video now has an introduction: music videos say when they came out, what they were made for and who made them. The ones for MTV Unplugged and Spotify "Go Stream" say more than one line.
-- The three songs by other artists name the original artist, with a link to the official video. The 13 songs the radio does not play link to the band's official upload.
+- The three songs by other artists name the original artist, with a link to the official video. The songs the radio does not play link to the band's official upload.
 - Find a track: 海馬成長痛 and Blues In The Closet were missing from the list, because the "About Songwriting" talks about them were counted as the songs.
 - Links to the site and to the bot page show a title, a description and a picture when shared, and search engines get a description.
 - Find a track: the note about dashed lines and ◆ sits above the list of all songs instead of after its last row.

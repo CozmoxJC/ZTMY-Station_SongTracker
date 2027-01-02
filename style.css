@@ -15,6 +15,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}nav button{flex:1 1 auto;w
 ul{list-style:none;padding:0;margin:8px 0}li{padding:8px 0;border-bottom:1px solid var(--line)}
 li.cur{border-left:3px solid var(--acc);padding-left:10px}
 details summary{cursor:pointer}details ol{margin:.4rem 0 .2rem;padding-left:1.4rem;color:var(--mute)}
+.prov{display:inline-block;border:1px solid var(--warn);border-radius:4px;padding:0 5px;font-size:.85em;line-height:1.5}
 .banner{background:var(--banner);border:1px solid var(--warn);border-radius:8px;padding:10px;margin:10px 0;font-size:.92rem}
 .unk{color:var(--warn)}.num{font-variant-numeric:tabular-nums}
 .song{display:inline-block;margin:3px 4px 3px 0;cursor:pointer}
@@ -795,3 +796,7 @@ footer :is(button,a,summary),#watch :is(button,a){scroll-margin-block:calc(var(-
 :root[data-fixed=row] #stage:not(.conversation) #pinv{margin-bottom:0}
 :root[data-fixed=row][data-look] #stage:not(.conversation) #pin.hasp #stick{padding-top:0}:root[data-fixed=row] #stage:not(.conversation) #cardBody .prog{margin-block:6px}
 @media(min-width:1100px){:root[data-fixed=row] #stage:not(.conversation) #pin:not(:has(#stk-sync[open])) #pinv{margin:-34px 76px 12px 0;pointer-events:none}}   /* the viewer count fits on the card's last line */
+
+/* A song's name in the page language, beside the original one (shared/song-names.js) */
+.tr-name{font-size:.78em;font-weight:400;color:var(--mute);overflow-wrap:anywhere;display:inline-block}
+#stick #cardBody .trk:has(.tr-name){text-wrap:wrap}

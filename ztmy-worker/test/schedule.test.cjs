@@ -6,7 +6,7 @@ const { worker, app, data } = require("./worker-fixture.cjs");
 
 test("live status preserves the last pause on failures and ignores late responses", async () => {
   const ctx = vm.createContext({ RAW0: data, AbortSignal, WORKER: "", liveSig: "", PAUSE: null, LIVE: null, RAW: data, FPNOW: null });
-  vm.runInContext(app.match(/let liveRequest = 0;[\s\S]*?\n}/)[0], ctx);
+  vm.runInContext(app.match(/let liveRequest = 0;[\s\S]*?async function loadLive\(\) \{[\s\S]*?\n}/)[0], ctx);
   ctx.fetch = async () => Response.json({ active: true, mode: "observing", now: { id: 1 } });
   await ctx.loadLive();
   const pause = ctx.PAUSE;
@@ -45,7 +45,7 @@ test("an incorporated confirmation survives renumbering, newer unknown IDs still
   const at = Date.parse("2026-12-01T00:00:00Z");
   const ctx = vm.createContext({ RAW0: { ...data, list_confirmed: new Date(at).toISOString() },
     AbortSignal, WORKER: "", liveSig: "", PAUSE: null, LIVE: null, RAW: data, FPNOW: null, T: String });
-  vm.runInContext(app.match(/let liveRequest = 0;[\s\S]*?\n}/)[0], ctx);
+  vm.runInContext(app.match(/let liveRequest = 0;[\s\S]*?async function loadLive\(\) \{[\s\S]*?\n}/)[0], ctx);
   const load = async value => {
     ctx.fetch = async () => Response.json(value);
     await ctx.loadLive();
@@ -90,12 +90,15 @@ test("search, Discord and API match all three segments of a split performance", 
     T: identity, hms: identity, fmt: identity, esc: identity, segName: t => t.name, onlyTag: () => "", ytLink: () => "" });
   vm.runInContext(app.match(/function occHtml\(occ\)[\s\S]*?\n}/)[0], page);
   vm.runInContext(app.slice(app.indexOf("const AIR_HOURS"), app.indexOf("// Match the thumbnail")), page);
-  let checked = 0;
+  let checked = 0, expected = 0;
+  // a video may be shorter on the radio now than when its tracks were timed: what starts after its end is not played
+  const played = (v, j) => v.tracks[j].start + 1 < v.duration;
   for (const v of R.D.videos) for (const [k, track] of v.tracks.entries()) {
-    if (track.part !== "band") continue;
+    if (track.part !== "band" || !played(v, k)) continue;
+    expected += played(v, k + 1) ? 3 : 2;
     const [name, occ] = [...index].find(([, rows]) => rows.some(o => o.v === v && o.k === k - 1));
     const at = j => R.ANCH.ms + (v.off + v.tracks[j].start - R.ANCH.off) * 1000;
-    for (const j of [k - 1, k, k + 1]) {
+    for (const j of [k - 1, k, k + 1].filter(j => played(v, j))) {
       ctx.now = page.qms = at(j) + 1000;
       const html = page.occHtml(occ);
       assert.ok(html.includes(`class="nowitem"><img data-video="${v.id}">`));
@@ -109,7 +112,7 @@ test("search, Discord and API match all three segments of a split performance", 
     page.qms = at(k - 1) - 1000;
     assert.doesNotMatch(page.occHtml(occ), /nowitem/);
   }
-  assert.equal(checked, 3 * R.D.videos.flatMap(v => v.tracks).filter(t => t.part === "band").length);   // however many the present list has
+  assert.equal(checked, expected);   // however many the present list has
   db.close();
 });
 
@@ -164,3 +167,24 @@ for (const repeat of [0, 1]) for (const start of [5, 8, 4, -2]) {
     db.close();
   });
 }
+
+test("the maintainer's DM names the video and then the song or the talk part", async () => {
+  const w = worker(), R = await w.api.loadRadio(w.env), { locate } = w.api;
+  const say = async t => w.api.playingThen(w.env, new Date(t).toISOString()), seen = {}, done = new Set();
+  // the whole loop, whatever the time is now: every kind four times, every part with a name of its own once
+  for (let t = Date.now(), end = t + R.TOTAL * 1000; t < end; t += 20000) {
+    const c = locate(R, t), v = c.v, k = c.track, kind = v.tracks.length === 1 ? "single" : c.fuzzy || !k?.name ? "unsure" : k.part ? "part" : /^MC/.test(k.name) ? "mc" : "song";
+    if (kind === "part" ? done.has(k.name) : seen[kind] > 3) continue;
+    done.add(k?.name);
+    seen[kind] = (seen[kind] || 0) + 1;
+    const s = await say(t);
+    assert.ok(s.startsWith("♪ 推算當時播放：#" + v.id + " "), s);
+    assert.match(s, /（\d+:\d\d \/ \d+:\d\d）$/);
+    if (kind !== "single") assert.ok(s.includes(" " + v.title), s);
+    // what is not a song goes by its name in Chinese
+    if (kind === "song" || kind === "mc" || kind === "part") assert.ok([k.name, w.api.segLabel(k.name, "zh-TW")].some(n => s.includes(v.title + "｜" + n)), s);
+    if (kind === "unsure") assert.ok(!s.includes("｜" + (k?.name || "?")), s);
+    if (kind === "part") assert.match(s, /樂團介紹|（/);
+  }
+  assert.ok(seen.single && seen.song && seen.mc, JSON.stringify(seen));
+});

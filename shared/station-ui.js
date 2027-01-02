@@ -170,7 +170,8 @@ function skyline(seed, miniature = false) {
       const L = locate(probe), v = L.v;
       const base = probe - L.within * 1000;
       const next = v.tracks.find((t, k) => k > L.k && t.start != null && t.start > L.within);
-      const end = Math.min(until, Math.round(base + (next?.start ?? v.duration) * 1000));
+      // A track may start after the end: the video is shorter on the radio now than when its tracks were timed
+      const end = Math.min(until, Math.round(base + Math.min(next?.start ?? v.duration, v.duration) * 1000));
       if (!(end > cursor)) break;
       const name = !L.track || !L.track.name || L.fuzzy ? T("曲目起點未知") :
         (RADIO.isSong(L.track) ? L.track.name : segLabel(L.track.name)) + RADIO.partLabel(L.track, LANG);
@@ -250,7 +251,13 @@ function skyline(seed, miniature = false) {
     const end = parseInTZ(shiftDate(date,1) + "T00:00",tz);
     const format = new Intl.DateTimeFormat(LOCALE,{timeZone:tz,hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:HOUR12?"h12":"h23"});
     $("dayRows").innerHTML = segments(begin,end).map(x =>
-      `<button data-at="${x.start}"><span class="num">${format.format(x.start)}</span><span>${esc(x.name)}<small>#${esc(x.video.id)} · ${esc(x.video.title)}</small></span></button>`).join("");
+      `<button data-at="${x.start}"><span class="num">${format.format(x.start)}</span><span>${esc(x.name)}${rowName(x)}<small>#${esc(x.video.id)} · ${esc(x.video.title)}</small></span></button>`).join("");
+  }
+
+  // the song's name in the page language, for a row that names a song
+  function rowName(x) {
+    const t = x.video.tracks[x.trackIndex];
+    return t && t.name && RADIO.isSong(t) && x.name.startsWith(t.name) ? trName(t.song || t.name, t.name) : "";
   }
 
   function invalidate() {

@@ -20,8 +20,8 @@
 // Settings: see [vars] in wrangler.toml
 
 import { langOf, t as tr_, LANGS as BOT_LANGS, cmdNow, cmdNext, cmdList, autocompleteSongs, nextPlay, reminderText, when as playWhen, findSongs } from "./bot.js";
-import { loadRadio, locate, nextAt } from "./radio.js";
-import { pressStart, planInsert, planShift, planBack, sameList, entryAt, trialVerdict, trialProbeMs } from "./listplan.js";
+import { loadRadio, freshData, locate, nextAt, isSong, segLabel, partLabel } from "./radio.js";
+import { pressStart, planInsert, planShift, planPut, planBack, entryAt, trialVerdict, trialProbeMs, sameLoop, changes, changePlaces, lateAt, lenOf, sumLen, LEN_MAX_S } from "./listplan.js";
 import { API_INDEX, apiNow, apiNext, apiSongs, apiList } from "./api.js";
 
 const DAY = 86400000;
@@ -437,11 +437,14 @@ async function editDm(env, messageId, body) {
 const mdEsc = s => String(s).replace(/([\\*_~`|>#-])/g, "\\$1");   // chat text is shown as typed, not as Discord markdown
 // Only in the DM to the maintainer: what the schedule says was playing when the message was posted (same maths and
 // 15 s live delay as the site), so it can be checked against the stream right away before "Playing then" is turned on.
+// Written as on the site: a video with several parts by its title and then the part, one with a single song by the song.
 async function playingThen(env, publishedAt) {
   try {
-    const c = locate(await loadRadio(env), Date.parse(publishedAt)), v = c.v, k = v.tracks.length > 1 ? c.track : null;
+    const c = locate(await loadRadio(env), Date.parse(publishedAt)), v = c.v, k = c.fuzzy || !c.track?.name ? null : c.track;
+    const part = k && (isSong(k) ? k.name + partLabel(k, "zh-TW") : segLabel(k.name, "zh-TW"));
+    const what = v.tracks.length > 1 ? v.title + (part ? "｜" + part : "") : k && isSong(k) ? part : v.title;
     const ms = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-    return `♪ 推算當時播放：#${v.id} ${String((k && k.name) || v.title).slice(0, 80)}（${ms(c.within)} / ${ms(v.duration)}）`;
+    return `♪ 推算當時播放：#${v.id} ${what.slice(0, 300)}（${ms(c.within)} / ${ms(v.duration)}）`;
   } catch (e) { return ""; }
 }
 // An owner message as a Discord embed card, laid out like the YouTube chat: the avatar and the account name on top, the
@@ -1045,7 +1048,7 @@ async function userDm(env, userId, content, row, at) {
 // ============================================================================================
 // Observer: the maintainer's local observer page reports radio changes and a heartbeat
 // ============================================================================================
-const OBSERVER_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"];
+const OBSERVER_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000", "http://localhost:8027"];   // 8027: the listener's own page
 const OBSERVER_SILENT_MS = 2 * 3600e3;   // no heartbeat for this long = tell the maintainer the observer stopped
 async function observerApi(request, env, url) {
   const origin = request.headers.get("Origin") || "", cors = { "Access-Control-Allow-Origin": OBSERVER_ORIGINS.includes(origin) ? origin : OBSERVER_ORIGINS[0], "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", Vary: "Origin" };
@@ -1063,10 +1066,18 @@ async function observerApi(request, env, url) {
   if (url.pathname === "/observer/bye") { await setState(env, "obsBeat", "off"); return out({ ok: true }); }   // stopped on purpose: no alarm
   if (url.pathname === "/observer/live") {   // the radio's list is changing: the site pauses its schedule ("observing"), or uses the list the maintainer confirmed
     const { raw, live: cur, changed } = await liveSnapshot(env);
-    const live = body.active === false ? { active: false, updated: now } : await liveFromBody(body, now);
+    const live = body.active === false ? { active: false, updated: now } : await liveFromBody(env, body, now);
     if (live.error) return out({ error: live.error }, 400);
     const confirmed = state => live.mode === "observing" && state.active && state.mode === "confirmed";
-    if (confirmed(cur)) return out({ ok: true, kept: "confirmed" });
+    // a provisional timetable stays: the listener is still on its loop
+    if (confirmed(cur) || !live.active && cur.provisional) return out({ ok: true, kept: "confirmed" });
+    if (!live.active && !cur.active && !changed) return out({ ok: true, active: false });   // nothing to clear; what is noted there (written, to be undone) stays
+    if (live.mode === "observing" && cur.prev) live.prev = cur.prev;
+    // whose pause it was stays: the listener ends its own after a whole loop, and nobody ends one made by hand
+    if (live.mode === "observing" && cur.active) { if (cur.manual) live.manual = true; if (cur.by) { live.by = cur.by; live.page = live.since; } }
+    // the page never forgets a change it saw. A whole loop of the listener has shown since then that the list is as it was
+    const same = live.mode === "observing" && !cur.active ? JSON.parse((await getState(env, "lisSame")) || "null") : null;
+    if (same && live.since >= same.from && live.since < same.to && await listenerAlive(env, now)) return out({ ok: true, kept: "same" });
     if (changed || !await writeLive(env, raw, live)) {
       if (confirmed(await liveNow(env))) return out({ ok: true, kept: "confirmed" });
       return out({ error: "live list changed, check the current state and retry" }, 409);
@@ -1079,10 +1090,8 @@ async function observerApi(request, env, url) {
   // instead of nothing; it is dropped after 15 minutes without an update (the observer sends one at every switch and
   // every 5 minutes).
   if (url.pathname === "/observer/now") {
-    const num = v => Number.isFinite(+v) ? +v : null, bt = num(body.bt);
-    if (!bt) return out({ error: "bt required" }, 400);
-    const n = body.unknown ? { unknown: true, bt, sent: now } : num(body.id) > 0 && num(body.at) != null ? { id: +body.id, at: +num(body.at).toFixed(1), bt, sent: now, verified: !!body.verified } : null;
-    if (!n) return out({ error: "id and at, or unknown, required" }, 400);
+    if (!(+body.bt > 0)) return out({ error: "bt required" }, 400);
+    const n = heardNow(body, now, body.base); if (!n) return out({ error: "id and at, or unknown, required" }, 400);
     await setState(env, "fpNow", JSON.stringify(n));
     return out({ ok: true });
   }
@@ -1097,6 +1106,7 @@ async function observerApi(request, env, url) {
     const key = String(body.key || "").slice(0, 120);
     if (!key) return out({ error: "key required" }, 400);
     if (await getState(env, "chg:" + key)) return out({ ok: true, duplicate: true });   // the same change is reported once
+    if (await sameSheet(env, key, body.detail)) return out({ ok: true, same: true });
     await setState(env, "chg:" + key, String(now));
     const cands = body.new_len_s > 0 ? await matchUploads(env, +body.new_len_s).catch(e => { console.error("matchUploads", e); return []; }) : [];
     const text = changeText(body, cands, now);   // body.prelim = an early warning that is not confirmed yet: it goes to the DM only
@@ -1104,15 +1114,33 @@ async function observerApi(request, env, url) {
     return out({ ok: true, candidates: cands });
   }
   if (url.pathname === "/observer/plan") { const r = await observerPlan(env, body, now); return out(r, r.error ? 400 : 200); }
+  if (url.pathname === "/observer/listener") { const { status, ...r } = await listenerSays(env, body, now); return out(r, status || 200); }
   return out({ error: "not found" }, 404);
 }
-// Compare the original stored string, including any whitespace. A missing row can only be inserted once.
-async function writeLive(env, raw, value) {
-  const next = JSON.stringify(value);
+// base: which data.json the number is from, as whoever heard it says. Kept with it, for it may be looked at after a renumbering
+const heardNow = (b, now, base) => !(+b.bt > 0) ? null : b.unknown ? { unknown: true, bt: +b.bt, sent: now }
+  : +b.id > 0 && b.at != null && Number.isFinite(+b.at) ? { id: +b.id, at: +(+b.at).toFixed(1), bt: +b.bt, sent: now, verified: !!b.verified, base: typeof base === "string" ? base.slice(0, 160) : "" } : null;
+// The last of them, when its number is one of the data.json `base` (or it was in no known video)
+async function lastHeard(env, base) { const n = JSON.parse((await getState(env, "fpNow")) || "null"); return n && (n.unknown || n.base === base) ? n : null; }
+// Writes state k only when it still is `raw`. Compare the original stored string, including any whitespace. A missing row can
+// only be inserted once.
+async function casState(env, k, raw, next) {
   const stmt = raw == null
-    ? env.DB.prepare("INSERT OR IGNORE INTO state (k, v) VALUES (?, ?)").bind("liveList", next)
-    : env.DB.prepare("UPDATE state SET v = ? WHERE k = ? AND v = ?").bind(next, "liveList", raw);
+    ? env.DB.prepare("INSERT OR IGNORE INTO state (k, v) VALUES (?, ?)").bind(k, next)
+    : env.DB.prepare("UPDATE state SET v = ? WHERE k = ? AND v = ?").bind(next, k, raw);
   return (await stmt.run()).meta.changes === 1;
+}
+// Changes a stored value that other requests may be changing too. fn(value) returns the new one, or undefined to leave it
+async function changeState(env, k, fn) {
+  for (let i = 0; i < 6; i++) { const raw = await getState(env, k), v = fn(JSON.parse(raw || "null")); if (v === undefined || await casState(env, k, raw, JSON.stringify(v))) return; }
+  throw new Error("busy: " + k);
+}
+// liveList.sure = the list may be written into data.json. Only three things set it: the change was heard in a second loop, a
+// whole loop found the same list at another time, or the maintainer confirmed it. The computer that writes needs this mark.
+// While an undo waits for data.json (liveList.undo) nothing else is written over it, except by the maintainer (byHand)
+async function writeLive(env, raw, value, byHand) {
+  if (!byHand && raw && JSON.parse(raw).undo) return false;
+  return casState(env, "liveList", raw, JSON.stringify(value));
 }
 async function readLive(env) {
   const raw = await getState(env, "liveList");
@@ -1124,7 +1152,7 @@ async function liveSnapshot(env) {
   if (live.active && live.mode === "confirmed" && live.confirmed_at) {
     const D = (await loadRadio(env)).D;
     if (D.list_confirmed && Date.parse(D.list_confirmed) >= live.confirmed_at - 60000) {
-      const done = { active: false, updated: Date.now(), done: live.confirmed_at };
+      const done = { active: false, updated: Date.now(), done: live.confirmed_at, auto: live.auto };
       // Readers need the winner. A pending write must not use it as its original snapshot.
       if (!await writeLive(env, raw, done)) return { ...await readLive(env), changed: true };
       return { raw: JSON.stringify(done), live: done };
@@ -1173,24 +1201,29 @@ async function sameSecret(a, b) {   // constant-time comparison of two strings
 }
 // mode "observing": the observer saw the list change (facts = what is confirmed so far); the site shows no schedule.
 // mode "confirmed": the maintainer confirmed the new list; the site uses it until data.json carries it (list_confirmed).
-async function liveFromBody(body, now) {
+// The observer page reads data.json every 30 minutes, so its list may have the numbers of an earlier one. It says which one
+// (body.base, see baseOf); a list of another one, or of a page from before it said so, is never used
+const OTHER_NUMBERS = "這份清單的編號不是照目前這一版 data.json 算的（或觀測頁是舊版，沒有說是哪一版），所以沒有套用。觀測頁會在 40 分鐘內換成新的時刻表再回報，到時再試一次；一直這樣的話，重新整理觀測頁。";
+const sameNumbers = async (env, base) => base === baseOf((await loadRadio(env)).D);
+async function liveFromBody(env, body, now) {
   const mode = body.mode === "confirmed" ? "confirmed" : "observing", num = v => Number.isFinite(+v) ? +v : null;
   const f = body.facts || {}, facts = { news: Math.max(0, num(f.news) || 0), reorder: !!f.reorder, removed: Array.isArray(f.removed) ? f.removed.slice(0, 100).map(Number).filter(x => x > 0) : [], closed: !!f.closed };
   const live = { active: true, mode, updated: now, since: num(body.since) || now, facts };
   if (mode === "observing") {   // after a full loop the observer adds the list it would confirm, for /radio confirm from the phone
-    if (body.pending) { const p = listFromBody(body.pending); if (!p.error) live.pending = { ...p, sheet: typeof body.pending.sheet === "string" ? body.pending.sheet.slice(0, 1800) : "" }; }
+    if (body.pending) { const p = listFromBody(body.pending); if (!p.error) live.pending = { ...p, base: typeof body.base === "string" ? body.base.slice(0, 160) : "", sheet: typeof body.pending.sheet === "string" ? body.pending.sheet.slice(0, 1800) : "" }; }
     return live;
   }
-  const p = listFromBody(body); if (p.error) return p;
-  return { ...live, confirmed_at: num(body.confirmed_at) || now, ...p };
+  const p = listFromBody(body); if (p.error) return p; if (!await sameNumbers(env, body.base)) return { error: OTHER_NUMBERS };
+  return { ...live, confirmed_at: num(body.confirmed_at) || now, base: body.base, sure: 1, ...p };
 }
 function listFromBody(body) {
   const num = v => Number.isFinite(+v) ? +v : null, str = (v, n) => typeof v === "string" && v.trim() ? v.trim().slice(0, n) : undefined;
   const list = Array.isArray(body.list) ? body.list.slice(0, 300).map(x => x && x.n != null
     ? { n: +x.n, len: +x.len, after: x.after ?? null, cuts: Array.isArray(x.cuts) ? x.cuts.slice(0, 60).map(Number).filter(c => c >= 0) : [0],
         title: str(x.title, 200), tracks: Array.isArray(x.tracks) ? x.tracks.slice(0, 60).map(t => str(t, 120)).filter(Boolean) : undefined }
-    : { id: +(x && x.id) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
+    : { id: +(x && x.id), ...(x && x.len > 0 ? { len: +x.len } : {}) }).filter(x => x.n != null ? x.len > 0 : x.id > 0) : [];
   if (!list.length || !body.anchor || !(+body.anchor.start > 0)) return { error: "list and anchor required" };
+  if (list.length < body.list.length) return { error: "an entry of the list is no video" };   // without it the list would say that a video is not played any more
   return { loop_s: num(body.loop_s), anchor: { index: Math.max(0, +body.anchor.index || 0), start: +body.anchor.start }, list };
 }
 // /radio pause | resume | status | confirm (bot owner only): pause the site's schedule from the phone after an official
@@ -1202,32 +1235,40 @@ async function cmdRadio(env, i, L) {
   const { raw, live: cur, changed } = await liveSnapshot(env);
   const conflict = "清單狀態剛剛有變動，這次操作未套用。請先用 `/radio status` 確認最新狀態。";
   if (changed && sub !== "status") return conflict;
+  const undoing = cur.undo ? { done: cur.done, auto: cur.auto, undo: cur.undo } : {};   // goes on after a pause
   if (sub === "pause") {
-    const paused = { active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } };
-    if (!await writeLive(env, raw, paused)) return conflict;
+    const paused = { ...undoing, active: true, mode: "observing", manual: true, updated: now, since: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: false } };
+    if (!await writeLive(env, raw, paused, true)) return conflict;
     return "⏸ 網站已暫停顯示時刻表（顯示「播放清單有變動，觀測中」）。開觀測頁後它會接手；要恢復用 `/radio resume`。"; }
   if (sub === "confirm") {
+    if (cur.undo) return UNDOING;
+    if (cur.provisional) return "現在是暫定時刻表，還沒有待確認的新清單：要等聽完一整圈。";
     if (!cur.active || cur.mode === "confirmed") return cur.mode === "confirmed" ? "新清單已經確認過了。" : "現在沒有待確認的新清單。";
     if (!cur.pending) return "還沒有待確認的新清單：要等觀測頁聽完一整圈。";
+    if (!await sameNumbers(env, cur.pending.base)) return "⚠ " + OTHER_NUMBERS;
     const { pending, ...rest } = cur, list = pending.list.map(x => ({ ...x })), named = [];
     // a new video the maintainer has not named: the title of the one recent public upload whose length fits within 1.5 s
     for (const x of list) if (x.n != null && !x.title) { const c = await matchUploads(env, x.len).catch(() => []), fit = c.filter(u => Math.abs(u.len - x.len) <= 1.5);
       if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; named.push(`新影片 ${x.n} →「${fit[0].title}」`); } }
-    const live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, loop_s: pending.loop_s, anchor: pending.anchor, list };
-    if (!await writeLive(env, raw, live)) return conflict;
+    const live = { ...rest, mode: "confirmed", updated: now, confirmed_at: now, base: pending.base, sure: 1, loop_s: pending.loop_s, anchor: pending.anchor, list };
+    if (!await writeLive(env, raw, live, true)) return conflict;
     return `✅ 已確認新清單（${list.length} 支）：網站恢復顯示時刻表。${named.length ? "\n依長度套用了公開影片的標題：" + named.join("、") + "（不對的話，回到電腦前在觀測頁改名再確認一次）" : ""}\n新的 data.json 回到電腦前從觀測頁的確認單下載。`;
   }
   if (sub === "resume") {
-    if (!await writeLive(env, raw, { active: false, updated: now })) return conflict;
-    return "▶ 網站已恢復，改用 data.json 的時刻表。";
+    const auto = cur.active && cur.auto && !cur.undo, taken = auto ? await holdBack(env, now, { undone: cur.confirmed_at, cancelled: cur.confirmed_at }) : null;   // the listener must not put its list back by itself
+    if (!await writeLive(env, raw, cur.active ? { active: false, updated: now, ...undoing } : { ...cur, updated: now }, true)) { if (taken) await taken.release(); return conflict; }
+    if (!auto) return cur.undo ? "▶ 網站已恢復，改用 data.json 的時刻表。你按過的「還原」還在進行。" : "▶ 網站已恢復，改用 data.json 的時刻表。";
+    if (cur.key) await setState(env, "lisHeld", cur.key);
+    return "▶ 網站已恢復，改用 data.json 的時刻表。data.json 更新之前，短聽程式不會再自動套用。";
   }
-  const t = ms => `<t:${Math.floor(ms / 1000)}:f>`;
-  if (!cur.active) return "目前網站正常使用 data.json 的時刻表。";
-  if (cur.mode === "confirmed") return `網站正在用你確認的新清單（確認於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。data.json 更新後會自動改回。`;
-  const f = cur.facts || {}, fn = JSON.parse((await getState(env, "fpNow")) || "null"), fresh = fn && now - fn.sent < FP_NOW_FRESH_MS;
+  const t = ms => `<t:${Math.floor(ms / 1000)}:f>`, lis = await listenerLine(env);
+  if (!cur.active) return "目前網站正常使用 data.json 的時刻表。" + lis;
+  if (cur.provisional) return `網站正在用暫定時刻表（從 ${t(cur.confirmed_at)} 起，最晚用到 ${t(cur.until)}）。短聽程式還在聽完一整輪；有一支對不上就會先收起來。${lis}`;
+  if (cur.mode === "confirmed") return `網站正在用${cur.auto ? "短聽程式自動套用" : "你確認"}的新清單（${cur.auto ? "套用" : "確認"}於 ${t(cur.confirmed_at)}，${(cur.list || []).length} 支）。${cur.auto && cur.trial ? `下一輪會再聽一次（大約 ${t((cur.trial.until || cur.trial.at) + PLAYER_DELAY_MS)}），一樣才寫進 data.json。` : "data.json 更新後會自動改回。"}${lis}`;
+  const f = cur.facts || {}, fn = await lastHeard(env, baseOf((await loadRadio(env)).D)), fresh = fn && now - fn.sent < FP_NOW_FRESH_MS;
   const fpLine = !fresh ? "" : fn.unknown ? "\n聲紋：現在播的不在已知影片裡（可能是新影片）。" : `\n聲紋確認現在在播 #${fn.id}（${Math.floor((fn.at + (now - fn.sent) / 1000) / 60)} 分左右）。`;
   if (cur.pending) return `新清單已繞完一圈，等你確認（${cur.pending.list.length} 支）：\n${cur.pending.sheet}\n沒問題就輸入 \`/radio confirm\`。${fpLine}`;
-  return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。${fpLine}`;
+  return `網站暫停時刻表中（從 ${t(cur.since)} 起${cur.manual ? "，用 /radio pause 開始" : ""}）。最後更新 ${t(cur.updated)}；已確認新影片 ${f.news || 0} 支${f.reorder ? "、順序有調整" : ""}${f.closed ? "、已繞完一圈" : ""}。${fpLine}${lis}`;
 }
 // The message is for the maintainer (Traditional Chinese). body: { kind: insert|remove|order|shift|summary|mismatch|confirmed, after, before, delta_s, new_len_s, at, detail }
 function changeText(b, cands, now) {
@@ -1257,10 +1298,23 @@ async function matchUploads(env, lenS) {
     .sort((a, b) => Math.abs(a.len - lenS) - Math.abs(b.len - lenS)).slice(0, 3);
 }
 const FP_NOW_FRESH_MS = 15 * 60e3;
-// Every minute: tell the maintainer once if the observer has gone quiet (unless it said goodbye)
+// Every minute: send what is still owed, and tell the maintainer once if the observer or the listener has gone quiet (unless
+// it said goodbye). One query for everything: the hourly run is allowed 50 of them
 async function observerWatch(env) {
-  const beat = await getState(env, "obsBeat"); if (!beat || beat === "off") return;
-  if (Date.now() - +beat > OBSERVER_SILENT_MS && !(await getState(env, "obsDown"))) {
+  const s = await getStates(env, ["owed", "lis", "lisDown", "lisLost", "obsBeat", "obsDown"]);
+  if (s.owed && s.owed !== "[]") await sendOwed(env).catch(e => console.error("still owed:", e.message));
+  const lis = JSON.parse(s.lis || "null"), ago = lis ? Date.now() - lis.at : 0, t = ms => `<t:${Math.floor(ms / 1000)}:R>`;
+  if (lis && ago > OBSERVER_SILENT_MS && !s.lisDown) {
+    await setState(env, "lisDown", String(Date.now()));
+    await tell(env, `⚠️ **短聽程式超過 2 小時沒有回報**（最後一次 ${t(lis.at)}）\n電腦可能關機、睡著了或沒有網路。恢復之前，電台有變動不會自動處理。`);
+  }
+  if (lis && ago <= OBSERVER_SILENT_MS && lis.at - lis.ok > LISTENER_LOST_MS && !s.lisLost) {
+    await setState(env, "lisLost", String(Date.now()));
+    await tell(env, `⚠️ **短聽程式超過 3 小時認不出電台在播什麼**（上次認出來 ${t(lis.ok)}）\n可能是直播斷線，或一直在播沒聽過的新影片。請看一眼電台。`);
+  }
+  const beat = s.obsBeat; if (!beat || beat === "off") return;
+  if (Date.now() - +beat > OBSERVER_SILENT_MS && !s.obsDown) {
+    if (lis && ago <= OBSERVER_SILENT_MS) return setState(env, "obsBeat", "off");   // the listener has taken over: no alarm
     await setState(env, "obsDown", String(Date.now()));
     await dm(env, `⚠️ 觀測頁已經超過 2 小時沒有回報（最後一次 <t:${Math.floor(+beat / 1000)}:R>）。電腦可能睡著了、分頁被關掉，或分享被停止。`);
   }
@@ -1273,7 +1327,7 @@ async function observerWatch(env) {
 // presses in Discord when no computer is on ("a new video started" / "it ended"). "Apply" makes the website use it at
 // once (liveList mode "confirmed"); the maintainer's computer writes it into data.json later. A change heard once is a
 // trial: one loop later it is checked again (planWatch).
-const LIST_BUTTONS = new Set(["lok", "lno", "lst", "led", "lcx", "lsh", "lsame", "lback"]);
+const LIST_BUTTONS = new Set(["lok", "lno", "lst", "led", "lcx", "lsh", "lsame", "lback", "lun", "lre"]);
 const btn = (style, label, id) => ({ type: 2, style, label, custom_id: id }), rowOf = (...c) => ({ type: 1, components: c });
 const planButtons = id => [rowOf(btn(3, "套用", "lok:" + id), btn(2, "先不要", "lno:" + id))];
 const trialButtons = id => [rowOf(btn(3, "有再播", "lsame:" + id), btn(4, "沒播，照原本的順序", "lback:" + id))];
@@ -1283,11 +1337,13 @@ const lenText = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Ma
 const PLAYER_DELAY_MS = 15000;                 // what someone sees is about this far behind the broadcast
 const pressedAt = i => { try { return Number((BigInt(i.id) >> 22n) + 1420070400000n) - PLAYER_DELAY_MS; } catch (e) { return Date.now() - PLAYER_DELAY_MS; } };   // the moment of the press, from the interaction's own id
 
-// The list the website uses now: the confirmed one, else data.json
+const dataList = D => ({ list: D.videos.map(v => ({ id: v.id })), anchor: { index: Math.max(0, D.videos.findIndex(v => v.id === D.anchor.video_id)), start: Date.parse(D.anchor.start) - (D.anchor.basis === "broadcast" ? 0 : PLAYER_DELAY_MS) } });
+// The list the website uses now: the confirmed one, else data.json. A confirmed one with the numbers of another data.json is
+// not in use (own: false): with today's numbers it would be other videos. base goes with every list that is made from it, and
+// sure: false = something in it was heard only once so far
 async function currentList(env) {
-  const D = (await loadRadio(env)).D, byId = new Map(D.videos.map(v => [v.id, v])), live = await liveNow(env);
-  const base = live.active && live.mode === "confirmed" ? { list: live.list, anchor: live.anchor } : { list: D.videos.map(v => ({ id: v.id })), anchor: { index: Math.max(0, D.videos.findIndex(v => v.id === D.anchor.video_id)), start: Date.parse(D.anchor.start) - (D.anchor.basis === "broadcast" ? 0 : PLAYER_DELAY_MS) } };
-  return { ...base, byId, live };
+  const D = (await loadRadio(env)).D, byId = new Map(D.videos.map(v => [v.id, v])), live = await liveNow(env), base = baseOf(D), own = live.active && live.mode === "confirmed" && live.base === base;
+  return { ...(own ? { list: live.list, anchor: live.anchor } : dataList(D)), byId, live, base, own, sure: !own || !!live.sure || sameLoop(live.list, dataList(D).list) };
 }
 const entryName = (x, byId) => !x ? "?" : x.n != null ? x.title ? `「${mdEsc(x.title.slice(0, 60))}」` : `新影片 ${x.n}` : `#${x.id} ${mdEsc((byId.get(x.id)?.title || "").slice(0, 60))}`;
 async function reportButtons(env) {
@@ -1295,36 +1351,49 @@ async function reportButtons(env) {
   // the radio is usually behind the schedule (something was put in): mostly earlier videos, and a few later ones
   const L = c.list.length, options = Array.from({ length: Math.min(25, L) }, (_, k) => (e.index - 20 + k + 2 * L) % L)
     .map(k => ({ label: (c.list[k].n != null ? c.list[k].title || "新影片 " + c.list[k].n : `#${c.list[k].id} ${c.byId.get(c.list[k].id).title}`).slice(0, 100), value: String(k) })).reverse();
-  return [rowOf(btn(1, "新影片開始了", "lst:0")), rowOf({ type: 3, custom_id: "lsh:" + listSig(c.list), placeholder: "剛換到哪一支？（換片那一刻再選）", options })];
+  return [rowOf(btn(1, "新影片開始了", "lst:0")), rowOf({ type: 3, custom_id: "lsh:" + listSig(c), placeholder: "剛換到哪一支？（換片那一刻再選）", options })];
 }
-const listSig = list => { let h = 7; for (const ch of JSON.stringify(list.map(x => x.id ?? "n" + x.n))) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };
-async function savePlan(env, p) { const plan = { id: Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), created: Date.now(), ...p }; await setState(env, "plan", JSON.stringify(plan)); return plan; }
+// Which list a menu was made from: its numbers, and the data.json they are from
+const listSig = c => { let h = 7; for (const ch of JSON.stringify([c.base, c.list.map(x => x.id ?? "n" + x.n)])) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+// base: the data.json its numbers belong to. After a renumbering the same numbers are other videos
+async function savePlan(env, p) { if (!p.base) throw Error("a plan needs its base"); const plan = { id: Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), created: Date.now(), ...p }; await setState(env, "plan", JSON.stringify(plan)); return plan; }
 const readPlan = async env => JSON.parse((await getState(env, "plan")) || "null");
 const planText = (p, byId) => {
   const news = p.list.map((x, k) => [x, k]).filter(([x]) => x.n != null).map(([x, k]) => `• ${entryName(x, byId)}：接在 ${entryName(p.list[(k - 1 + p.list.length) % p.list.length], byId)} 之後，長 ${lenText(x.len)}`);
   return [`📋 **${p.shift ? "時間整段平移" : p.trial ? "新清單（暫定，只聽過一次）" : "新清單（聽完一整輪）"}**`, ...(p.shift ? [`電台比時刻表${p.late_s >= 0 ? "晚" : "早"} ${lenText(Math.abs(p.late_s))}。只會平移時間：中間多了什麼還不知道，要開觀測頁聽過才能補上。`] : news),
     ...(p.sheet ? [p.sheet] : []), `一輪 ${lenText(p.loop_s)}，共 ${p.list.length} 支。`,
     ...(p.trial ? [`下一輪同一位置：約 ${twTime(p.trial.at + PLAYER_DELAY_MS)}，到時會再核對一次。`] : []), "按「套用」，網站立刻改用這份清單。"].join("\n").slice(0, 1900); };
+// After a reload the observer page may take a place in its earlier record for a change, and then sends every whole loop as a new
+// list although nothing is new in it (12-31 14:47). That is no message as long as the website uses data.json: when it is paused,
+// or another list is in use, such a loop is news. sameSheet: the page's own summary says so, and the loop is as long as ever.
+// sameTimes: the list itself is the one of data.json, and at the same times
+const NOTHING_NEW = ["新影片 0 支", "順序沒有其他變動", "舊影片都還在"], SAME_LATE_MS = 5000;
+async function sameSheet(env, key, detail) {
+  const loop = /^loop:(\d+)$/.exec(key), lines = String(detail || "").split("\n"); if (!loop || !NOTHING_NEW.every(l => lines.includes(l))) return false;
+  const c = await currentList(env); return !c.live.active && Math.abs(+loop[1] - sumLen(c.list, c.byId)) <= 2;
+}
+const sameTimes = (c, p) => { const k = c.list.findIndex(x => x.n == null && x.id === p.list[p.anchor.index].id), late = k >= 0 && sameLoop(c.list, p.list) ? lateAt(c.list, c.anchor, c.byId, k, p.anchor.start) : null; return late != null && Math.abs(late) <= SAME_LATE_MS; };
 // A plan from the observer page: { key, stage "trial" | "full", list, anchor, loop_s, sheet, trial? }, numbers as in data.json
 async function observerPlan(env, body, now) {
   const p = listFromBody(body); if (p.error) return p;
-  const c = await currentList(env); if (p.list.some(x => x.n == null && !c.byId.has(x.id))) return { error: "unknown video id: data.json changed" };
+  const c = await currentList(env); if (body.base !== c.base) return { error: OTHER_NUMBERS }; if (p.list.some(x => x.n == null && !c.byId.has(x.id))) return { error: "unknown video id: data.json changed" };
   if (!(p.anchor.index < p.list.length)) return { error: "anchor index" };
   const full = body.stage === "full", key = "chg:plan:" + String(body.key || "").slice(0, 100);
-  if (c.live.active && c.live.mode === "confirmed" && sameList(c.live.list, p.list)) {   // already in use: a whole loop with it ends the trial
-    if (full && c.live.trial) await endTrial(env, c.live, "觀測頁聽完一整輪，順序和套用的清單一樣");
-    return { ok: true, same: true };
-  }
+  // already in use. A whole loop with it does not end a trial: it may be the very loop the list was made from, or be over just
+  // before the radio comes to the changed place again
+  if (c.own && sameLoop(c.list, p.list) || full && !c.live.active && sameTimes(c, p)) return { ok: true, same: true };
   if (await getState(env, key)) return { ok: true, duplicate: true };
   // several changes in one loop: the trial is about the latest one, so the page sends the list without it
   const t = body.trial || {}, was = Array.isArray(t.old) ? listFromBody({ ...body, list: t.old, anchor: { ...body.anchor, index: 0 } }) : null;
   if (was && (was.error || was.list.some(x => x.n == null && !c.byId.has(x.id)))) return { error: "trial list" };
-  const base = was ? was.list : c.list, trial = !full && t.at > now - 3600e3 && Number.isInteger(t.alt) && t.alt >= 0 && t.alt < base.length ? { at: Math.round(+t.at), old: base, alt: t.alt, heard: t.heard === "new" ? "new" : +t.heard, len: +t.len || 0 } : undefined;
+  const base = was ? was.list : c.list, trial = !full && t.at > now - 3600e3 && Number.isInteger(t.alt) && t.alt >= 0 && t.alt < base.length ? { at: Math.round(+t.at), old: base, alt: t.alt, heard: t.heard === "new" ? "new" : +t.heard, len: +t.len || 0, sure: c.sure && (!was || sameLoop(was.list, c.list)) } : undefined;
   if (!full && !trial) return { error: "trial needs at and alt" };
   for (const x of p.list) if (x.n != null && !x.title) { const fit = (await matchUploads(env, x.len).catch(() => [])).filter(u => Math.abs(u.len - x.len) <= 1.5); if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; } }
-  const plan = await savePlan(env, { by: "observer", ...p, trial, sheet: typeof body.sheet === "string" ? body.sheet.slice(0, 1200) : "" });
-  // a confirmed list the radio no longer follows: pause until the maintainer decides
-  if (c.live.active && c.live.mode === "confirmed") { const s = await readLive(env); if (s.live.mode === "confirmed") await writeLive(env, s.raw, { active: true, mode: "observing", updated: now, since: now, facts: s.live.facts || {} }); }
+  const plan = await savePlan(env, { by: "observer", base: body.base, ...p, trial, sheet: typeof body.sheet === "string" ? body.sheet.slice(0, 1200) : "" });
+  // a confirmed list the radio no longer follows: pause until the maintainer decides. Not a provisional timetable that has the
+  // same on now: what follows is being listened to
+  const on = (list, anchor) => { const e = entryAt(list, anchor, c.byId, now - PLAYER_DELAY_MS); return e && [list[e.index].id ?? "new", e.start]; }, [x, y] = c.own && c.live.provisional ? [on(c.list, c.anchor), on(p.list, p.anchor)] : [];
+  if (c.live.active && c.live.mode === "confirmed" && !(x && y && x[0] === y[0] && Math.abs(x[1] - y[1]) <= SAME_LATE_MS)) { const s = await readLive(env); if (s.live.mode === "confirmed") await writeLive(env, s.raw, { active: true, mode: "observing", updated: now, since: now, facts: s.live.facts || {} }); }
   await dm(env, { content: planText(plan, c.byId), allowed_mentions: NO_PINGS, components: planButtons(plan.id) });
   await setState(env, key, String(now));   // after the DM: a failed one is sent again
   return { ok: true, plan: plan.id };
@@ -1340,7 +1409,7 @@ async function listButton(env, i, k, id) {
   if (k === "lst") {
     const c = await currentList(env), r = pressStart(c.list, c.anchor, c.byId, t);
     if (r.error) { await pauseFor(env); return add(r.error === "late" ? `⏸ 網站已暫停。照時刻表，上次換片是 ${r.minutes} 分鐘前，沒辦法判斷新影片從哪裡開始。等它播完、接回舊影片的那一刻，再用 \`/radio status\` 的選單選剛開始播的影片。` : "⚠ 讀不到清單，請再試一次。"); }
-    const press = { id: now.toString(36), start: r.start, next: r.next, list: c.list }; await setState(env, "press", JSON.stringify(press));
+    const press = { id: now.toString(36), base: c.base, sure: c.sure, start: r.start, next: r.next, list: c.list }; await setState(env, "press", JSON.stringify(press));
     const paused = await pauseFor(env), prev = c.list[(r.next - 1 + c.list.length) % c.list.length];
     // a separate DM: the reply to a slash command disappears, and the video may last an hour
     await dm(env, { content: `⏺ **新影片播放中**（從 ${twTime(r.start + PLAYER_DELAY_MS)} 起，接在 ${entryName(prev, c.byId)} 之後）\n它播完、換到下一支的那一刻，按「播完了」。${paused ? "\n網站已暫停顯示時刻表。" : ""}`, allowed_mentions: NO_PINGS, components: [rowOf(btn(1, "播完了", "led:" + press.id), btn(2, "取消", "lcx:" + press.id))] });
@@ -1350,61 +1419,350 @@ async function listButton(env, i, k, id) {
     const press = JSON.parse((await getState(env, "press")) || "null"); if (!press || press.id !== id) return add("這次記錄已經結束或過期了。");
     await setState(env, "press", "");
     if (k === "lcx") return add("已取消。網站還在暫停，要恢復用 `/radio resume`。");
-    const c = await currentList(env), p = planInsert(press.list, c.byId, press, t);
+    const c = await currentList(env); if (press.base !== c.base) return add("⚠ data.json 的編號已經換過，這次記錄不能用了，沒有套用。");
+    const p = planInsert(press.list, c.byId, press, t);
     if (p.error || press.list.some(x => x.n == null && !c.byId.has(x.id))) return add(`⚠ 算出來的長度是 ${lenText(p.len || 0)}，不合理，沒有套用。網站還在暫停，要恢復用 \`/radio resume\`。`);
-    const plan = await savePlan(env, { by: "phone", ...p, sheet: "時間是照你按的時刻算的，可能差幾秒。" });
+    const plan = await savePlan(env, { by: "phone", base: press.base, ...p, trial: { ...p.trial, sure: press.sure }, sheet: "時間是照你按的時刻算的，可能差幾秒。" });
     return { content: planText(plan, c.byId), components: planButtons(plan.id) };
   }
   if (k === "lsh") {
     const c = await currentList(env), index = +(i.data.values || [])[0];
-    if (id !== listSig(c.list) || !(index >= 0 && index < c.list.length)) return add("清單剛剛換過了，請重新輸入 `/radio status`。");
+    if (id !== listSig(c) || !(index >= 0 && index < c.list.length)) return add("清單剛剛換過了，請重新輸入 `/radio status`。");
     const p = planShift(c.list, c.anchor, c.byId, index, t); if (p.error) return add("⚠ 讀不到清單，請再試一次。");
-    const plan = await savePlan(env, { by: "phone", ...p, sheet: `剛開始播：${entryName(c.list[index], c.byId)}` });
+    const plan = await savePlan(env, { by: "phone", base: c.base, ...p, sheet: `剛開始播：${entryName(c.list[index], c.byId)}` });
     return { content: planText(plan, c.byId), components: planButtons(plan.id) };
   }
   if (k === "lok" || k === "lno") {
     const plan = await readPlan(env); if (!plan || plan.id !== id || plan.status) return add(plan && plan.id === id ? plan.status === "applied" ? "這份清單已經套用了。" : "已經選過「先不要」了。" : "這份清單已經被更新的取代，沒有套用。");
     if (k === "lno") { await setState(env, "plan", JSON.stringify({ ...plan, status: "declined" })); return add((await liveNow(env)).active ? "先不套用。網站維持現在的狀態；要改回原本的時刻表用 `/radio resume`。" : "先不套用，網站照原本的時刻表。"); }
-    const D = (await loadRadio(env)).D, ids = new Set(D.videos.map(v => v.id)); if (plan.list.some(x => x.n == null && !ids.has(x.id))) return add("⚠ data.json 的編號已經換過，這份清單不能用了，沒有套用。");
-    const { raw, live: cur, changed } = await liveSnapshot(env);
-    const live = { active: true, mode: "confirmed", updated: now, since: cur.since || now, confirmed_at: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: !plan.trial }, loop_s: plan.loop_s, anchor: plan.anchor, list: plan.list, by: plan.by, trial: plan.trial, shift: plan.shift };
+    const D = (await loadRadio(env)).D, ids = new Set(D.videos.map(v => v.id)); if (plan.base !== baseOf(D) || plan.list.some(x => x.n == null && !ids.has(x.id))) return add("⚠ data.json 的編號已經換過，這份清單不能用了，沒有套用。");
+    const { raw, live: cur, changed } = await liveSnapshot(env); if (cur.undo) return { ...add(UNDOING), components: planButtons(plan.id) };
+    if (plan.by === "listener" && !plan.shift) {   // held back after an undo: like every list of the listener it has to be heard a second time
+      const r = changed ? BUSY : await applyHeard(env, raw, cur, plan, plan.key, now, D); if (r.error) return { ...add("清單狀態剛剛有變動，還沒套用，請再按一次。"), components: planButtons(plan.id) };
+      await setState(env, "plan", JSON.stringify({ ...plan, status: "applied" })); await setState(env, "lisHold", ""); return { content: r.text, components: undoButtons(r.live.confirmed_at) };
+    }
+    const trial = plan.trial && trialFor(plan, D, now), more = trial && trial.places ? trial.places.length : 0;
+    const live = { active: true, mode: "confirmed", updated: now, since: cur.since || now, confirmed_at: now, facts: cur.facts || { news: 0, reorder: false, removed: [], closed: !plan.trial }, loop_s: plan.loop_s, anchor: plan.anchor, list: plan.list, base: plan.base, by: plan.by, sure: plan.trial || plan.shift ? undefined : 1, trial, shift: plan.shift, until: plan.until, prev: cur.mode === "confirmed" ? undefined : cur.prev };
     if (changed || !await writeLive(env, raw, live)) return { ...add("清單狀態剛剛有變動，還沒套用，請再按一次。"), components: planButtons(plan.id) };
     await setState(env, "plan", JSON.stringify({ ...plan, status: "applied" }));
-    return add(`✅ 已套用，網站恢復顯示時刻表（開著的網頁約 1 分鐘內更新）。${plan.shift ? "" : plan.trial ? "下一輪會再核對一次，確認有再播才寫進 data.json。" : "電腦開著時會自動寫進 data.json。"}`);
+    return add(`✅ 已套用，網站恢復顯示時刻表（開著的網頁約 1 分鐘內更新）。${plan.shift ? "" : more ? `和 data.json 有 ${more} 個地方不同，短聽程式下一輪會逐一再聽，全部都有再播才寫進 data.json。` : plan.trial ? "下一輪會再核對一次，確認有再播才寫進 data.json。" : "電腦開著時會自動寫進 data.json。"}`);
   }
+  if (k === "lun" || k === "lre") return listenerButton(env, k, id, now, add);
   // lsame / lback: the answer about the next loop
   const { raw, live, changed } = await liveSnapshot(env);
   if (changed || !live.active || live.mode !== "confirmed" || !live.trial || String(live.confirmed_at) !== id) return add("這項核對已經結束了。");
-  if (k === "lsame") { await endTrial(env, live, null); return add("✅ 已確認。電腦開著時會自動寫進 data.json。"); }
+  if (k === "lsame") { await endTrial(env, live); return add("✅ 已確認。電腦開著時會自動寫進 data.json。"); }
   const b = planBack(live.trial);
-  if (!await writeLive(env, raw, { ...live, updated: now, confirmed_at: now, list: b.list, anchor: b.anchor, loop_s: undefined, trial: undefined, back: true })) return { ...add("清單狀態剛剛有變動，請再按一次。"), components: trialButtons(id) };
+  if (!await writeLive(env, raw, { ...live, updated: now, confirmed_at: now, sure: 1, list: b.list, anchor: b.anchor, loop_s: undefined, trial: undefined, back: true })) return { ...add("清單狀態剛剛有變動，請再按一次。"), components: trialButtons(id) };
   return add("↩ 已移除新影片，網站改回原本的順序，時間接著現在的位置算。");
 }
-async function endTrial(env, live, why) {
+// trial.sure = the list before it (trial.old) is certain itself: data.json, or a list that is sure. Only then does a trial that
+// went well make the list sure. If not, something in trial.old was heard only once as well: then the listener hears every place
+// again where the list differs from data.json (trialOver)
+const certain = (list, sure, D) => !!sure || sameLoop(list, dataList(D).list) ? 1 : undefined;
+function trialOver(list, anchor, D, now) {
+  const old = dataList(D).list, P = changePlaces(old, list, anchor, new Map(D.videos.map(v => [v.id, v])), now); return P.length ? { ...P[0], until: P.at(-1).at, places: P, old, by: "listener", sure: 1 } : undefined;
+}
+// The trial of a list applied with a button. The maintainer's answer can settle one changed place, no more
+const trialFor = (plan, D, now) => plan.trial.sure && changePlaces(plan.trial.old, plan.list, plan.anchor, new Map(D.videos.map(v => [v.id, v])), now).length <= 1 ? plan.trial : trialOver(plan.list, plan.anchor, D, now) || plan.trial;
+async function endTrial(env, live) {
   const s = await readLive(env); if (!s.live.trial || s.live.confirmed_at !== live.confirmed_at) return;
-  const { trial, ...rest } = s.live; if (!await writeLive(env, s.raw, { ...rest, updated: Date.now(), checked_at: Date.now() })) return;
-  if (why) await dm(env, `✅ **新清單已確認**：${why}。電腦開著時會自動寫進 data.json。`);
+  const { trial, ...rest } = s.live; if (!await writeLive(env, s.raw, { ...rest, sure: 1, updated: Date.now(), checked_at: Date.now() })) return;
 }
 // Every minute: the check one loop after a trial, and what became of an applied list
 const UNWRITTEN_MS = 36 * 3600e3;
 async function planWatch(env) {
-  const { raw, live } = await readLive(env), now = Date.now();
-  if (!live.active) { if (live.done && (await getState(env, "planDone")) !== String(live.done)) { await dm(env, "✅ 新清單已寫進 data.json 並部署，網站和 Bot 都用新的時刻表。"); await setState(env, "planDone", String(live.done)); } return; }
-  if (live.mode !== "confirmed") return;
-  if (!live.trial) {
-    if (!live.shift && now - (live.checked_at || live.confirmed_at) > UNWRITTEN_MS && !live.told) { if (await writeLive(env, raw, { ...live, told: now })) await dm(env, "⚠ 套用的新清單超過 36 小時還沒寫進 data.json：可能是電腦沒開，或自動更新的測試沒通過。網站照新清單正常顯示，Bot 的查詢和提醒還在暫停。"); }
+  await lateUndo(env, Date.now()); const { raw, live } = await liveSnapshot(env), now = Date.now();
+  if (!live.active) {
+    if (live.undo) return listenerUndone(env, raw, live, now);
+    // noted first, then sent: two runs of the same minute send it once
+    const told = live.done && await getState(env, "planDone"); if (live.done && told !== String(live.done) && await casState(env, "planDone", told, String(live.done)))
+      await tell(env, live.auto === "list" ? { content: "✅ **新清單已寫進 data.json 並部署**\n下一輪又聽到一樣的，所以自動寫進去了。網站和 Bot 都用新的時刻表。", allowed_mentions: NO_PINGS, components: undoButtons(live.done) } : live.auto ? "✅ 重新對準的時間已寫進 data.json 並部署。" : "✅ 新清單已寫進 data.json 並部署，網站和 Bot 都用新的時刻表。");
     return;
   }
+  if (live.mode !== "confirmed") return;
+  // times moved on by hand after a change: right only until the radio comes to the changed place again
+  if (live.shift && live.until && now > live.until) return void await writeLive(env, raw, pausedBy(now, live.prev));
+  if (!live.trial) {
+    if (!live.shift && now - (live.checked_at || live.confirmed_at) > UNWRITTEN_MS && !live.told) { if (await writeLive(env, raw, { ...live, told: now })) await tell(env, live.sure ? "⚠ 套用的新清單超過 36 小時還沒寫進 data.json：可能是電腦沒開，或自動更新的測試沒通過。網站照新清單正常顯示，Bot 的查詢和提醒還在暫停。" : "⚠ 套用的新清單超過 36 小時還沒寫進 data.json：這份清單沒有辦法自動再核對一次，所以不會自動寫進去。網站照新清單正常顯示，Bot 的查詢和提醒還在暫停。"); }
+    return;
+  }
+  if (live.trial.by === "listener") {   // the listener says by itself whether the change was played again
+    if (now - live.confirmed_at > UNWRITTEN_MS && !live.told && await writeLive(env, raw, { ...live, told: now })) await tell(env, "⚠ 自動套用的新清單超過 36 小時還沒有再聽到一次，所以還沒寫進 data.json。網站照新清單正常顯示，Bot 的查詢和提醒還在暫停。");
+    return;
+  }
+  // The page's fingerprints can only say that it went back: whether the change is the same, the listener or the maintainer says
   const tr = live.trial, probe = trialProbeMs(tr); if (now < probe) return;
-  const fp = JSON.parse((await getState(env, "fpNow")) || "null"), v = trialVerdict(tr, fp);
-  if (v === "same") return endTrial(env, live, "下一輪同一位置又播了一次（觀測頁聽到）");
-  if (v == null && now < probe + 2 * 60000) return;   // the observer may still be recognising it
+  const v = trialVerdict(tr, await lastHeard(env, live.base));
+  const lis = await listenerState(env), alive = lis && now - lis.at < LISTENER_ALIVE_MS;
+  // the listener hears the videos before and after the place, or a whole loop that answers it
+  if (v == null && now < probe + (!alive ? 2 : await getState(env, "lisRun") ? 24 * 60 : 45 + (tr.len || 0) / 60) * 60000) return;
   const asks = (tr.asks || 0) + 1, next = asks >= 4 ? Number.MAX_SAFE_INTEGER : tr.at + live.loop_s * 1000;
   if (!await writeLive(env, raw, { ...live, trial: { ...tr, asks, last: tr.at, at: next } })) return;
   const what = tr.heard === "new" ? "多出來的那支影片" : "少掉的那支影片";
   await dm(env, { allowed_mentions: NO_PINGS, components: trialButtons(live.confirmed_at), content: v === "back"
     ? `🔎 **新清單核對：這一輪沒有再出現**\n約 ${twTime(tr.at + PLAYER_DELAY_MS)}，觀測頁聽到電台照原本的順序播。${what}可能只是一次性的，要改回原本的順序嗎？`
     : `🔎 **新清單核對：請幫忙看一眼**\n約 ${twTime(tr.at + PLAYER_DELAY_MS)} 是下一輪的同一位置，${tr.heard === "new" ? "多出來的那支影片有再播嗎？" : "順序還是和上次一樣（少一支）嗎？"}觀測頁沒開或聽不出來，所以要問你。${asks < 4 ? "不回答也沒關係，下一輪會再問。" : ""}` });
+}
+// ============================================================================================
+// The listener: a program on the maintainer's computer that hears one minute of the radio every half hour
+// ============================================================================================
+// POST /observer/listener { ok, now?, writer?, event?, base, ... }. Every call is a sign of life. When the radio is somewhere
+// else than the schedule, the listener hears a whole loop and sends the list it worked out. That list is used at once,
+// without a press, and the maintainer gets a DM with a button to undo it. One loop later the listener says whether the
+// change was played again: only then does the maintainer's computer write the list into data.json. Events:
+//   moved  { run, id, start, eta, until }          two videos were off by the same time: the schedule is paused
+//          { run, unknown: true, last_ok, eta }    a video nobody knows has been on for a quarter of an hour: the same
+//   plan   { run, key, last_ok, heard: [from, to], plan: { list, anchor, loop_s } }   the list of a whole loop
+//   same   { run }                                 the list has not changed after all
+//   heard  { id, result: "same" | "back", video?, start? }   the change, one loop after list `id` (its confirmed_at) was applied
+//   failed { run, why }                            a whole loop was heard, but no list could be worked out
+// base says which data.json the video numbers belong to. In `state`: lis = { at, ok (when it last recognised something) },
+// lisRun = the change it is working on, lisHold = after an undo no other list is applied by itself, until data.json has changed.
+const LISTENER_ALIVE_MS = 70 * 60000, LISTENER_LOST_MS = 3 * 3600e3, NEW_MIN_S = 8, RETIME_MS = 1500, LOOP_TOL_MS = 5000;
+const listenerState = async env => JSON.parse((await getState(env, "lis")) || "null");
+const baseOf = D => [D.renumbered || "", D.videos.length, D.anchor && D.anchor.start].join("|");
+const UNDOING = "上一份清單正在還原，還沒完成，所以這次沒有套用。收到「已改回原本的清單」之後再試一次。";
+const undoButtons = id => [rowOf(btn(4, "還原", "lun:" + id))];
+const BUSY = { error: "busy, try again", status: 409 };
+const pausedBy = (now, prev) => ({ active: true, mode: "observing", by: "listener", updated: now, since: now, facts: { news: 0, reorder: false, removed: [], closed: false }, prev });
+const wholeList = live => live && live.active && live.mode === "confirmed" && !live.shift ? live : null;   // an applied list, not only moved times
+const usable = (live, D) => { const l = wholeList(live); return l && l.base === baseOf(D) ? l : null; };   // and with the numbers of this data.json
+// (a list that waits for its second hearing keeps the one before it: that is where "undo" goes, also after a pause)
+const before = (live, D) => { const l = usable(live, D) || usable(live && live.prev, D); return l ? { ...l, prev: l.trial && l.prev ? { ...l.prev, prev: undefined } : undefined } : undefined; };
+// A DM that must arrive: written down first, then sent, then crossed out. When Discord does not answer, or this run ends in the
+// middle, observerWatch sends it a little later (tried: whoever has it now has two minutes for it)
+async function tell(env, body) {
+  const at = Date.now(), x = { id: crypto.randomUUID(), at, tried: at, body }, note = fn => changeState(env, "owed", fn).then(() => true, e => (console.error("owed:", e.message), false));
+  const kept = await note(q => [...(q || []), x].slice(-10));
+  try { await dm(env, body); } catch (e) { if (!kept) throw e; console.error("DM kept for later:", e.message); return void await note(q => (q || []).map(({ tried, ...y }) => y.id === x.id || !tried ? y : { ...y, tried })); }
+  if (kept) await note(q => (q || []).filter(y => y.id !== x.id));
+}
+// Up to three a minute. Each is taken by one run for two minutes, and goes from the list by its own id once it is sent
+async function sendOwed(env) {
+  for (let k = 0; k < 3; k++) {
+    const now = Date.now(); let x = null;
+    await changeState(env, "owed", q => { const L = (q || []).filter(y => now - y.at < DAY); x = L.find(y => !(now - y.tried < 120000)); return x || L.length !== (q || []).length ? L.map(y => y === x ? { ...y, tried: now } : y) : undefined; });
+    if (!x) return;
+    try { await dm(env, x.body); } catch (e) { await changeState(env, "owed", q => (q || []).map(({ tried, ...y }) => y.id === x.id || !tried ? y : { ...y, tried })); throw e; }
+    await changeState(env, "owed", q => (q || []).filter(y => y.id !== x.id));
+  }
+}
+// Read it after the state of the list (liveSnapshot): holdBack comes before the undo is written, so a report either sees the
+// hold, or cannot write any more
+async function listenerHold(env) {
+  const raw = await getState(env, "lisHold"), h = JSON.parse(raw || "null"); if (!h) return false;
+  const R = await loadRadio(env), D = R.D; if (h.wait || R.bundled) return true;
+  if (!h.base) { await casState(env, "lisHold", raw, JSON.stringify({ ...h, base: baseOf(D) })); return true; }
+  // copies of data.json may be ten minutes old: the list that was undone is no news
+  if (h.base === baseOf(D) || h.undone && Math.abs(Date.parse(D.list_confirmed) - h.undone) < 60000) return true;
+  await casState(env, "lisHold", raw, ""); return false;
+}
+// After an undo: no other list by itself until data.json has changed. release() takes it back when the undo itself fails
+async function holdBack(env, now, more) {
+  const was = await getState(env, "lisHold"), R = await loadRadio(env), h = JSON.stringify({ at: now, base: R.bundled ? "" : baseOf(R.D), ...more }); await setState(env, "lisHold", h);
+  return { release: () => casState(env, "lisHold", h, was || "") };
+}
+const listenerAlive = async (env, now) => { const lis = await listenerState(env); return !!lis && now - lis.at < LISTENER_ALIVE_MS; };
+async function listenerLine(env) {
+  const lis = await listenerState(env); if (!lis) return "";
+  return `\n短聽程式最後回報：<t:${Math.floor(lis.at / 1000)}:R>。${await listenerHold(env) ? "你按過「還原」，data.json 更新之前不會自動套用。" : ""}`;
+}
+async function listenerSays(env, b, now) {
+  const was = await listenerState(env), heard = b.ok !== false; await setState(env, "lis", JSON.stringify({ at: now, ok: heard ? now : was ? was.ok : now }));
+  if (await getState(env, "lisDown")) { await setState(env, "lisDown", ""); await tell(env, "✅ 短聽程式恢復回報了。"); }
+  if (heard && await getState(env, "lisLost")) { await setState(env, "lisLost", ""); await tell(env, "✅ 短聽程式又認得出電台在播什麼了。"); }
+  const D = (await loadRadio(env)).D, fits = String(b.base) === baseOf(D), acts = { moved: listenerMoved, plan: listenerPlan, same: listenerSame, heard: listenerHeard, failed: listenerFailed }; let r = {};
+  const n = b.now && heardNow(b.now, now, b.base); if (n && (n.unknown || fits)) await setState(env, "fpNow", JSON.stringify(n));
+  if (b.writer && b.writer.key) await writerNews(env, b.writer);
+  if (b.event) {
+    const act = Object.hasOwn(acts, b.event) && acts[b.event]; if (!act) return { error: "unknown event", status: 400 };
+    if (!fits) return { error: "the numbers belong to another data.json", status: 409 };
+    r = await act(env, b, now, D); if (r.error) return r;
+  }
+  const live = await liveNow(env); return { ok: true, stale: !fits || undefined, hold: await listenerHold(env) || undefined, live: live.active ? { mode: live.mode, by: live.by, confirmed_at: live.confirmed_at, provisional: live.provisional } : null, ...r };
+}
+// A provisional timetable: the sound says which video of the list is on, so the times from here on are known before the whole loop
+// is. Only once in a loop, and only for one change: at the next video that is somewhere else the website shows no timetable until
+// the whole list is known. `shift` keeps it out of everything a list that was heard whole is good for (wholeList, data.json).
+// put = where the one new video went in, when the listener is certain of it. Else only the times move on, which is right until
+// the radio comes to the changed place again (until)
+const PROV_MAX_MS = 36 * 3600e3, PROV_MIN_MS = 10 * 60000;
+function provisional(c, index, b, p, now) {
+  const put = +b.put > 0 ? planPut(c.list, c.anchor, c.byId, index, +b.start, +b.put) : null, until = put ? now + PROV_MAX_MS : Math.min(+b.until, now + PROV_MAX_MS);
+  return until > now + PROV_MIN_MS ? { ...(put || p), until } : null;
+}
+async function listenerMoved(env, b, now, D) {
+  if (+b.eta > 0 && now > +b.eta + 30 * 60000) return { old: true };   // it could not be sent in time: that loop is over by now
+  const { raw, live } = await readLive(env); if (live.undo || await listenerHold(env)) return {};
+  const run = JSON.parse((await getState(env, "lisRun")) || "null"), first = !run || run.run !== String(b.run), c = await currentList(env);
+  const index = c.list.findIndex(x => x.n == null && x.id === +b.id), p = index >= 0 && +b.start > 0 ? planShift(c.list, c.anchor, c.byId, index, +b.start) : null, late = p && !p.error ? p.late_s : null;
+  // a list or times applied with a button meanwhile: the website is right with it, or the next change has come
+  const used = live.active && live.mode === "confirmed", right = used && late != null && Math.abs(late) <= 5, over = !first && run.unknown && late != null; if (!first && !over && (!used || right)) return {};
+  const waiting = await readPlan(env), asked = waiting && !waiting.status && now - waiting.created < 2 * 3600e3, busy = asked && waiting.by === "phone", loop = sumLen(c.list, c.byId) * 1000, hid = run && now - (run.hid || 0) < loop ? run.hid : undefined, known = (first || over) && !right && late != null && Math.abs(late) <= 2 * 3600;
+  const prov = known && !hid && !busy && !(used && live.shift) && !(live.active && live.manual) ? provisional(c, index, b, p, now) : null, page = !live.active ? undefined : live.by === "listener" ? live.page : used ? undefined : live.since;
+  if (prov) { if (!await writeLive(env, raw, { active: true, mode: "confirmed", provisional: 1, shift: true, by: "listener", base: c.base, updated: now, since: live.active && live.since || now, confirmed_at: now, facts: { news: prov.gone ? 1 : 0, reorder: false, removed: [], closed: false }, loop_s: prov.loop_s, anchor: prov.anchor, list: prov.list, until: prov.until, page, prev: before(live, D) })) return BUSY; }
+  else if (!right && (!live.active || live.mode === "confirmed")) { if (!await writeLive(env, raw, { ...pausedBy(now, before(live, D)), page })) return BUSY; }
+  const ends = `短聽程式正在聽完一整輪，大約 ${twTime(+b.eta || now + 13 * 3600e3)} 算出新清單，會自動套用再私訊你。`;
+  // the button moves the times on until the whole list is known. Not when another plan is still waiting for an answer
+  const plan = known && !prov && !(used && live.shift) && !asked ? await savePlan(env, { by: "listener", base: c.base, ...p, until: +b.until > now ? +b.until : now + 6 * 3600e3 }) : null;
+  const text = right ? ["📻 **短聽程式也聽到變動了**", live.shift ? "網站照你平移過的時間顯示。" : "網站照你套用的清單顯示，時間是對的。", ends]
+    : prov ? ["🕒 **網站先用暫定時刻表**", `${over ? "沒聽過的影片播完了，接著播" : "電台現在播"} ${entryName(c.list[index], c.byId)}，比原本的時刻表${late >= 0 ? "晚" : "早"} ${lenText(Math.abs(late))}。`,
+      prov.gone ? `• 新影片：接在 ${entryName(prov.list[(prov.anchor.index - 2 + prov.list.length) % prov.list.length], c.byId)} 之後，長 ${lenText((+b.start - +b.put) / 1000)}${prov.gone.length ? `\n• 這一輪沒有播：${prov.gone.slice(0, 5).map(x => entryName(x, c.byId)).join("、")}${prov.gone.length > 5 ? ` 等 ${prov.gone.length} 支` : ""}` : ""}` : `多了或少了什麼還不知道，所以只平移時間，用到 ${twTime(prov.until + PLAYER_DELAY_MS)}。`,
+      "網站照這樣顯示，並標明「暫定」。之後只要有一支對不上，就馬上收起來。", ends]
+    : first && b.unknown ? ["📻 **電台在播沒聽過的影片**", `可能是新影片${+b.last_ok > 0 ? `（上次和時刻表對得上是 ${twTime(+b.last_ok + PLAYER_DELAY_MS)}）` : ""}。網站先不顯示時刻表，只顯示現在播什麼。`, ends]
+    : first || over ? [over ? "📻 **沒聽過的影片播完了**" : "📻 **電台和時刻表對不上**", late != null ? `${entryName(c.list[index], c.byId)} 比時刻表${late >= 0 ? "晚" : "早"} ${lenText(Math.abs(late))}。` : "", over ? "網站還在暫停。" : "網站先不顯示時刻表，只顯示現在播什麼。", ends, plan ? "想讓網站先恢復，可以按「先平移時間」：接下來的時間會對，但中間多了或少了什麼還不知道。" : ""]
+    : ["⏸ **變動不只一處**", (live.provisional ? "暫定時刻表" : "平移後的時間") + "又對不上，網站先不顯示時刻表。聽完一整輪會自動套用新清單。"];
+  await tell(env, { content: text.filter(Boolean).join("\n"), allowed_mentions: NO_PINGS, components: plan ? [rowOf(btn(2, "先平移時間", "lok:" + plan.id))] : [] });
+  await setState(env, "lisRun", JSON.stringify({ ...(first ? {} : run), run: String(b.run), told: now, unknown: first && !!b.unknown, hid: live.provisional && !right ? now : hid })); return {};
+}
+// What an applied list changes, for the DM
+function changeLines(old, list, byId) {
+  const c = changes(old, list), prev = i => entryName(list[(i - 1 + list.length) % list.length], byId), some = A => A.length > 6 ? A.slice(0, 5).concat(`• 另外 ${A.length - 5} 支`) : A;
+  return [...some(c.news.map(i => `• 新增：${entryName(list[i], byId)}，接在 ${prev(i)} 之後${list[i].n != null ? `，長 ${lenText(list[i].len)}${(list[i].cuts || []).length > 1 ? "（可能不只一支）" : ""}` : ""}`)),
+    ...some(c.gone.map(i => `• 不再播：${entryName(old[i], byId)}`)), ...some(c.moved.map(i => `• 換位置：${entryName(list[i], byId)}，接在 ${prev(i)} 之後`)),
+    ...some(c.lens.map(i => `• 長度改變：${entryName(list[i], byId)}，${lenText(lenOf(old.find(x => x.n == null && x.id === list[i].id), byId))} → ${lenText(lenOf(list[i], byId))}`))];
+}
+// Was a list that waits for its second hearing (live) heard again in this loop? Only when all of the loop was heard after that
+// list was applied. When it began earlier, what it says about the changed places may still be their first hearing: something
+// new later in the loop puts off when they come again
+// (b.heard = the loop the list was made from: what the listener heard before and after it is not in the list)
+const heardAgain = (b, live, loop_s) => { const [from, to] = Array.isArray(b.heard) ? b.heard.map(Number) : []; return from >= live.confirmed_at && to - from >= loop_s * 1000 - LOOP_TOL_MS; };
+// Makes the website use a list at once. Returns { text, live } for the DM, or { error }. b: the report of the whole loop;
+// none = a button. A button proves nothing: a list that waits for its second hearing goes on waiting
+async function applyHeard(env, raw, cur, p, key, now, D, b) {
+  const byId = new Map(D.videos.map(v => [v.id, v])), prev = before(cur, D), old = prev || dataList(D), same = sameLoop(old.list, p.list), places = t => same ? [] : changePlaces(old.list, p.list, p.anchor, byId, t), waits = same && prev && !prev.sure, still = waits && !(b && heardAgain(b, prev, p.loop_s));
+  if (still && !b && usable(cur, D)) return { live: cur, text: "這份清單已經在用了。下一輪再聽到一次一樣的，才會寫進 data.json。" };   // pressed twice
+  const next = still && prev.trial ? changePlaces(prev.trial.old, p.list, p.anchor, byId, now) : places(now), change = next[0] && { ...next[0], until: next.at(-1).at };
+  // trial.sure: what the list before was itself. trial.rest: it was not, but all of this loop was heard after it was applied. So
+  // what the two lists share was heard twice, and only their differences are left. It does not make the list before sure
+  // the change itself: the first such place after the last time the radio was heard on schedule
+  const lastOk = b ? +b.last_ok : NaN, first = change && !same && lastOk > now - 3 * DAY && lastOk < now ? places(lastOk)[0] : null;
+  const live = { active: true, mode: "confirmed", by: "listener", auto: same && !waits ? "time" : "list", key, base: baseOf(D), updated: now, since: first && first.at < now ? first.at : cur.active && cur.since || now, confirmed_at: now, sure: same && !still ? 1 : undefined, facts: { news: 0, reorder: false, removed: [], closed: true }, loop_s: p.loop_s, anchor: p.anchor, list: p.list,
+    trial: change ? { ...change, places: next, old: still ? prev.trial.old : old.list, by: "listener", sure: still ? prev.trial.sure : certain(old.list, prev && prev.sure, D), rest: still ? prev.trial.rest : prev && b && heardAgain(b, prev, p.loop_s) ? 1 : undefined } : undefined, prev: same && prev && prev.trial ? prev.prev : prev && { ...prev, prev: undefined } };
+  if (!await writeLive(env, raw, live)) return BUSY;
+  if (same) { const k = old.list.findIndex(x => x.n == null && x.id === p.list[p.anchor.index].id), late = k < 0 ? null : lateAt(old.list, old.anchor, byId, k, p.anchor.start);
+    return { live, text: `⏱ **時間重新對準了**\n清單沒有變${late == null ? "" : `，電台比時刻表${late >= 0 ? "晚" : "早"} ${Math.abs(late) < 60000 ? (Math.abs(late) / 1000).toFixed(1) + " 秒" : lenText(Math.abs(late) / 1000)}`}。網站已經改用新的時間，${still ? "下一輪再聽到一次一樣的，才會寫進 data.json" : "電腦開著時會自動寫進 data.json"}。` }; }
+  return { live, text: ["✅ **新清單已自動套用到網站**（聽完一整輪）", ...changeLines(old.list, p.list, byId), `一輪 ${lenText(sumLen(p.list, byId))}，共 ${p.list.length} 支。`,
+    change ? `下一輪會在${next.length > 1 ? `這 ${next.length} 個地方` : "同一個地方"}再聽一次（大約 ${twTime(change.until + PLAYER_DELAY_MS)}）：一樣才寫進 data.json，不一樣就自動改回來。` : ""].filter(Boolean).join("\n").slice(0, 1900) };
+}
+async function listenerPlan(env, b, now, D) {
+  const key = String(b.key || "").slice(0, 160), p = listFromBody(b.plan || {}), byId = new Map(D.videos.map(v => [v.id, v])); if (p.error || !key) return { error: p.error || "key required", status: 400 };
+  const known = p.list.filter(x => x.n == null).map(x => x.id);
+  if (known.some(id => !byId.has(id)) || new Set(known).size !== known.length || known.length < 3 || p.list.length < 10 || !(p.anchor.index < p.list.length) || p.anchor.start > now || p.list.some(x => (x.n != null || x.len) && !(x.len >= NEW_MIN_S && x.len <= LEN_MAX_S)) || !(Math.abs(sumLen(p.list, byId) - p.loop_s) <= 5)) return { error: "this list cannot be right", status: 400 };
+  const { raw, live: cur, changed } = await liveSnapshot(env), hold = await listenerHold(env); if (changed || cur.undo) return BUSY;   // an undo that is not done yet: sent again later
+  if (cur.active && cur.mode === "confirmed" && cur.key === key) return { applied: cur.confirmed_at };   // sent twice
+  for (const x of p.list) if (x.n != null && !x.title) { const fit = (await matchUploads(env, x.len).catch(() => [])).filter(u => Math.abs(u.len - x.len) <= 1.5); if (fit.length === 1) { x.title = fit[0].title; x.suggested = true; } }
+  if (b.page && cur.active && cur.manual) return { same: true };   // this loop was heard only because the observer page had paused the website. It is paused by hand by now, and that stays
+  const prev = before(cur, D), old = prev || dataList(D), k = old.list.findIndex(x => x.n == null && x.id === p.list[p.anchor.index].id), same = sameLoop(old.list, p.list);
+  if (hold && !same) {   // undone by hand before: no other list without a press
+    if ((await getState(env, "lisHeld")) === key) return { held: true };
+    const sheet = changeLines(old.list, p.list, byId).filter(l => !l.startsWith("• 新增")).join("\n"), plan = await savePlan(env, { by: "listener", key, base: baseOf(D), ...p, sheet }); await tell(env, { content: "你按過「還原」，所以這份沒有自動套用。\n" + planText(plan, byId), allowed_mentions: NO_PINGS, components: planButtons(plan.id) }); await setState(env, "lisHeld", key); return { held: true };
+  }
+  // the list is the one the website had before the pause: a pause because of the observer page stays until that is disproved.
+  // New times are used at once when the listener had begun the loop by itself, because the radio was off the schedule
+  const late = same && k >= 0 ? Math.abs(lateAt(old.list, old.anchor, byId, k, p.anchor.start)) : null;
+  if (same && cur.active && cur.mode === "observing" && !cur.manual && !disproved(b, cur) && (b.page || late != null && late < RETIME_MS)) return listenerSame(env, b, now, D);
+  if (same && cur.trial && usable(cur, D)) return heardTrial(env, raw, cur, p, key, b, now);
+  // (while the website is paused, a list that waits for its second hearing has had it now: that is more than "no change")
+  if (same && !(prev && prev.trial && heardAgain(b, prev, p.loop_s)) && late != null && late < RETIME_MS) return listenerSame(env, b, now, D);
+  const r = await applyHeard(env, raw, cur, p, key, now, D, b); if (r.error) return r;
+  await savePlan(env, { by: "listener", key, base: baseOf(D), list: p.list, anchor: p.anchor, loop_s: p.loop_s, status: "applied" }); await setState(env, "lisRun", "");
+  await tell(env, { content: r.text, allowed_mentions: NO_PINGS, components: undoButtons(now) }); return { applied: now };
+}
+// A whole loop of the very list that waits for its second hearing (applied with a button): now with the exact lengths. When
+// the loop went over the changed place again, or was begun after the list was applied, that was the second hearing
+async function heardTrial(env, raw, cur, p, key, b, now) {
+  const twice = heardAgain(b, cur, p.loop_s), after = (L, x) => L[(L.indexOf(x) - 1 + L.length) % L.length];
+  for (const x of p.list) if (x.n != null) { const y = cur.list.find(y => y.n != null && Math.abs(y.len - x.len) <= 5 && after(cur.list, y).id === after(p.list, x).id); if (y && y.title && !y.suggested) x.title = y.title; if (y && y.tracks) x.tracks = y.tracks; }
+  if (!await writeLive(env, raw, { ...cur, key, auto: "list", updated: now, confirmed_at: now, loop_s: p.loop_s, anchor: p.anchor, list: p.list, sure: twice ? 1 : undefined, trial: twice ? undefined : cur.trial, checked_at: twice ? now : undefined })) return BUSY;
+  await setState(env, "lisRun", ""); await tell(env, { content: `✅ **${twice ? "新清單已確認" : "和你套用的清單一樣"}**\n短聽程式聽完一整輪，${twice ? "又聽到同樣的變動。電腦開著時會自動寫進 data.json。" : "順序和長度都對。下一輪再聽到一次變動，就寫進 data.json。"}`, allowed_mentions: NO_PINGS, components: undoButtons(now) }); return { applied: now };
+}
+const otherRun = async (env, b) => { const run = JSON.parse((await getState(env, "lisRun")) || "null"); return !!run && run.run !== String(b.run); };   // a late report about an earlier change
+// The website is paused because of something the observer page saw at that time. b.heard is there only when every video of the
+// loop was recognised by its sound: such a loop, heard on until after that, says that the list is as it was. Nothing else does.
+// b.sounds: since when the listener has known every sound for sure. Without that it proves nothing against the page
+const disproved = (b, live) => { const at = live.by === "listener" ? live.page : live.since; return at == null || Array.isArray(b.heard) && +b.heard[1] > at && !!b.sounds && +b.sounds <= at; };
+async function listenerSame(env, b, now, D) {
+  if (b.event === "same" && await otherRun(env, b)) return { over: true };
+  const { raw, live } = await readLive(env); if (live.undo) return { same: true }; await setState(env, "lisRun", "");
+  if (!live.active || wholeList(live) || live.manual) return { same: true };   // the site was not paused, or by hand
+  // the observer page saw something that this loop does not disprove: from here on the pause is the page's, and another loop follows
+  if (!disproved(b, live)) return !live.by || await writeLive(env, raw, { ...(live.provisional ? { ...pausedBy(now, live.prev), since: live.page } : live), by: undefined, page: undefined, updated: now }) ? { same: true } : BUSY;
+  if (!await writeLive(env, raw, usable(live.prev, D) ? { ...live.prev, updated: now } : { active: false, updated: now })) return BUSY;
+  if (Array.isArray(b.heard) && b.sounds) await setState(env, "lisSame", JSON.stringify({ from: +b.sounds, to: +b.heard[1] })); await tell(env, "✅ **清單沒有變**\n短聽程式確認電台照原本的順序播，網站恢復原本的時刻表。"); return { same: true };
+}
+async function listenerHeard(env, b, now, D) {
+  const { raw, live, changed } = await liveSnapshot(env); if (changed) return BUSY;
+  if (!live.active || live.mode !== "confirmed" || !live.trial || live.confirmed_at !== +b.id || live.base !== baseOf(D)) return { over: true };
+  const { trial, ...rest } = live;
+  if (b.result === "same") {
+    if (now < (trial.until || trial.at)) return { early: true };
+    const more = trial.rest || certain(trial.old, trial.sure, D) ? null : trialOver(live.list, live.anchor, D, now);
+    // nothing more to hear: all the rest of it was heard twice, the list before it is certain, or this is the list of data.json
+    if (!more) return await writeLive(env, raw, { ...rest, sure: 1, updated: now, checked_at: now }) ? {} : BUSY;   // the next DM comes when it is in data.json
+    if (!await writeLive(env, raw, { ...rest, trial: more, updated: now, confirmed_at: now })) return BUSY;
+    await tell(env, { content: `🔎 **這處變動又聽到了**\n但前一份清單也只聽過一次，所以還不寫進 data.json。和 data.json 有 ${more.places.length} 個地方不同，下一輪會逐一再聽（大約 ${twTime(more.until + PLAYER_DELAY_MS)}）。`, allowed_mentions: NO_PINGS, components: undoButtons(now) }); return {};
+  }
+  const index = trial.old.findIndex(x => x.n == null && x.id === +b.video); if (b.result !== "back" || index < 0 || !(+b.start > 0)) return { error: "result, video and start required", status: 400 };
+  // the earlier list, with the time heard just now. When something in it was heard only once itself, that is heard again
+  const anchor = { index, start: Math.round(+b.start) }, known = certain(trial.old, trial.sure, D), wait = known ? null : trialOver(trial.old, anchor, D, now);
+  const more = wait ? { auto: "list", trial: wait } : { auto: "time", sure: known };
+  if (!await writeLive(env, raw, { ...rest, ...more, by: "listener", updated: now, confirmed_at: now, list: trial.old, anchor, loop_s: undefined, key: undefined, prev: undefined, back: true })) return BUSY;
+  await tell(env, "↩ **已自動改回原本的清單**\n下一輪的同一個位置，電台照原本的順序播，所以那次變動只播了一次。網站的時間已經重新對準。"); return {};
+}
+async function listenerFailed(env, b, now) {
+  if (await otherRun(env, b)) return { over: true };
+  const run = JSON.parse((await getState(env, "lisRun")) || "null") || { run: String(b.run) }, n = (run.failed || 0) + 1; await setState(env, "lisRun", JSON.stringify({ ...run, failed: n }));
+  const { live } = await readLive(env); if (n > 2) return {};
+  await tell(env, `⚠ **聽了一輪，還算不出新清單**\n${mdEsc(String(b.why || "原因不明").slice(0, 300))}\n${live.active && live.mode !== "confirmed" ? "網站維持暫停，只顯示現在播什麼。" : ""}短聽程式會自動再聽一輪。`); return {};
+}
+// The program that writes data.json is on the same computer: what keeps it from doing so, once per reason
+async function writerNews(env, w) {
+  const tag = [w.key, w.state, w.undo ? "undo" : "", w.open ? "open" : "", String(w.why || "").replace(/\d+/g, "").slice(0, 40)].join(":"); if ((await getState(env, "lisWriter")) === tag) return;
+  await tell(env, `⚠ **${w.undo ? "data.json 還沒還原" : "新清單還沒寫進 data.json"}**\n${w.open ? "自動更新沒有順利完成。" + mdEsc(String(w.open).slice(0, 300)) + "\n" : w.state === "failed" ? "自動更新沒有成功，檔案都已經放回原樣。" : "自動更新在等："}${mdEsc(String(w.why || "").slice(0, 400))}\n${w.undo ? "" : "網站照樣用新清單，不受影響。"}`); await setState(env, "lisWriter", tag);
+}
+// "Undo" on a list that was applied by itself, and "apply again" after that
+async function listenerButton(env, k, id, now, add) {
+  const D = (await loadRadio(env)).D, { raw, live, changed } = await liveSnapshot(env), again = c => ({ ...add("清單狀態剛剛有變動，請再按一次。"), components: c });
+  if (k === "lre") {
+    const plan = await readPlan(env); if (!plan || plan.id !== id || plan.base !== baseOf(D)) return add("這份清單已經不能用了，沒有套用。"); if (live.undo) return { ...add(UNDOING), components: [rowOf(btn(2, "重新套用", "lre:" + id))] };
+    if (changed) return again([rowOf(btn(2, "重新套用", "lre:" + id))]); const r = await applyHeard(env, raw, live, plan, plan.key, now, D); if (r.error) return again([rowOf(btn(2, "重新套用", "lre:" + id))]);
+    await setState(env, "lisHold", ""); return { content: r.text, components: undoButtons(r.live.confirmed_at) };
+  }
+  if (changed) return again(undoButtons(id));
+  if (live.active && live.mode === "confirmed" && String(live.confirmed_at) === id) {
+    const hold = await holdBack(env, now, { undone: live.confirmed_at, cancelled: live.confirmed_at }); if (!await writeLive(env, raw, usable(live.prev, D) ? { ...live.prev, updated: now } : { active: false, updated: now })) { await hold.release(); return again(undoButtons(id)); }
+    if (live.key) await setState(env, "lisHeld", live.key); const plan = await readPlan(env);
+    return { ...add("↩ 已還原，網站改回套用前的清單。如果電台真的變了，時間會對不上。data.json 更新之前，短聽程式不會再自動套用。"), components: plan && plan.key === live.key ? [rowOf(btn(2, "重新套用", "lre:" + plan.id))] : [] };
+  }
+  if (!live.active && String(live.done) === id) {   // already in data.json: the maintainer's computer puts the earlier files back
+    if (!live.undo) { const hold = await holdBack(env, now, { wait: true }); if (!await writeLive(env, raw, { ...live, updated: now, undo: now })) { await hold.release(); return again(undoButtons(id)); } }
+    return add("↩ 已記下。電腦開著的話，大約 10 到 20 分鐘會把 data.json 和網站改回來，完成後再私訊你。");
+  }
+  return add(!live.active && String(live.undone) === id ? "這份清單已經還原了。" : "這份清單已經被更新的取代，沒有還原。");
+}
+// "Undo" was pressed while the computer was just writing that list, or before the new data.json was seen here: the list got
+// into data.json all the same. From here on it is the undo of a written list. A list the maintainer confirmed since then stays,
+// and so does a pause by hand (the undo goes on after it). A pause the observer made by itself ends here, or the two would wait
+// for each other; the observer reports again afterwards
+async function lateUndo(env, now) {
+  const h = JSON.parse((await getState(env, "lisHold")) || "null"); if (!h || !h.cancelled) return; const R = await loadRadio(env);
+  if (R.bundled || !(Math.abs(Date.parse(R.D.list_confirmed) - h.cancelled) < 60000)) return;
+  const { raw, live } = await readLive(env), used = live.active && live.mode === "confirmed"; if (live.undo || used && live.confirmed_at > h.cancelled) return;
+  const hold = await holdBack(env, now, { wait: true }); if (!await writeLive(env, raw, { ...(live.active && live.manual && !used ? live : { active: false }), updated: now, done: h.cancelled, undo: now, auto: "list" })) await hold.release();
+}
+// Waiting for data.json to be the earlier one again (copies of it may be up to 10 minutes old)
+async function listenerUndone(env, raw, live, now) {
+  if (now - live.undo < 10 * 60000) return;
+  // read from the website itself: neither an old copy nor the one inside the Worker says that the files are back
+  const D = await freshData(env).catch(e => (console.log("undo: cannot see data.json yet: " + e.message), null)); if (!D) return;
+  const h = JSON.parse((await getState(env, "lisHold")) || "null") || {}, at = Date.parse(D.list_confirmed || 0), back = at < live.done - 60000;
+  if (!back && at <= live.done + 60000 && (!h.base || h.base === baseOf(D))) return;   // still the list that is to be undone
+  // first what the listener may do, then the state
+  await setState(env, "lisHold", back ? JSON.stringify({ at: now, base: baseOf(D), undone: live.done }) : "");   // not back: data.json has a newer list by now, nothing left to undo or to hold back
+  if (!await writeLive(env, raw, { active: false, updated: now, undone: live.done }, true) || !back) return;
+  await tell(env, "↩ **data.json 和網站都已改回原本的清單**\ndata.json 下次更新之前，短聽程式不會再自動套用。");
 }
 // "Time looks wrong?" on the website: { visitor (random id kept in that browser), video }. No IP is stored, only a
 // one-way tag that changes every day (sync_reports, 7 days). Enough different people within 20 minutes = one DM.
@@ -1425,8 +1783,8 @@ async function visitorReport(request, env) {
     if (n < REPORT_NEED) return out({ ok: true });
     // only the request that moves the time on sends the DM
     const won = await env.DB.prepare("INSERT INTO state (k, v) VALUES ('reportDm', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v WHERE CAST(state.v AS INTEGER) < ?").bind(String(now), now - REPORT_QUIET_MS).run();
-    if (won.meta.changes) { const beat = +(await getState(env, "obsBeat")) || 0;
-      await dm(env, { content: `🙋 **${n} 位訪客回報「時間不對」**（20 分鐘內）\n${beat && now - beat < 70 * 60000 ? "觀測頁正在跑，如果真的有變動，它會自己處理。" : "觀測頁沒有在跑，請看一眼電台。"}\n\n${REPORT_HINT}`, allowed_mentions: NO_PINGS, components: await reportButtons(env) }); }
+    if (won.meta.changes) { const beat = +(await getState(env, "obsBeat")) || 0, lis = await listenerState(env);
+      await dm(env, { content: `🙋 **${n} 位訪客回報「時間不對」**（20 分鐘內）\n${lis && now - lis.at < LISTENER_ALIVE_MS ? "短聽程式每半小時會聽一次，如果真的有變動，它會自己處理。" : beat && now - beat < 70 * 60000 ? "觀測頁正在跑，如果真的有變動，它會自己處理。" : "觀測頁沒有在跑，請看一眼電台。"}\n\n${REPORT_HINT}`, allowed_mentions: NO_PINGS, components: await reportButtons(env) }); }
     return out({ ok: true });
   } catch (e) { console.error("report failed:", e && e.stack || e); return out({ error: "try again later" }, 503); }
 }
@@ -1576,6 +1934,11 @@ async function getState(env, k) {
   const row = await env.DB.prepare("SELECT v FROM state WHERE k = ?").bind(k).first();
   return row ? row.v : null;
 }
+// several at once -> { k: v }, without those that are not there
+async function getStates(env, keys) {
+  const { results } = await env.DB.prepare(`SELECT k, v FROM state WHERE k IN (${keys.map(() => "?").join(", ")})`).bind(...keys).all();
+  return Object.fromEntries((results || []).map(r => [r.k, r.v]));
+}
 async function setState(env, k, v) {
   await env.DB.prepare("INSERT INTO state (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(k, v).run();
 }
@@ -1614,10 +1977,11 @@ async function publicApi(url, env) {
       case "/api/quota": return out(await apiQuota(env), 200, 60);
       case "/api/time": { const r = out({ now: Date.now() }, 200, 0); r.headers.set("Cache-Control", "no-store"); return r; }   // (v63) the observer checks the computer's clock against it
       case "/api/owner-messages": return out(await recentOwnerMessages(env, 30, 100), 200, 60);
-      case "/api/live": { const live = await liveNow(env);
+      case "/api/live": { const live = await liveNow(env), R = await loadRadio(env);
         // while the schedule is paused: what the fingerprints say is playing (fresh only)
-        if (live.active && live.mode !== "confirmed") { const n = JSON.parse((await getState(env, "fpNow")) || "null"); if (n && Date.now() - n.sent < FP_NOW_FRESH_MS) live.now = n; }
-        return out(live, 200, 30); }
+        if (live.active && live.mode !== "confirmed") { const n = await lastHeard(env, baseOf(R.D)); if (n && Date.now() - n.sent < FP_NOW_FRESH_MS) live.now = n; }
+        // base: the data.json the numbers belong to. A list in use keeps the one it was made for, whatever data.json is by now
+        const { prev, key, page, ...shown } = live, own = shown.active && shown.mode === "confirmed" && shown.base; return out(own ? shown : { ...shown, base: R.bundled ? undefined : baseOf(R.D) }, 200, 30); }
       default: return out({ error: "unknown endpoint", see: "/api" }, 404, 3600);
     }
   } catch (e) {

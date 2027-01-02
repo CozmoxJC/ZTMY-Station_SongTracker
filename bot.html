@@ -5,7 +5,7 @@
 <meta name="description" content="在 Discord 查 ZTMY TV 電台現在播什麼、下次幾點播，並設定提醒。What is on ZTMY TV, when a song is next, and reminders, in Discord. 粉絲自製的非官方 Bot（unofficial fan-made bot）。">
 <link rel="canonical" href="https://ztmy-station.pages.dev/bot">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="ZTMY Station">
+<meta property="og:site_name" content="ZTMY TV 電台時刻表">
 <meta property="og:title" content="ZTMY TV Tracker（Discord Bot）">
 <meta property="og:description" content="在 Discord 查 ZTMY TV 電台現在播什麼、下次幾點播，並設定提醒。What is on ZTMY TV, when a song is next, and reminders, in Discord. 粉絲自製的非官方 Bot（unofficial fan-made bot）。">
 <meta property="og:url" content="https://ztmy-station.pages.dev/bot">
@@ -134,9 +134,12 @@ ko: { html: "ko", title: "ZTMY TV Tracker (Discord)",
   contactH: "문의", contact: "Bot이 응답하지 않음, 번역 오류, 데이터 삭제, 기타: <a href=\"" + ISSUES + "\">GitHub Issues</a>."
 }};
 const byTz = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; return /^Asia\/Tokyo$/.test(z) ? "ja" : /^Asia\/Seoul$/.test(z) ? "ko" : /^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$/.test(z) ? "zh-CN" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en"; };
+// Each language has its own address (/bot-en, made by shared/language-pages.mjs); a local server has no such files: ?lang=en there.
+const urlLang = () => (location.pathname.match(/\/bot-([\w-]+?)(\.html)?$/) || [])[1] || new URLSearchParams(location.search).get("lang");
+const has = l => Object.hasOwn(P, l);
 function pick() {
-  const q = new URLSearchParams(location.search).get("lang"), s = localStorage.getItem("ztmy_lang");
-  return P[q] ? q : P[s] ? s : byTz();
+  const q = urlLang(), s = localStorage.getItem("ztmy_lang");
+  return has(q) ? q : has(s) ? s : byTz();
 }
 function render(L) {
   const t = P[L];
@@ -152,6 +155,8 @@ function render(L) {
 }
 // the site's light / dark choice
 (function () { const p = localStorage.getItem("ztmy_theme") || "auto"; const light = p === "light" || (p === "auto" && matchMedia("(prefers-color-scheme: light)").matches); if (light) document.documentElement.dataset.theme = "light"; })();
-document.getElementById("lang").onchange = e => { const u = new URL(location.href); u.searchParams.set("lang", e.target.value); history.replaceState(null, "", u); render(e.target.value); };
-render(pick());
+// A chosen language is kept in the address, so that a copied link opens in it and its preview card is in it too.
+const show = (l, chosen) => { if (chosen) { const q = location.port ? "?lang=" + l : "", u = new URL(location.href); u.searchParams.delete("lang"); if (q) u.searchParams.set("lang", l); else u.pathname = u.pathname.replace(/[^/]*$/, "bot-" + l); history.replaceState(null, "", u); document.getElementById("back").href = q ? "./" + q : "./" + l; } render(l); };
+document.getElementById("lang").onchange = e => show(e.target.value, true);
+show(pick(), has(urlLang()) || has(localStorage.getItem("ztmy_lang")));
 </script></body></html>

@@ -24,10 +24,16 @@ export async function loadRadio(env) {
     return R;
   } catch (e) {
     console.log("data.json from the site failed, using " + (cache ? "the last copy" : "the bundled copy") + ": " + e.message);
-    const R = cache ? cache.R : prepare(JSON.parse(JSON.stringify(BUNDLED)));
+    const R = cache ? cache.R : { ...prepare(JSON.parse(JSON.stringify(BUNDLED))), bundled: true };
     cache = { at: Date.now() - CACHE_MS + RETRY_MS, R };
     return R;
   }
+}
+
+// data.json as the website has it at this moment. Throws when it does not answer: no older copy instead
+export async function freshData(env) {
+  const r = await fetch(`${(env && env.DATA_URL) || DATA_URL}?t=${Date.now()}`, { cf: { cacheTtl: 0 } }); if (!r.ok) throw new Error(`data.json ${r.status}`);
+  const D = await r.json(); if (!D || !Array.isArray(D.videos)) throw new Error("data.json has no videos"); return D;
 }
 
 // Song index without intros / MC / interludes (computed once per loaded data.json).

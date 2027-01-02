@@ -94,6 +94,13 @@ test("unknown starts stay unlabelled until a known boundary", () => {
   }
 });
 
+test("a video that is shorter now than the start of its last track ends where the next one begins", () => {
+  const tracks = (...starts) => starts.map(start => ({ start, name: "from " + start }));
+  const schedule = { ANCH: { ms: 0, off: 0 }, TOTAL: 100, D: { videos: [{ id: 1, duration: 40, off: 0, tracks: tracks(0, 20, 43) }, { id: 2, duration: 60, off: 40, tracks: tracks(0) }] } };
+  const view = vm.runInNewContext(source + "\nStationUI", { RADIO: R, LANG: "en", T: key => key, segLabel: name => name, locate: ms => R.locate(schedule, ms) });
+  assert.deepEqual(Array.from(view.segments(0, 100000), r => [r.video.id, r.start, r.end]), [[1, 0, 20000], [1, 20000, 40000], [2, 40000, 100000]]);
+});
+
 test("public thumbnails load lazily without sending the page URL", () => {
   const view = vm.runInNewContext(source + "\nStationUI", {watchMode: "acc"});
   const html = view.thumb({id: 7, youtube_id: "aB12_cD3-ef"});

@@ -16,6 +16,8 @@
 /* ===== core (pure functions, testable on their own) ===== */
 //CORE
 const RADIO = globalThis.ZTMYRadio;   // shared/radio.js, loaded by index.html before this file
+// shared/song-names.js did not load: only the small names are missing, the timetable works
+globalThis.ZTMYSongNames ??= { english: () => "", songName: () => "" };
 // v53 re-measured every start and the loop length on the broadcast itself. Calibration saved by earlier versions (sync presses,
 // manual nudges, a calibrated anchor, hand-entered lengths of videos that now have a measured one) was relative to the old
 // reference and would now pull the page off, so it is cleared once.
@@ -99,7 +101,7 @@ const sp = () => /^(zh|ja)/.test(LANG) ? "" : " ";   // sentence gap: none in Ch
 function syncSeg(L) {
   const v = L.v, t = L.k >= 0 ? v.tracks[L.k] : null, multi = v.tracks.length > 1 && t && t.start != null && t.start <= L.within;
   const ni = multi ? v.tracks.findIndex((x, i) => i > L.k && x.start != null && !RADIO.isRest(v, i)) : -1;
-  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: segName(v.tracks[ni]) + RADIO.partLabel(v.tracks[ni], LANG) };
+  if (ni >= 0) return { multi, cur: t.start, next: v.tracks[ni].start, nextSong: true, name: segName(v.tracks[ni]) + RADIO.partLabel(v.tracks[ni], LANG), tr: RADIO.isSong(v.tracks[ni]) ? trName(v.tracks[ni].song || v.tracks[ni].name, v.tracks[ni].name) : "" };
   const nx = D.videos[(L.i + 1) % D.videos.length];
   return { multi, cur: multi ? t.start : 0, next: v.duration, nextSong: false, name: "#" + nx.id + " " + nx.title };
 }
@@ -411,7 +413,17 @@ async function loadLang(l) {   // downloads i18n/<l>.json once; on failure the p
 }
 const T = (k, v) => { let r = (I18N[LANG] && I18N[LANG][k]) || k; if (v) for (const x in v) r = r.split("{" + x + "}").join(v[x]); return r; };
 // Pick the language from the time zone: Japan → Japanese; Korea → Korean; mainland China → Simplified Chinese; Taiwan / Hong Kong / Macau → Traditional Chinese; otherwise English
-const wantLang = () => { const p = localStorage.getItem("ztmy_lang") || "auto"; return p === "auto" ? autoLang(tz) : p; };
+// Each language has its own address (/en, made by shared/language-pages.mjs), so that a copied link opens in it and its preview card is
+// in it too. The address comes first, then the reader's own choice. A local server (it has a port) has no such files: ?lang=en there.
+const LANG_CODES = ["zh-TW", "zh-CN", "en", "ja", "ko"];
+const urlLang = () => [location.pathname.slice(location.pathname.lastIndexOf("/") + 1).replace(/\.html$/, ""), new URLSearchParams(location.search).get("lang")].find(q => LANG_CODES.includes(q)) || null;
+const langUrl = (page, l) => l === "auto" ? page || "./" : location.port ? (page || "./") + "?lang=" + l : page ? page.replace(/(\.html)?$/, "-" + l) : l;
+const setUrlLang = l => { const u = new URL(langUrl("", l), location.href), q = new URLSearchParams(location.search); q.delete("lang"); for (const [k, v] of q) u.searchParams.append(k, v); u.hash = location.hash; if (u.href !== location.href && location.protocol !== "file:") history.replaceState(history.state, "", u); };
+// A language chosen while the phone's chat is open: the entry that Back returns to still has the old address.
+let langChosen = null;
+const onBack = () => { if (langChosen) setUrlLang(langChosen); chatBack(); };
+const botUrl = () => langUrl("bot.html", urlLang() || "auto");
+const wantLang = () => { const p = urlLang() || localStorage.getItem("ztmy_lang") || "auto"; return p === "auto" ? autoLang(tz) : p; };
 const autoLang = z => /^Asia\/Tokyo$|^Japan$/.test(z) ? "ja" : /^Asia\/Seoul$|^ROK$/.test(z) ? "ko" : /^Asia\/(Shanghai|Chongqing|Harbin|Urumqi)$|^PRC$/.test(z) ? "zh-CN" : /^Asia\/(Taipei|Hong_Kong|Macau)$/.test(z) ? "zh-TW" : "en";
 
 // Background colour for the playing item in "All tracks". Kept in app.js so it still shows even if style.css was not updated.
@@ -438,7 +450,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const nmRaw = t => (t.name ? esc(t.name) : `<span class="unk">${T("（未知）")}</span>`) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "");
 // Segment names (intro, MC, interlude...) follow the page language; song names stay in their original language. "Edit data" keeps the raw names (nmRaw).
 const segLabel = n => RADIO.segLabel(n, LANG);
-const nm = t => t.name && !RADIO.isSong(t) ? esc(segLabel(t.name)) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "") : nmRaw(t) + partTag(t);
+// The song's name in the page language, small, beside the original one (shared/song-names.js)
+const trName = (song, shown) => { const n = ZTMYSongNames.songName(song, LANG, shown); return n ? ` <span class="tr-name">${esc(n)}</span>` : ""; };
+const nm = t => t.name && !RADIO.isSong(t) ? esc(segLabel(t.name)) + (t.guess ? ` <span class="unk">${T("（推測，待確認）")}</span>` : "") : nmRaw(t) + partTag(t) + (t.name ? trName(t.song || t.name, t.name) : "");
 const partTag = t => t && t.part ? `<span class="part">${esc(RADIO.partLabel(t, LANG))}</span>` : "";   // (v60) "（樂團介紹）" after a song part
 const trNo = (v, k) => v.tracks.slice(0, k + 1).filter((_, j) => !RADIO.isCont(v, j)).length;   // track number, a song split by a part counted once   // guess: name taken from the video title, not confirmed yet
 let ANCHOR0 = null;
@@ -460,6 +474,7 @@ const resetNudge = () => { NUDGE_S = 0; localStorage.removeItem("ztmy_nudge"); }
 // Facts checked 2026-12-25 and 26 against the official site and news reports; the texts are our own.
 const SHOWS = [
   [[2], "EXPO2025 大阪・関西万博 自主制作単独公演「名巧は愚なるが如し」", ["2025-09-02"], "在大阪・關西萬博會場的 EXPO Arena「Matsuri」舉行，是樂團自己製作的免費演出，也是 2025 年體育館巡迴的完結篇。"],
+  [[70], "FUJI ROCK FESTIVAL '26 PYRAMID GARDEN", ["2026-07-25"], "在新潟苗場的音樂祭 FUJI ROCK FESTIVAL '26 演出，晚上 11 點在 PYRAMID GARDEN 舞台登場。編制是「スパイシーズ」：ACAね 和 Open Reel Ensemble 的成員，幾乎只用盤式錄音機演奏，這次還加了鼓。這個組合 2023 年只演過一晚，相隔三年再次登台。影片在跨年夜公開。"],
   [[3, 23], "ZUTOMAYO INTENSE II「坐・ZOMBIE CRAB LABO」", ["2026-02-28", "2026-06-18"], "日本與亞洲巡迴，從日本武道館開始，在神戶結束，途中也到了首爾、新加坡、曼谷、台北和香港。"],
   [[5, 7, 22, 33, 51], "ROAD GAME『テクノプア』～叢雲のつるぎ～", ["2023-01-14", "2023-01-15"], "在東京國立代代木競技場第一體育館的兩天演出。Mori Calliope 以來賓身分登場，一起唱『綺羅キラー』。"],
   [[8, 10, 47, 61, 62, 64], "YAKI YAKI YANKEE TOUR 続「名巧は愚なるが如し」", ["2025-03-29", "2025-05-18"], "以 1970 年萬博為主題的體育館巡迴，6 個場館共 12 場。影片標題裡的「永遠深夜万博」也是指這個巡迴。"],
@@ -538,7 +553,7 @@ const SONG_VIDEOS = {
   "またね幻": ["6PpOOKEGX-4", "Audio Track"], "間人間": ["Pd2HGnmkJ20", "Audio Track"], "グラスとラムレーズン": ["8FH4cBJ1y-E", "Audio Track"],
   "優しくLAST SMILE": ["00GDulz0q8w", "Audio Track"], "はゔぁ": ["Ws4OaBFAa_s", "Audio Track"], "繰り返す収穫": ["AIB36neGqt4", "Audio Track"],
   "過眠": ["4tDBohUTYAk", "Audio Track"], "奥底に眠るルーツ": ["o7jp25p-ZWU", "Audio Track"], "夜中のキスミ": ["zruIvqmwSIs", "Audio Track"],
-  "蟹しゃぶふぁんく": ["UHQJ1b-zYDM", "Audio Track"], "アンチモン": ["arkEQD4vsIk", "Audio Track"] };
+  "蟹しゃぶふぁんく": ["UHQJ1b-zYDM", "Audio Track"] };
 const officialLink = (id, kind) => id ? `<a href="https://youtu.be/${id}" target="_blank" rel="noopener">▶ ${esc(T("官方影片"))}${kind ? ` (${kind})` : ""}</a>` : "";
 function coverInfo(name) {
   const n = nS(name || ""), k = n && Object.keys(COVERS).find(k => n.includes(nS(k)));
@@ -742,8 +757,8 @@ function renderStick() {
   const scT = sg.multi ? T("⏱ 剛換到這首") : T("⏱ 剛換到這支"), snT = sg.nextSong ? T("⏱ 剛換到下一首") : T("⏱ 剛換到下一支");
   // how long until it: seconds under a minute, otherwise m:ss (counted on this visitor's screen, live delay included)
   const left = Math.max(0, Math.round((sg.next ?? 0) - L.within)), inT = left < 60 ? T("（{s} 秒後）", { s: left }) : T("（{d} 後）", { d: hms(left) });
-  const nxT = (sg.nextSong ? T("下一首：{t}", { t: sg.name }) : T("下一支：{t}", { t: sg.name })) + (isLive ? sp() + inT : "");
-  if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT; if (nxl && nxl.textContent !== nxT) nxl.textContent = nxT;   // labels follow the card (song or video)
+  const nxT = (sg.nextSong ? T("下一首：{t}", { t: esc(sg.name) + sg.tr }) : T("下一支：{t}", { t: esc(sg.name) })) + (isLive ? sp() + inT : "");
+  if (sc && sc.textContent !== scT) sc.textContent = scT; if (sn && sn.textContent !== snT) sn.textContent = snT; if (nxl && nxl._html !== nxT) nxl.innerHTML = nxl._html = nxT;   // labels follow the card (song or video)
   // When a time other than "now" was picked, say so and offer a way back to live
   const preview = isLive ? "" : min ? fmt(qms) : new Intl.DateTimeFormat(LOCALE, {
     timeZone: tz, month: "numeric", day: "numeric", weekday: "short"
@@ -755,7 +770,7 @@ function renderStick() {
   $("cardHead").hidden = min;
   if (!min) {
     const clock = cardTime(isLive ? now() : qms, tz, LOCALE, HOUR12);
-    $("cardTag").innerHTML = `${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${v.group ? "｜" + esc(T(v.group)) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}`;
+    $("cardTag").innerHTML = `${isLive ? T("▶ 現在播放") : T("▶ 這個時間播放")}${LIVE?.provisional ? ` <span class="prov">${T("暫定")}</span>` : ""}${v.group ? "｜" + esc(T(v.group)) : ""}${EDIT ? "　" + T("第 {a}/{b} 支影片（#{id}）", { a: L.i + 1, b: D.videos.length, id: v.id }) : ""}`;
     $("cardTime").textContent = clock.time;
     $("cardZone").textContent = clock.label;
     $("cardClock").classList.toggle("preview", !isLive);
@@ -1014,7 +1029,7 @@ function updateSongs() {
   if (selSong) {
     const occ = idx.get(selSong) || [];
     const sr = all.find(r => r.n === selSong);
-    $("songres").innerHTML = clear(esc(sr ? sr.lab : selSong)) + (EDIT ? `<div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>` : occ.length > 1 ? `<div class="mute">${T("電台裡有 {n} 個版本", { n: occ.length })}</div>` : "")
+    $("songres").innerHTML = clear(esc(sr ? sr.lab : selSong) + trName(selSong)) + (EDIT ? `<div class="mute">${T("已知曲目清單：{x}　電台：{y}", { x: known.has(selSong) ? T("有") : T("沒有"), y: occ.length ? T("播 {n} 個出處", { n: occ.length }) : T("沒有") })}</div>` : occ.length > 1 ? `<div class="mute">${T("電台裡有 {n} 個版本", { n: occ.length })}</div>` : "")
       + coverInfo(selSong) + (occ.length ? occHtml(occ) : `<p class="mute">${T("電台目前沒有收錄這首。")}</p>${officialLink(...(SONG_VIDEOS[selSong] || []))}`);
     return;
   }
@@ -1028,12 +1043,12 @@ function updateSongs() {
     const { video, ms, playing } = songPreview(r.occ, current, qms);
     const time = playing ? T("▶ 現在播放中") : ms != null ? T("下次：{t}", {t: fmt(ms)}) : r.radio ? T("起點未知") : T("電台沒播");
     const count = r.occ.length > 1 ? ` <small class="mute">×${r.occ.length}</small>` : "";
-    return `<li><button class="row${r.radio ? "" : " unlisted"}" data-s="${esc(r.n)}">${StationUI.thumb(video || {id:0})}<span><b>${r.radio && r.occ.every(o => isOnly(o.v)) ? "◆ " : ""}${esc(r.lab)}</b>${count}<small class="song-time${playing ? " active" : ""}">${esc(time)}</small></span></button></li>`;
+    return `<li><button class="row${r.radio ? "" : " unlisted"}" data-s="${esc(r.n)}">${StationUI.thumb(video || {id:0})}<span><b>${r.radio && r.occ.every(o => isOnly(o.v)) ? "◆ " : ""}${esc(r.lab)}</b>${r.other ? "" : trName(r.n)}${count}<small class="song-time${playing ? " active" : ""}">${esc(time)}</small></span></button></li>`;
   };
   // something typed: matching songs and videos, one per row
   if (qn) {
     // A single-song video's English title can identify every version of the song.
-    const songs = all.filter(r => nS(r.n).includes(qn) || nS(r.lab).includes(qn) ||
+    const songs = all.filter(r => nS(r.n).includes(qn) || nS(r.lab).includes(qn) || nS(ZTMYSongNames.english(r.n)).includes(qn) || nS(ZTMYSongNames.songName(r.n, LANG)).includes(qn) ||
       r.occ.some(({v}) => v.tracks.length === 1 && nS(v.title.match(/ZUTOMAYO\s*[-–]\s*([^）)]+)/i)?.[1] || "").includes(qn)))
       .sort((a, b) => b.occ.length - a.occ.length);
     const vids = D.videos.filter(v => nS(v.title).includes(qn));
@@ -1092,9 +1107,11 @@ function migrateIds(raw) {
   const tag = raw && raw.renumbered; if (!tag) return;
   let from; try { from = localStorage.getItem("ztmy_ids"); } catch (e) { return; }
   if (from === tag) return;
-  // old_id is the number in the list just before this one. A browser last here with the list of 2026-12-02 has older numbers:
-  // those are the permanent ones ("key") of the 65 videos it had.
-  const prev = v => from === "2026-12-02" && v.key ? (v.key <= 65 ? v.key : null) : v.old_id;
+  // The permanent numbers ("key") of the list this browser was last here with, in its order: "numbers" in data.json has them
+  // for every list since 2026-12-25b, the two before are written here. old_id is the number in the list just before this one,
+  // so it is used only while there are no "numbers". Records of a list nobody knows are dropped, not put on other videos.
+  const upTo = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), known = { "2026-12-02": upTo(1, 65), "2026-12-25": [1, 2, 66, ...upTo(3, 65)], ...raw.numbers };
+  const L = Object.hasOwn(known, from) && raw.videos.every(v => v.key) ? known[from] : null, prev = v => L ? L.indexOf(v.key) + 1 || null : raw.numbers ? null : v.old_id;
   const m = new Map(raw.videos.filter(v => prev(v) != null).map(v => [String(prev(v)), v.id])), to = id => m.get(String(id));
   const byId = o => { const r = {}; for (const [id, x] of Object.entries(o || {})) { const n = to(id); if (n != null) r[n] = x; } return r; };
   const patch = p => { if (!p || typeof p !== "object") return p; const q = { ...p };
@@ -1326,33 +1343,49 @@ function chatSync(open) {
 // "observing": the list is changing and not confirmed yet. The site then shows no schedule at all (no guessed "now
 // playing", no lists, no syncing): PAUSE. "confirmed": the maintainer checked a full loop and confirmed the new list;
 // the site uses it (LIVE) until data.json carries it (data.json "list_confirmed" at or after the confirmation).
+// "provisional": one change was heard and the whole loop is still listened to. Shown as such, and hidden at the next mismatch.
 let liveRequest = 0;
+// Which data.json the video numbers of a list belong to (the Worker's /api/live says it too)
+const baseOf = D => [D.renumbered || "", D.videos.length, D.anchor && D.anchor.start].join("|");
+// data.json may be replaced while the page is open: the new list is written into it, or an undo puts the earlier one back.
+// Returns the new one, false when the one in use is right, null when it should be another one but cannot be had yet
+async function newerData(j) {
+  const since = D => Date.parse(D.list_confirmed || 0), late = D => j.done > 0 && !j.undo && since(D) < j.done - 60000, undone = D => j.undone > 0 && Math.abs(since(D) - j.undone) <= 60000;
+  if (!late(RAW0) && !undone(RAW0) && (!j.base || j.base === baseOf(RAW0))) return false;
+  let raw = null; try { const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(15000) }); if (r.ok) raw = await r.json(); } catch (e) {}
+  if (!raw || !Array.isArray(raw.videos) || raw.videos.length < 10 || !raw.anchor || late(raw) || undone(raw)) return null;
+  return baseOf(raw) === baseOf(RAW0) ? false : raw;
+}
 async function loadLive() {
   const request = ++liveRequest;
-  let j = null;
+  let j = null, fresh = null, base = RAW0;
   try {
     const response = await fetch(WORKER + "/api/live", { cache: "no-store", signal: AbortSignal.timeout(4000) });
     if (!response.ok) return;
     j = await response.json();
     if (request !== liveRequest || typeof j?.active !== "boolean" || j.error) return;
     if (j.active && j.mode != null && !["confirmed", "observing"].includes(j.mode)) return;
+    fresh = await newerData(j); if (request !== liveRequest) return;
+    if (fresh === null && !(j.active && j.mode !== "confirmed")) return;   // the list in use stays until data.json can be read
+    base = fresh || RAW0;
     if (j.active && j.mode === "confirmed") {
       if (!Number.isFinite(j.confirmed_at) || j.confirmed_at <= 0 || j.confirmed_at > 8.64e15) return;
       // A newer local list may already have renumbered all of the old video IDs.
-      if (RAW0.list_confirmed && Date.parse(RAW0.list_confirmed) >= j.confirmed_at - 60000) {
+      if (base.list_confirmed && Date.parse(base.list_confirmed) >= j.confirmed_at - 60000) {
         j = { active: false };
-      } else if (!Array.isArray(j.list) || j.list.length < 10 ||
+      } else if (j.base && j.base !== baseOf(base) || !Array.isArray(j.list) || j.list.length < 10 ||
           !Number.isInteger(j.anchor?.index) || j.anchor.index < 0 || j.anchor.index >= j.list.length ||
           !Number.isFinite(j.anchor.start) || j.anchor.start <= 0 || j.anchor.start > 8.64e15 ||
           !j.list.every(x => x && (x.n != null ? Number.isFinite(x.len) && x.len > 0 :
-          RAW0.videos.some(v => v.id === x.id)))) return;
+          base.videos.some(v => v.id === x.id)))) return;
     }
   }
   catch (e) { return; }   // the Worker cannot be reached: keep what is in use (data.json at first)
   // j.now (while paused): what the observer's audio fingerprinting says is playing. It changes often and needs no full
   // redraw, so it is kept apart from the list (the comparison below leaves it out)
-  FPNOW = j && j.active && j.mode !== "confirmed" && j.now ? j.now : null;
-  const sig = JSON.stringify({ ...j, now: undefined }); if (sig === liveSig) return false; liveSig = sig;
+  FPNOW = j && j.active && j.mode !== "confirmed" && j.now && (j.now.unknown || !j.base || j.base === baseOf(base)) ? j.now : null;
+  const sig = JSON.stringify({ ...j, now: undefined }); if (sig === liveSig && !fresh) return false; liveSig = sig;
+  if (fresh) { RAW0 = fresh; migrateIds(RAW0); openV.clear(); for (const f in prevLists) delete prevLists[f]; }   // the player goes on as it is
   RAW = RAW0; LIVE = null; PAUSE = null;
   if (!j || !j.active) return true;
   if (j.mode !== "confirmed") { PAUSE = { updated: j.updated, since: j.since || j.updated, facts: j.facts || {}, manual: !!j.manual }; return true; }   // also an older list without a mode
@@ -1365,11 +1398,12 @@ async function loadLive() {
       const tracks = Array.from({ length: n }, (_, k) => nm[k] ? { name: nm[k], song: nm[k], start: st(k) } : { name: n > 1 ? T("第 {k} 段", { k: k + 1 }) : T("新影片 {n}", { n: x.n }), song: null, kind: "other", start: st(k) });
       vids.push({ id: 900 + x.n, title: x.title || T("新影片 {n}", { n: x.n }), duration: x.len, radio_duration: x.len, live_new: true, tracks });
     }
-    else if (byId.has(x.id)) vids.push(byId.get(x.id));
+    // len: the video has another length on the radio than data.json says
+    else if (byId.has(x.id)) vids.push(x.len > 0 ? { ...byId.get(x.id), radio_duration: x.len } : byId.get(x.id));
   }
   const a = vids[j.anchor.index] || vids[0];
   RAW = { ...RAW0, videos: vids, loop: vids.reduce((t, v) => t + (v.radio_duration || v.duration || 0), 0), anchor: { video_id: a.id, start: new Date(j.anchor.start).toISOString(), basis: "broadcast" } };
-  LIVE = { confirmed_at: j.confirmed_at };
+  LIVE = { confirmed_at: j.confirmed_at, provisional: !!j.provisional };
   return true;
 }
 // Earlier lists of the radio (data.json "previous_lists"), loaded only when an older chat message needs one:
@@ -1381,7 +1415,7 @@ function loadPrevLists() {
   todo.forEach(p => { prevLists[p.file] = undefined; });
   return Promise.all(todo.map(async p => { try { const raw = await (await fetch(p.file + "?v=" + BUILD)).json(); prevLists[p.file] = { R: RADIO.prepare(raw), until: Date.parse(p.until) }; } catch (e) { prevLists[p.file] = null; } }));
 }
-let ownerCache = null;   // { at, rows } or { at, error }: fetched at most every 2 minutes
+let ownerCache = null;   // { at, rows } or { at, error }: fetched again every minute while the tab is open (ownerTick)
 /* ===== To check (edit mode, v59): points in long videos the observer asks about (a track start that may be missing or
    wrong), from the Worker. The panel counts down to the next one and, while it plays, asks with buttons; an answer is a
    record like any other ("Edit data", undo, export) and, exported in data.json ("review"), stops the observer asking. ===== */
@@ -1553,10 +1587,12 @@ async function renderOwner() {
   // changing its list: shown only where both lists give the same video at the same point (within 3 s), else "unknown".
   const since = RAW.list_since ? Date.parse(RAW.list_since) : -Infinity;
   if (showPlaying() && rows.some(m => Date.parse(m.published_at) < since)) { const need = loadPrevLists(); if (need) { need.then(() => { if (tab === "owner") renderOwner(); }); } }
-  const oldId = v => v.old_id ?? v.id, newOf = new Map(RAW.videos.map(v => [v.old_id ?? v.id, v]));
+  // (a video that is new in a renumbered list had no number before)
+  const oldId = v => v.old_id ?? (RAW.renumbered ? null : v.id), newOf = new Map(RAW.videos.filter(v => oldId(v) != null).map(v => [oldId(v), v]));
   const playLine = (v, s, label) => `<div class="oplay mute">♪ ${esc(T("當時播放"))}${esc(T("："))}${label}${RAW.show_playing === true ? "" : ` <span class="tag">${esc(T("開發者預覽"))}</span>`}</div>`;
-  // a track only when its start is known (fuzzy: a later track with no start may be playing), else the video title
-  const what = (v, s, L) => s && s.name && RADIO.isSong(s) && !L.fuzzy ? nm(s) : esc(v.title);
+  // a video with several parts: its title, then the part, only when the start of that part is known (fuzzy: a later one with no
+  // start may be playing). With a single one the song's name is enough
+  const what = (v, s, L) => { const known = s && s.name && !L.fuzzy; return v.tracks.length > 1 ? esc(v.title) + (known ? "｜" + nm(s) : "") : known && RADIO.isSong(s) ? nm(s) : esc(v.title); };
   const atOld = (P, ms) => { const L = RADIO.locate(P.R, ms), v = L.v, s = v.tracks.length === 1 ? v.tracks[0] : L.track, cur = newOf.get(v.id);   // old ids -> today's ids
     return { L, v, s, label: (cur ? "#" + cur.id + " " : "") + what(v, s, L) }; };
   const playing = ms => { if (!showPlaying() || !ready()) return "";
@@ -1583,9 +1619,9 @@ async function renderOwner() {
   const msgs = rows.map(m => { const ms = Date.parse(m.published_at), d = day(ms), tr = m.tr && m.tr[LANG];
     const head = d !== last ? `<div class="oday"><span>${esc(d)}</span></div>` : ""; last = d;
     const trHtml = tr && tr !== m.text ? `<details class="otr" ${trAll ? "open" : ""}><summary>🌐 ${esc(T("翻譯"))}</summary><p>${esc(tr)} <span class="tag">${esc(TR_BY[m.tr._by] || T("機器翻譯"))}</span></p></details>` : "";
-    n++; return head + `<div class="omsg"><div class="otime num mute">${esc(hm(ms))}</div>${av(m)}<div class="obody"><p class="oline"><span class="oname">${esc(m.author || "ACAね")}</span><span class="oja" lang="ja">${esc(m.text)}</span></p>${trHtml}${playing(ms)}</div></div>`; }).join("");
+    n++; return head + `<div class="omsg" data-at="${esc(m.published_at)}"><div class="otime num mute">${esc(hm(ms))}</div>${av(m)}<div class="obody"><p class="oline"><span class="oname">${esc(m.author || "ACAね")}</span><span class="oja" lang="ja">${esc(m.text)}</span></p>${trHtml}${playing(ms)}</div></div>`; }).join("");
   // (v73) The public Discord bot (invite it, or read the guide bot.html): below the newest message, where the tab opens
-  const botCard = `<div class="botcard"><div><b>💬 ${esc(T("在 Discord 收到 ACAね 的發言"))}</b><div class="mute">${esc(T("貼到伺服器頻道，或用 /follow 私訊給自己。"))}</div></div><div class="bcbtn"><a class="bcinv" href="${BOT_INVITE}" target="_blank" rel="noopener">＋ ${esc(T("把 Bot 加到伺服器"))}</a><a href="bot.html">${esc(T("Bot 說明"))}</a></div></div>`;
+  const botCard = `<div class="botcard"><div><b>💬 ${esc(T("在 Discord 收到 ACAね 的發言"))}</b><div class="mute">${esc(T("貼到伺服器頻道，或用 /follow 私訊給自己。"))}</div></div><div class="bcbtn"><a class="bcinv" href="${BOT_INVITE}" target="_blank" rel="noopener">＋ ${esc(T("把 Bot 加到伺服器"))}</a><a href="${botUrl()}">${esc(T("Bot 說明"))}</a></div></div>`;
   box.innerHTML = `<details class="onote"><summary>${esc(T("只收錄 ZTMY TV 頻道帳號（ACAね）在聊天室的發言，保存 30 天。"))}</summary><p class="mute">${showPlaying() ? T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。「當時播放」是依時刻表推算的，可能和直播畫面差幾秒。") : T("翻譯由 DeepL 等翻譯服務自動產生，僅供參考。")}</p></details>` +
     (ownerCache.error ? `<p class="mute">${T("暫時讀不到 ACAね 的發言。")} <button id="orl">${esc(T("重新載入"))}</button></p>`
       : !rows.length ? `<p class="mute">${T("還沒有記錄到ACAね 的發言。（從開始記錄後才有，最多保存 30 天）")}</p>`
@@ -1600,13 +1636,48 @@ async function renderOwner() {
   for (const id of ["trall", "trfab"]) { const ta = $(id); if (ta) ta.onclick = () => { trAll = !trAll; try { localStorage.setItem("ztmy_trall", trAll ? "1" : "0"); } catch (e) {} renderOwner(); }; }
   if (ownerJump && !(narrowChat() && chatOpen) && rows.length) { ownerJump = false; requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight)); }   // opening the tab shows the newest message
 }
+// New posts arrive without a reload: asked for every minute while this tab is on the screen, and at once when the page comes back
+// from the background. Not while live chat covers it on a phone, and not while the reader has marked text in it.
+let ownerBusy = false;
+async function ownerTick() {
+  if (tab !== "owner" || document.hidden || ownerBusy || !ownerCache || Date.now() - ownerCache.at < 60000 || (narrowChat() && chatOpen)) return;
+  const marked = getSelection();
+  if (marked && !marked.isCollapsed && $("owner").contains(marked.anchorNode)) return;
+  const was = ownerCache;
+  ownerBusy = true;
+  try {
+    const r = await fetch(WORKER + "/api/owner-messages", { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(r.status);
+    const rows = await r.json();
+    if (ownerCache !== was) return;
+    ownerCache = { at: Date.now(), rows };
+    if (tab === "owner" && (was.error || JSON.stringify(rows) !== JSON.stringify(was.rows))) redrawOwner();
+  } catch (e) { was.at = Date.now(); }   // what is shown stays, and the next try is a minute later
+  finally { ownerBusy = false; }
+}
+// Draws the posts again without moving the page: who sees the newest post gets the new one, anybody else stays at the post they
+// are reading. Translations stay open or closed, and the keyboard focus stays where it was.
+function redrawOwner() {
+  const box = $("owner"), posts = () => [...box.querySelectorAll(".omsg")], post = at => posts().find(p => p.dataset.at === at);
+  const before = posts(), newest = before.at(-1), atEnd = !newest || newest.getBoundingClientRect().bottom <= innerHeight + 40;
+  const seen = before.find(p => p.getBoundingClientRect().bottom > 140), top = seen?.getBoundingClientRect().top;
+  const open = new Map(before.filter(p => p.querySelector(".otr")).map(p => [p.dataset.at, p.querySelector(".otr").open])), note = box.querySelector(".onote")?.open;
+  const f = document.activeElement, focus = f?.id === "trfab" || box.contains(f) ? { id: f.id, at: f.closest(".omsg")?.dataset.at, note: !!f.closest(".onote") } : null;
+  ownerJump = atEnd;
+  renderOwner();
+  for (const p of posts()) { const d = p.querySelector(".otr"); if (d && open.has(p.dataset.at)) d.open = open.get(p.dataset.at); }
+  if (note && box.querySelector(".onote")) box.querySelector(".onote").open = true;
+  if (focus) (focus.id ? $(focus.id) : focus.at ? post(focus.at)?.querySelector("summary") : focus.note ? box.querySelector(".onote summary") : null)?.focus({ preventScroll: true });
+  const now2 = !atEnd && seen && post(seen.dataset.at);
+  if (now2) window.scrollBy(0, now2.getBoundingClientRect().top - top);
+}
 // "Playing then" under each message: shown to visitors only when data.json has "show_playing": true; edit mode always shows it, to check it before turning it on
 const showPlaying = () => !PAUSE && (EDIT || (RAW && RAW.show_playing === true));
 let ownerJump = false, trAll = (() => { try { return localStorage.getItem("ztmy_trall") === "1"; } catch (e) { return false; } })();
 function render() {
   ({ next: renderNext, list: renderList, songs: renderSongs, cal: renderCal, fix: renderFix, owner: renderOwner })[tab](); renderStick();
 }
-function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "songs") tickSongs(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); }
+function tick() { if (isLive) { qms = now(); if (tab === "next") renderNext(); if (tab === "list") markPlaying(); if (tab === "songs") tickSongs(); if (tab === "fix") markPlayingFix(); renderStick(); } if (EDIT) renderChecks(); viewersTick(); ownerTick(); }
 /* ===== Viewer count (v60): the stream's concurrent viewers, read by the Worker every minute (v69; every 2 minutes late in a quota day) (GET /api/viewers), shown
    next to the player controls while the player is open. Visitors only read the Worker's copy: no YouTube quota is used. ===== */
 let VIEW = { n: null, at: 0, paused: false, fetched: 0 };
@@ -1648,6 +1719,7 @@ function renderBanner() {
   if (PAUSE) { const f = PAUSE.facts, got = [f.news ? T("新增 {n} 支新影片", { n: f.news }) : "", f.reorder ? T("順序有調整") : ""].filter(Boolean);
     live = `<div class="banner">${PAUSE.manual && !got.length ? T("電台公告了播放清單更新，確認前暫停顯示時刻表。")
       : T("電台的播放清單有變動，正在觀測中（最後更新 {t}）。{f}聽完一整圈、確認後會恢復時刻表。", { t: fmt(PAUSE.updated), f: got.length ? T("目前已確認：{x}。", { x: got.join(T("、")) }) : "" })}</div>`; }
+  else if (LIVE?.provisional) live = `<div class="banner">${T("暫定時刻表：電台的播放清單有變動，目前的時間是依最新聽到的影片推算的。聽完一整圈後會換成完整的清單；只要有一支對不上，就會先收起來。")}</div>`;
   else if (LIVE) live = `<div class="banner">${T("電台更新了播放清單，目前顯示的是 {d} 確認後的新清單。", { d: fmt(LIVE.confirmed_at) })}</div>`;
   if (!EDIT) { $("banner").innerHTML = live; return; }   // the other notices are for the maintainer; visitors cannot do anything about them
   const ids = a => a.slice(0, 12).map(v => "#" + v.id).join(T("、")) + (a.length > 12 ? `…(${a.length})` : ""), out = [];
@@ -2007,13 +2079,15 @@ function renderWatch() {
   setHead();
   updateShrink();
 }
+const REPO = "https://github.com/CozmoxJC/ZTMY-Station_SongTracker";
 function renderFoot() {   // the first line stays visible; the other notes fold into "About this site"
   $("foot").innerHTML = `<p>${T("粉絲自製的非官方網站，與ずっと真夜中でいいのに。（ZUTOMAYO）及其相關單位、YouTube 無關。")} <span id="ver">${VERSION}</span></p>
   <details><summary>${T("說明與聲明")}</summary>
   <p>${T("這是依電台播放順序與影片時長「推算」的時間表，不是即時資料。播放延遲、記錄誤差與部分時長為估計值，可能有數秒到數分鐘的誤差，請以 YouTube 實際播放為準。")}</p>
   <p>${T("影片資料來自 YouTube Data API（最後更新：{d}）。網站會向公開時間伺服器校正時間，字型來自 Google Fonts。", { d: RAW.fetched_at ? esc(RAW.fetched_at.slice(0, 10)) : T("未記錄") })}</p>
   <p>${T("◆／「電台限定」＝只有電台播放、YouTube 頻道沒有公開的影片（時長與曲目起點只能靠記錄取得）。")}</p>
-  <p>${T("一般模式會載入 YouTube 縮圖，隱私模式使用本站圖片。播放器和聊天室按下後才載入。")}</p></details>
+  <p>${T("一般模式會載入 YouTube 縮圖，隱私模式使用本站圖片。播放器和聊天室按下後才載入。")}</p>
+  <p>${T("發現錯誤或有建議：{i}", { i: `<a href="${REPO}/issues" target="_blank" rel="noopener">GitHub Issues</a>` })}<br>${T("原始碼與更新紀錄：{r}", { r: `<a href="${REPO}" target="_blank" rel="noopener">GitHub</a>` })}</p></details>
   ${EDIT ? `<p>${T("編輯模式：你的記錄只存在這個瀏覽器，清除瀏覽資料就會消失，請定期用「備份紀錄」下載。")} <button id="exitEdit">${T("離開編輯模式")}</button></p>` : ""}`;
 }
 
@@ -2038,7 +2112,8 @@ function exportData() {
 // What the page does on load: bind buttons, read data.json, start the per-second update and clock sync
 // Updates the fixed texts (tab names, buttons, title) for the chosen language; also called when the time zone changes and the language is "Auto"
 function applyLang() {
-  const pref = localStorage.getItem("ztmy_lang") || "auto";
+  const pref = urlLang() || localStorage.getItem("ztmy_lang") || "auto";
+  setUrlLang(pref); $("bbtn").href = botUrl();
   LANG = wantLang();
   if (!I18N[LANG] && LANG !== "zh-TW") { loadLang(LANG).then(() => { applyLang(); if (RAW) { init(); tick(); } }); }   // not downloaded yet: redraw once it arrives
   LOCALE = { "zh-TW": "zh-TW", "zh-CN": "zh-CN", en: "en-US", ja: "ja-JP", ko: "ko-KR" }[LANG] || "en-US";
@@ -2268,7 +2343,7 @@ async function main() {
   hsel.onchange = e => { setHour12(e.target.value === "12"); applyLang(); if (RAW) { init(); tick(); } };
   tsel.onchange = e => { localStorage.setItem("ztmy_theme", e.target.value); applyTheme(); applyLang(); };
   if (mqDark && mqDark.addEventListener) mqDark.addEventListener("change", () => { if ((localStorage.getItem("ztmy_theme") || "auto") === "auto") applyTheme(); });
-  $("quickLang").onchange = async e => { localStorage.setItem("ztmy_lang", e.target.value); await loadLang(wantLang()); applyLang(); if (RAW) { init(); tick(); } };
+  $("quickLang").onchange = async e => { localStorage.setItem("ztmy_lang", e.target.value); setUrlLang(langChosen = e.target.value); await loadLang(wantLang()); applyLang(); if (RAW) { init(); tick(); } };
   $("tz").onchange = e => setTz(e.target.value);
   // "Look up a time": the field starts at the current time; nothing changes until "Look up" (or Enter), so picking only the date does not jump the card
   const lookUp = () => { const v = dtGet("dt"); if (!v) return alert(T("請先選時間")); isLive = false; qms = parseInTZ(v, tz); $("qbtn").click(); render(); $("live").focus({preventScroll:true}); };
@@ -2287,7 +2362,7 @@ async function main() {
   await loadLang(wantLang());
   await loadLive();
   setInterval(async () => { if (await loadLive()) init(); }, 5 * 60e3);   // the list may change (or be confirmed) while the page is open
-  setInterval(async () => { if (!PAUSE) return; const r = await loadLive(); if (r) init(); else renderStick(); }, 60e3);   // while paused: the fingerprint "now playing" every minute
+  setInterval(async () => { if (!PAUSE && !LIVE?.provisional) return; const r = await loadLive(); if (r) init(); else renderStick(); }, 60e3);   // while paused: the fingerprint "now playing" every minute. A provisional timetable may be taken back at any time
   applyLang();
   $("list").addEventListener("toggle", e => { const id = +e.target.dataset.vid; if (id) e.target.open ? openV.add(id) : openV.delete(id); }, true);
   $("list").onclick = e => {
@@ -2356,7 +2431,7 @@ async function main() {
     }
     setP(P); init(); };
   init();
-  addEventListener("popstate", chatBack);
+  addEventListener("popstate", onBack);
   if (atChatEntry() && !chatHistPending) restoreChatArchive();
   tick(); setInterval(tick, 1000);
   doSync(); setInterval(doSync, 30 * 60 * 1000);

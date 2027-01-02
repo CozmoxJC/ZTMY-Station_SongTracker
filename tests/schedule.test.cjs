@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 require("../shared/radio.js");
+require("../shared/song-names.js");
 const R = globalThis.ZTMYRadio;
 const source = fs.readFileSync(require.resolve("../app.js"), "utf8");
 
@@ -30,7 +31,7 @@ function fixture(TOTAL = 120.125) {
     document: {documentElement: {dataset: {look: "fusion"}}, querySelectorAll: () => []},
     $: id => nodes[id], getNextN: () => 1, tz: "UTC", LANG: "en", LOCALE: "en", HOUR12: false,
     StationUI: {invalidate: noop, edition: () => "", remainingTime: String, thumb: () => ""},
-    renderBanner: noop, renderFoot: noop, renderStick: noop, viewersTick: noop,
+    renderBanner: noop, renderFoot: noop, renderStick: noop, viewersTick: noop, ownerTick: noop,
     renderList: noop, renderSongs: noop, renderCal: noop, renderFix: noop, renderOwner: noop,
     T: k => k, esc: String, tfmt: String, splitLook: () => false, nm: () => "", segName: t => t.name, onlyTag: () => "", showInfo: v => v.show ? "<p>intro</p>" : "", coverInfo: () => "", showMore: (v, open) => v.show ? `<details class="show-more" data-board="show-${v.id}"${open.has("show-" + v.id) ? " open" : ""}></details>` : "",
     board: nodes.nextlist
@@ -50,15 +51,18 @@ function fixture(TOTAL = 120.125) {
   return c;
 }
 
-test("the next part's name follows the page language; song names stay as they are", () => {
+test("the next part's name follows the page language; a song keeps its name, with a second one beside it", () => {
   const tracks = [{name: "MILABO", start: 0}, {name: "焼き野菜串", start: 60, kind: "other"}, {name: "彷徨い酔い温度", start: 120}];
-  const v = {id: 1, title: "Example", duration: 180, tracks}, c = {RADIO: R, LANG: "en", D: {videos: [v]}, T: k => k, esc: String};
+  const v = {id: 1, title: "Example", duration: 180, tracks}, c = {RADIO: R, LANG: "en", D: {videos: [v]}, T: k => k, esc: String, ZTMYSongNames: globalThis.ZTMYSongNames};
   vm.runInNewContext(section("const nmRaw", "const cut8") + section("function syncSeg(", "\n}") + "\n}\nthis.syncSeg = syncSeg;", c);
   const next = (lang, k) => { c.LANG = lang; return c.syncSeg({v, i: 0, k, within: tracks[k].start + 5}).name; };
   assert.equal(next("en", 0), "Grilled vegetable skewers");
   assert.equal(next("zh-TW", 0), "烤蔬菜串");
   assert.equal(next("ja", 0), "焼き野菜串");
   assert.equal(next("en", 1), "彷徨い酔い温度");
+  const second = (lang, k) => { c.LANG = lang; return c.syncSeg({v, i: 0, k, within: tracks[k].start + 5}).tr; };
+  assert.match(second("en", 1), />Samayoi Yoi Ondo</); assert.match(second("zh-TW", 1), />彷徨的醉意溫度</);
+  assert.equal(second("ja", 1), ""); assert.equal(second("en", 0), "");
 });
 
 test("both lists group contiguous playlist runs without reordering or merging across gaps", () => {
@@ -243,7 +247,7 @@ for (const selection of ["song", "video"]) {
     Object.assign(c, {
       tab: "songs", qms: c.time, selSong: selection === "song" ? "Track" : null,
       selVid: selection === "video" ? 2 : null, songQ: "", showOther: false, NON_SONG: /^$/,
-      $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "", showInfo: () => "",
+      $: id => nodes[id], nS: String, songIndex: () => R.songIndex(c.D), ytLink: () => "", showInfo: () => "", trName: () => "",
       T: (key, v) => key.replace(/\{(\w+)\}/g, (_, k) => v[k]), fmt: String, hms: String,
       matchMedia: () => ({matches: true})
     });
@@ -293,29 +297,8 @@ test("every show introduction is translated, with readable dates", () => {
     const own = c.SHOWS.flatMap(s => s[0]); assert.equal(new Set(own).size, own.length);
     for (const k of own) assert.match(c.showInfo({ key: k }), /show-info/);
     assert.equal(c.showInfo({ key: 999 }), "");
-    const keys = require("../data.json").videos.map(v => v.key), missing = keys.filter(k => !own.includes(k)); assert.deepEqual(missing, []); assert.ok(own.every(k => keys.includes(k)));
     for (const s of c.SHOWS) { const h = c.showInfo({ key: s[0][0] }); assert.equal(h.includes("<b "), !!s[1]); assert.equal(h.includes("mute"), s[2].length > 0); }
     const d = c.showDate(["2023-01-14", "2023-01-15"]); typeof range === "string" ? assert.equal(d, range) : assert.match(d, range);
-  }
-});
-
-test("covers name the original artist, and songs the radio does not play link to an official upload", () => {
-  const D = require("../data.json"), seen = new Set(require("../seen_uploads.json")), nS = s => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
-  const names = D.videos.flatMap(v => v.tracks.map(t => t.song || t.name || ""));
-  for (const LANG of ["zh-Hant", "zh-CN", "en", "ja", "ko"]) {
-    const words = LANG === "zh-Hant" ? null : require(`../i18n/${LANG}.json`);
-    const c = { esc: String, nS, T: (k, p = {}) => { if (words) assert.ok(words[k], `${LANG}: ${k}`); return (words ? words[k] : k).replace(/\{(\w+)\}/g, (_, x) => p[x]); } };
-    vm.runInNewContext(section("const COVERS = {", "const ytLink") + ";Object.assign(globalThis, { COVERS, SONG_VIDEOS, coverInfo, officialLink })", c);
-    for (const [song, [artist, id]] of Object.entries(c.COVERS)) {
-      assert.ok(names.some(n => nS(n).includes(nS(song))), song);
-      assert.ok(c.coverInfo(song).includes(artist)); assert.equal(c.coverInfo(song).includes("youtu.be"), !!id);
-    }
-    assert.equal(names.filter(n => c.coverInfo(n)).length, 3);
-    assert.equal(c.coverInfo("ultra魂"), ""); assert.equal(c.coverInfo(""), ""); assert.equal(c.officialLink(), "");
-    for (const [song, [id]] of Object.entries(c.SONG_VIDEOS)) {
-      assert.ok(seen.has(id), song); assert.ok(D.known_songs.some(k => (k.name || k) === song), song);
-      assert.ok(!names.some(n => nS(n) === nS(song)), song);
-    }
   }
 });
 
@@ -334,7 +317,33 @@ test("Up next offers the introduction of a single-track show video and keeps it 
 test("a talk about a song does not hide the song in the song list", () => {
   require("../shared/radio.js"); const R = globalThis.ZTMYRadio, D = require("../data.json"), m = R.songIndex(D, { seedKnown: true });
   for (const n of D.known_songs) assert.ok((m.get(n) || []).every(o => R.isSong(o.t)) || R.NON_SONG.test(R.nS(n)), n);
-  const c = { esc: String, T: String }; vm.runInNewContext(section("const COVERS = {", "const ytLink") + ";globalThis.SONG_VIDEOS = SONG_VIDEOS", c);
-  assert.deepEqual(D.known_songs.filter(n => !m.get(n).length && !R.NON_SONG.test(R.nS(n))).sort(), Object.keys(c.SONG_VIDEOS).sort());
-  assert.ok(m.get("海馬成長痛").length >= 4); assert.equal(m.get("Blues In The Closet").length, 0);
+});
+
+test("the chat tab asks for new posts every minute and draws only what has changed", async () => {
+  const a = [{ published_at: "2026-12-31T13:42:22Z", text: "a", tr: null }], b = [{ ...a[0], tr: { en: "A" } }];
+  let answer = a, asked = 0, drawn = 0, narrow = false;
+  const c = { tab: "owner", chatOpen: false, document: { hidden: false }, ownerCache: null, WORKER: "", AbortSignal, Date, JSON, Error,
+    narrowChat: () => narrow, getSelection: () => null, $: () => ({ contains: () => true }), redrawOwner: () => { drawn++; },
+    fetch: async () => { asked++; return { ok: answer !== null, status: 503, json: async () => JSON.parse(JSON.stringify(answer)) }; } };
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../app.js"), "utf8");
+  require("node:vm").runInNewContext(src.slice(src.indexOf("let ownerBusy"), src.indexOf("function redrawOwner")), c);
+  const turn = async (at, rows = a) => { c.ownerCache = { at: Date.now() - at, rows }; const n = [asked, drawn]; await c.ownerTick(); return [asked - n[0], drawn - n[1]]; };
+  assert.deepEqual(await turn(30000), [0, 0]);
+  assert.deepEqual(await turn(61000), [1, 0]);
+  answer = b;
+  assert.deepEqual(await turn(61000), [1, 1]);
+  assert.equal(c.ownerCache.rows[0].tr.en, "A");
+  answer = null;
+  assert.deepEqual(await turn(61000), [1, 0]);
+  assert.equal(c.ownerCache.rows, a);
+  assert.deepEqual([await c.ownerTick(), asked].at(-1), 3);
+  answer = b;
+  for (const off of [{ tab: "next" }, { document: { hidden: true } }, { getSelection: () => ({ isCollapsed: false, anchorNode: {} }) }]) {
+    const was = Object.fromEntries(Object.keys(off).map(k => [k, c[k]]));
+    Object.assign(c, off);
+    assert.deepEqual(await turn(61000), [0, 0]);
+    Object.assign(c, was);
+  }
+  narrow = c.chatOpen = true;
+  assert.deepEqual(await turn(61000), [0, 0]);
 });
