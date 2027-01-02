@@ -23,3 +23,6 @@ ztmy-records.json
 
 # Files downloaded from Claude (zips, copies); not part of the project
 Claude outputs/
+
+# Cloudflare account cache written by wrangler
+.wrangler/
